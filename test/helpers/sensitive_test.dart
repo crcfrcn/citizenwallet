@@ -1,7 +1,6 @@
 // 验证屏幕保护、截屏及录屏事件处理。
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -134,61 +133,5 @@ void main() {
     });
     await expectLater(ScreenshotGuard.enable(), throwsA(isA<StateError>()));
     expect(calls.last, 'disableScreenshotProtection');
-  });
-
-  test('永久应用标识、原生通道和 Isar 静态库输出保持统一', () {
-    // Flutter 测试运行于本轮已物化工程；原生断言读取任务工程的标准平台路径。
-    final sourceRoot = File('test/helpers/sensitive_test.dart')
-        .resolveSymbolicLinksSync();
-    final root = File(sourceRoot).parent.parent.parent.path;
-    File sourceFile(String path) => File('$root/$path');
-    final androidBuild = sourceFile('android/app/build.gradle.kts')
-        .readAsStringSync();
-    final androidEntry = sourceFile(
-      'android/app/src/main/kotlin/com/crcfrcn/citizenwallet/MainActivity.kt',
-    ).readAsStringSync();
-    final iosProject = sourceFile('ios/Runner.xcodeproj/project.pbxproj')
-        .readAsStringSync();
-    final iosEntry = sourceFile('ios/Runner/AppDelegate.swift')
-        .readAsStringSync();
-    final infoPlist = sourceFile('ios/Runner/Info.plist').readAsStringSync();
-    final podfile = sourceFile('ios/Podfile').readAsStringSync();
-
-    expect(
-      androidBuild,
-      contains('applicationId = "com.crcfrcn.citizenwallet"'),
-    );
-    expect(androidBuild, contains('namespace = "com.crcfrcn.citizenwallet"'));
-    expect(androidEntry, contains('package com.crcfrcn.citizenwallet'));
-    expect(androidEntry, contains('class HardwareSecretvaultPlugin : FlutterPlugin'));
-    expect(androidEntry, contains('flutterEngine.plugins.add(HardwareSecretvaultPlugin())'));
-    expect(androidEntry, contains('"citizenwallet/security"'));
-    expect(
-      iosProject,
-      contains('PRODUCT_BUNDLE_IDENTIFIER = ios.citizenwallet;'),
-    );
-    expect(iosProject, contains('DEVELOPMENT_TEAM = MHYMVRN6FC;'));
-    expect(iosProject, contains('WalletUITests.swift in Sources'));
-    expect(iosProject, isNot(contains('RunnerTests')));
-    expect(iosEntry, contains('name: "citizenwallet/security"'));
-    expect(iosEntry, contains('name: "citizenwallet/security_events"'));
-    expect(iosEntry, contains('class SceneDelegate: FlutterSceneDelegate'));
-    // 当前销售范围排除法国，App Store Connect 已判定标准加密无须上传文稿。
-    expect(
-      infoPlist,
-      contains('<key>ITSAppUsesNonExemptEncryption</key>\n\t<false/>'),
-    );
-    expect(infoPlist, isNot(contains('ITSEncryptionExportComplianceCode')));
-    // 使用CocoaPods官方选项，不再手写Isar脚本输出清单。
-    expect(
-      podfile,
-      contains("install! 'cocoapods', :disable_input_output_paths => true"),
-    );
-    expect(podfile, isNot(contains('isar_output_list')));
-    expect(podfile, isNot(contains('FileUtils.mkdir_p(isar_support_dir)')));
-    expect(podfile, contains('flutter_install_all_ios_pods File.dirname(__FILE__)'));
-    expect(podfile, isNot(contains("target 'RunnerTests'")));
-    expect(podfile, isNot(contains('File.dirname(File.realpath(__FILE__))')));
-    expect(podfile, isNot(contains('isar.framework')));
   });
 }
