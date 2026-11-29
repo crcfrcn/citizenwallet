@@ -6,8 +6,8 @@ import 'dart:typed_data';
 class ChainConstants {
   const ChainConstants._();
 
-  /// SS58 地址前缀（CitizenChain 注册编号）。
-  static const int ss58Prefix = 2027;
+  /// CC58 地址前缀（CitizenChain 注册编号）。
+  static const int cc58Prefix = 2027;
 
   /// 2026-08-07 冻结并已部署的唯一正式创世哈希；Runtime 升级不会改变该值。
   static const String genesisHash =

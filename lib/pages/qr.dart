@@ -129,7 +129,7 @@ Future<void> showWalletQrDialog(
   BuildContext context, {
   required String accountId,
   required String accountName,
-  required String ss58Address,
+  required String cc58Address,
 }) {
   final qrData = buildWalletQr(accountId: accountId);
   return showDialog<void>(
@@ -203,7 +203,7 @@ Future<void> showWalletQrDialog(
             ),
             const SizedBox(height: 12),
             SelectableText(
-              ss58Address,
+              cc58Address,
               style: const TextStyle(
                 fontSize: 11,
                 color: AppTheme.textSecondary,
@@ -225,7 +225,7 @@ Future<void> showWalletQrDialog(
                 Expanded(
                   child: TextButton(
                     onPressed: () {
-                      Clipboard.setData(ClipboardData(text: ss58Address));
+                      Clipboard.setData(ClipboardData(text: cc58Address));
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text('账户地址已复制'),

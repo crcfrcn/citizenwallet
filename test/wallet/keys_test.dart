@@ -7,7 +7,7 @@ import 'package:citizenwallet/wallet/manager.dart';
 import 'package:citizenwallet/wallet/password.dart';
 import 'package:citizenwallet/wallet/sr25519.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:polkadart_keyring/polkadart_keyring.dart';
+import '../support/reference_keyring.dart';
 
 void main() {
   group('derivation', _registerDerivation);
@@ -22,15 +22,15 @@ void main() {
 const String kDevPhrase =
     'bottom drive obey lake curtain smoke basket hold race lonely fit walk';
 
-/// 本链 SS58 前缀。
-const int kSs58 = 2027;
+/// 本链 CC58 前缀。
+const int kCc58 = 2027;
 
 /// substrate 权威向量：dev 助记词 //Alice 的 sr25519 AccountId。
 const String kAlicePub =
     'd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d';
 
-/// 金标：dev 助记词下 //0 //1 //2 的 (accountId, ss58, childMiniSecret)。
-/// //1 //2 的 accountId/ss58 与旧 bare 模型一致（`//N` 不变），账户0 改 `//0` 换新值。
+/// 金标：dev 助记词下 //0 //1 //2 的 (accountId, cc58, childMiniSecret)。
+/// //1 //2 的 accountId/cc58 与旧 bare 模型一致（`//N` 不变），账户0 改 `//0` 换新值。
 const List<(String, String, String)> kGoldenAccounts = [
   (
     '0x2afba9278e30ccf6a6ceb3a8b6e336b70068f045c666f2e7f4f9cc5f47db8972',
@@ -96,8 +96,8 @@ List<int> _childMiniSecret(List<int> seed, int index) {
 
 void _registerDerivation() {
   test('junction 硬派生对齐 substrate 权威 Alice', () async {
-    final alice = await Keyring.sr25519.fromUri('$kDevPhrase//Alice');
-    alice.ss58Format = kSs58;
+    final alice = await ReferenceKeyring.sr25519.fromUri('$kDevPhrase//Alice');
+    alice.cc58Format = kCc58;
     expect(_hex(alice.bytes().toList(growable: false)), kAlicePub);
   });
 
@@ -105,30 +105,30 @@ void _registerDerivation() {
     final ms = await _miniSecret(kDevPhrase);
     for (var index = 0; index < 3; index++) {
       final child = _childMiniSecret(ms, index);
-      final recon = Keyring.sr25519.fromSeed(Uint8List.fromList(child))
-        ..ss58Format = kSs58;
-      final ref = await Keyring.sr25519.fromUri('$kDevPhrase//$index');
-      ref.ss58Format = kSs58;
+      final recon = ReferenceKeyring.sr25519.fromSeed(Uint8List.fromList(child))
+        ..cc58Format = kCc58;
+      final ref = await ReferenceKeyring.sr25519.fromUri('$kDevPhrase//$index');
+      ref.cc58Format = kCc58;
       expect(
         _hex(recon.bytes().toList(growable: false)),
         _hex(ref.bytes().toList(growable: false)),
         reason: '//$index 公钥不一致',
       );
-      expect(recon.address, ref.address, reason: '//$index ss58 不一致');
+      expect(recon.address, ref.address, reason: '//$index cc58 不一致');
     }
   });
 
-  test('//0 //1 //2 金标逐字节钉死（accountId / ss58 / childMiniSecret）', () async {
+  test('//0 //1 //2 金标逐字节钉死（accountId / cc58 / childMiniSecret）', () async {
     final ms = await _miniSecret(kDevPhrase);
     for (var index = 0; index < kGoldenAccounts.length; index++) {
       final child = _childMiniSecret(ms, index);
       final accountId = '0x${_hex(NativeSr25519.publicKeyOf(child))}';
-      final (expectedId, expectedSs58, expectedChild) = kGoldenAccounts[index];
+      final (expectedId, expectedCc58, expectedChild) = kGoldenAccounts[index];
       expect(accountId, expectedId, reason: '//$index accountId 漂移');
       expect(
-        Keyring().encodeAddress(_hexToBytesForTest(accountId), kSs58),
-        expectedSs58,
-        reason: '//$index ss58 漂移',
+        ReferenceKeyring().encodeAddress(_hexToBytesForTest(accountId), kCc58),
+        expectedCc58,
+        reason: '//$index cc58 漂移',
       );
       expect(
         '0x${_hex(child)}',

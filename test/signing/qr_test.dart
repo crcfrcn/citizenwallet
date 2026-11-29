@@ -14,7 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:citizenwallet/scanner/scanner.dart' show NativeQrTransport;
 import 'package:pointycastle/digests/blake2b.dart';
-import 'package:polkadart_keyring/polkadart_keyring.dart';
+import '../support/reference_keyring.dart';
 
 import 'decoder_test.dart' show topupText, cidRebindPayload;
 
@@ -93,8 +93,8 @@ void _registerQr() {
 
   setUp(() {
     signer = QrSigner();
-    final pair = Keyring.sr25519.fromSeed(Uint8List(32));
-    pair.ss58Format = 2027;
+    final pair = ReferenceKeyring.sr25519.fromSeed(Uint8List(32));
+    pair.cc58Format = 2027;
     testSignerPublicKeyHex =
         '0x${pair.bytes().map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
   });
@@ -108,7 +108,7 @@ void _registerQr() {
       payloadHex: '0x${_hexBytes(raw)}',
     );
     expect(QrSigner.signingBytesFor(body), raw);
-    final pair = Keyring.sr25519.fromSeed(Uint8List(32));
+    final pair = ReferenceKeyring.sr25519.fromSeed(Uint8List(32));
     final signature = pair.sign(raw);
     expect(pair.verify(QrSigner.signingBytesFor(body), signature), true);
   });
@@ -661,7 +661,7 @@ void _registerQr() {
 
   group('QrSigner.verifySr25519Signature', () {
     test('有效签名验证通过', () {
-      final pair = Keyring.sr25519.fromSeed(Uint8List(32));
+      final pair = ReferenceKeyring.sr25519.fromSeed(Uint8List(32));
       final message = Uint8List.fromList([1, 2, 3, 4]);
       final signature = pair.sign(message);
       final signerPublicKey =

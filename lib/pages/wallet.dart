@@ -657,7 +657,7 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      _shortAddress(account.ss58Address),
+                      _shortAddress(account.cc58Address),
                       style: const TextStyle(
                         fontSize: 12,
                         color: AppTheme.textSecondary,
@@ -684,7 +684,7 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
                     context,
                     accountId: account.accountId,
                     accountName: account.accountName,
-                    ss58Address: account.ss58Address,
+                    cc58Address: account.cc58Address,
                   ),
                   icon: const Icon(
                     Icons.qr_code_rounded,

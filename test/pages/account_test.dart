@@ -103,11 +103,11 @@ void main() {
     expect(qrData, isNot(contains('"i"')));
     expect(qrData, isNot(contains('"e"')));
     expect(body.accountId, account.accountId);
-    // 不得携带账户名、昵称、CID 或 SS58。
+    // 不得携带账户名、昵称、CID 或 CC58。
     expect(qrData, isNot(contains('recipient_name')));
     expect(qrData, isNot(contains('display_name')));
     expect(qrData, isNot(contains('cid_number')));
-    expect(qrData, isNot(contains('ss58_address')));
+    expect(qrData, isNot(contains('cc58_address')));
     expect(qrData, isNot(contains('钱包1')));
   });
 

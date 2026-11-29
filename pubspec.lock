@@ -905,7 +905,7 @@ packages:
     source: hosted
     version: "0.7.3"
   polkadart_keyring:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: polkadart_keyring
       sha256: cb1b9733bfbd603d73410ca68e808b0921e24291cdc02ade18907980c5c6872c
@@ -1094,7 +1094,7 @@ packages:
     source: hosted
     version: "1.10.2"
   sr25519:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: sr25519
       sha256: "38c840abe245d4e777f1b7593d8f72ae463801c8ef9012a00d2d244f3a944fe3"

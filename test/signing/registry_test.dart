@@ -6,7 +6,7 @@ import 'package:citizenwallet/protocol/qr.dart';
 import 'package:citizenwallet/signing/labels.dart';
 import 'package:citizenwallet/signing/registry.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:polkadart_keyring/polkadart_keyring.dart' show Keyring;
+import '../support/reference_keyring.dart';
 
 void main() {
   group('labels', _registerLabels);
@@ -145,26 +145,26 @@ void _registerLabels() {
       expect(fieldValueText('residence', '11 / 01 / 001'), '11 / 01 / 001');
     });
 
-    test('账户字段 hex 统一转 SS58 展示,公钥/哈希保持 0x hex', () {
+    test('账户字段 hex 统一转 CC58 展示,公钥/哈希保持 0x hex', () {
       const hex =
           '0x9c0c5bc3b65f2b1aeecec2a0e70e6f0ef3f2dc8d59c12a9fa79ca88e3f2c82a3';
       final bytes = Uint8List(32);
       for (var i = 0; i < 32; i++) {
         bytes[i] = int.parse(hex.substring(2 + i * 2, 4 + i * 2), radix: 16);
       }
-      final expectedSs58 = Keyring().encodeAddress(
+      final expectedCc58 = ReferenceKeyring().encodeAddress(
         bytes,
-        ChainConstants.ss58Prefix,
+        ChainConstants.cc58Prefix,
       );
 
-      // `account_id` / `*_account_id` 账户字段一律 SS58 展示。
-      expect(fieldValueText('account_id', hex), expectedSs58);
-      expect(fieldValueText('recipient_account_id', hex), expectedSs58);
-      expect(fieldValueText('beneficiary_account_id', hex), expectedSs58);
-      expect(fieldValueText('institution_account_id', hex), expectedSs58);
-      expect(expectedSs58, isNot(startsWith('0x')));
+      // `account_id` / `*_account_id` 账户字段一律 CC58 展示。
+      expect(fieldValueText('account_id', hex), expectedCc58);
+      expect(fieldValueText('recipient_account_id', hex), expectedCc58);
+      expect(fieldValueText('beneficiary_account_id', hex), expectedCc58);
+      expect(fieldValueText('institution_account_id', hex), expectedCc58);
+      expect(expectedCc58, isNot(startsWith('0x')));
 
-      // 明确标注的公钥、哈希保持 0x hex,不转 SS58。
+      // 明确标注的公钥、哈希保持 0x hex,不转 CC58。
       expect(fieldValueText('signer_public_key', hex), hex);
       expect(fieldValueText('actor_public_key', hex), hex);
       expect(fieldValueText('reason_hash', hex), hex);

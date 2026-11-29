@@ -13,7 +13,7 @@ import 'package:citizenwallet/signing/registry.dart';
 import 'package:citizenwallet/signing/service.dart';
 import 'package:citizenwallet/wallet/sr25519.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:polkadart_keyring/polkadart_keyring.dart';
+import '../support/reference_keyring.dart';
 
 void main() {
   group('decoder', _registerDecoder);
@@ -1179,8 +1179,8 @@ void _registerDecoder() {
     });
 
     test('decodes transfer_with_remark (pallet=4 call=0)', () {
-      final dest = Keyring.sr25519.fromSeed(Uint8List(32));
-      dest.ss58Format = 2027;
+      final dest = ReferenceKeyring.sr25519.fromSeed(Uint8List(32));
+      dest.cc58Format = 2027;
       final destBytes = dest.bytes().toList();
       const remark = '中华联邦创世';
 
@@ -2039,7 +2039,7 @@ void _registerDecoder() {
       expect(PayloadDecoder.decode('0x02'), isNull);
     });
 
-    test('decodes onchina_confirm with SS58 review fields', () {
+    test('decodes onchina_confirm with CC58 review fields', () {
       final actor = '0x${List.filled(32, '11').join()}';
       final target = '0x${List.filled(32, '22').join()}';
       const actorCidNumber = 'GD001-FRG0M-000000001-2026';
@@ -2443,8 +2443,8 @@ void _registerDecoder() {
     });
 
     test('Compact encoding mode 1 (two-byte)', () {
-      final dest = Keyring.sr25519.fromSeed(Uint8List(32));
-      dest.ss58Format = 2027;
+      final dest = ReferenceKeyring.sr25519.fromSeed(Uint8List(32));
+      dest.cc58Format = 2027;
       final destBytes = dest.bytes().toList();
       final remark = List.filled(64, 'a').join();
       final remarkBytes = utf8.encode(remark);
@@ -4184,8 +4184,8 @@ void _registerScale() {
         0x00,
       ];
 
-  final dest = Keyring.sr25519.fromSeed(Uint8List(32));
-  dest.ss58Format = 2027;
+  final dest = ReferenceKeyring.sr25519.fromSeed(Uint8List(32));
+  dest.cc58Format = 2027;
   // polkadart_keyring 0.7.1 的 bytes() 返回类型没有保留元素泛型；在测试边界
   // 明确收敛为字节列表，避免非法载荷夹具被推断成 List<dynamic>。
   final List<int> destBytes = dest.bytes().cast<int>();

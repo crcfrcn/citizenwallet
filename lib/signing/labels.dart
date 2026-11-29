@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:citizenwallet/helpers/format.dart';
 import 'package:citizenwallet/protocol/qr_action_registry.g.dart';
 import 'package:citizenwallet/signing/registry.dart';
-import 'package:polkadart_keyring/polkadart_keyring.dart' show Keyring;
+import 'package:citizenwallet/protocol/cc58.dart';
 
 /// 交易 action 英文标识 → 中文显示名映射。
 ///
@@ -35,13 +35,13 @@ String? actionLabelForQrAction(int actionCode) {
 ///
 /// - `approve` 布尔 → 赞成/反对。
 /// - 账户字段（`account_id` 或 `*_account_id`）的 32 字节
-///   公钥 hex 一律转成 SS58 地址展示 —— 人看的地方统一 SS58,hex 公钥只给系统用。
+///   公钥 hex 一律转成 CC58 地址展示 —— 人看的地方统一 CC58,hex 公钥只给系统用。
 ///   公钥字段(`*_public_key`)、哈希字段(`*_hash`)按明确标注保持 0x hex 不转。
 String fieldValueText(String key, String value) {
   if (key == 'approve') return value == 'true' ? '赞成' : '反对';
   if (_isAccountIdKey(key)) {
-    final ss58 = _accountHexToSs58OrNull(value);
-    if (ss58 != null) return ss58;
+    final cc58 = _accountHexToCc58OrNull(value);
+    if (cc58 != null) return cc58;
   }
   return value;
 }
@@ -50,15 +50,15 @@ String fieldValueText(String key, String value) {
 bool _isAccountIdKey(String key) =>
     key == 'account_id' || key.endsWith('_account_id');
 
-/// 规范 32 字节账户 hex(`0x` + 64 位小写)→ SS58;不匹配返回 null 按原值展示。
-String? _accountHexToSs58OrNull(String value) {
+/// 规范 32 字节账户 hex(`0x` + 64 位小写)→ CC58;不匹配返回 null 按原值展示。
+String? _accountHexToCc58OrNull(String value) {
   if (!isAccountIdText(value)) return null;
   final hex = value.substring(2);
   final bytes = Uint8List(32);
   for (var i = 0; i < 32; i++) {
     bytes[i] = int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16);
   }
-  return Keyring().encodeAddress(bytes, ChainConstants.ss58Prefix);
+  return encodeCc58Address(bytes, ChainConstants.cc58Prefix);
 }
 
 bool hasFieldLabel(String key) => fieldLabelTextOrNull(key) != null;

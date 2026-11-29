@@ -11,7 +11,7 @@ import 'package:citizenwallet/wallet/keys.dart';
 import 'package:citizenwallet/signing/registry.dart';
 import 'package:citizenwallet/wallet/sr25519.dart';
 import 'package:citizenwallet/wallet/mldsa.dart';
-import 'package:polkadart_keyring/polkadart_keyring.dart';
+import '../support/reference_keyring.dart';
 import 'package:citizenwallet/signing/service.dart';
 import 'package:citizenwallet/signing/decoder.dart';
 import 'package:citizenwallet/protocol/qr.dart';
@@ -1598,7 +1598,7 @@ String _toHex(List<int> bytes) {
 
 /// 假 WalletManager:按账户提供签名（不触存储/生物识别）。
 class _FakeWalletManager extends WalletManager {
-  static const int _ss58 = 2027;
+  static const int _cc58 = 2027;
   static const String _mnemonic =
       'bottom drive obey lake curtain smoke basket hold race lonely fit walk';
 
@@ -1612,8 +1612,8 @@ class _FakeWalletManager extends WalletManager {
       return existing;
     }
     final miniSecret = await WalletMiniSecret.fromMnemonic(_mnemonic);
-    final pair = Keyring.sr25519.fromSeed(Uint8List.fromList(miniSecret));
-    pair.ss58Format = _ss58;
+    final pair = ReferenceKeyring.sr25519.fromSeed(Uint8List.fromList(miniSecret));
+    pair.cc58Format = _cc58;
     // 中文注释：测试账户公钥与签名必须走生产唯一的原生 schnorrkel 实现；
     // 禁止用第三方纯 Dart keyring 出签、再拿原生实现验签形成双口径夹具。
     final accountId = '0x${_toHex(NativeSr25519.publicKeyOf(miniSecret))}';

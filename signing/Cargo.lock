@@ -682,7 +682,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 [[package]]
 name = "binary-merkle-tree"
 version = "13.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "hash-db",
  "log",
@@ -861,6 +861,20 @@ dependencies = [
  "jobserver",
  "libc",
  "shlex",
+]
+
+[[package]]
+name = "cc58"
+version = "1.51.2"
+source = "git+https://github.com/crcfrcn/cc58.git?rev=20e1bc040416442663e528ce4294dd0f23e15356#20e1bc040416442663e528ce4294dd0f23e15356"
+dependencies = [
+ "Inflector",
+ "num-format",
+ "proc-macro2",
+ "quote",
+ "serde",
+ "serde_json",
+ "unicode-xid",
 ]
 
 [[package]]
@@ -2029,7 +2043,7 @@ dependencies = [
 [[package]]
 name = "frame-benchmarking"
 version = "49.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "anyhow",
  "frame-support",
@@ -2066,7 +2080,7 @@ dependencies = [
 [[package]]
 name = "frame-support"
 version = "48.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "aquamarine",
  "array-bytes",
@@ -2108,7 +2122,7 @@ dependencies = [
 [[package]]
 name = "frame-support-procedural"
 version = "40.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "Inflector",
  "cfg-expr",
@@ -2128,7 +2142,7 @@ dependencies = [
 [[package]]
 name = "frame-support-procedural-tools"
 version = "10.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "frame-support-procedural-tools-derive",
  "proc-macro-crate",
@@ -2140,7 +2154,7 @@ dependencies = [
 [[package]]
 name = "frame-support-procedural-tools-derive"
 version = "11.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2150,7 +2164,7 @@ dependencies = [
 [[package]]
 name = "frame-system"
 version = "48.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "cfg-if",
  "docify",
@@ -4612,7 +4626,7 @@ checksum = "7c87def4c32ab89d880effc9e097653c8da5d6ef28e6b539d313baaacfbafcbe"
 [[package]]
 name = "pallet-transaction-payment"
 version = "49.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "frame-benchmarking",
  "frame-support",
@@ -5936,7 +5950,7 @@ dependencies = [
 [[package]]
 name = "sc-allocator"
 version = "39.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "log",
  "sp-core",
@@ -5947,7 +5961,7 @@ dependencies = [
 [[package]]
 name = "sc-chain-spec"
 version = "51.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "array-bytes",
  "docify",
@@ -5973,7 +5987,7 @@ dependencies = [
 [[package]]
 name = "sc-chain-spec-derive"
 version = "11.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -5984,7 +5998,7 @@ dependencies = [
 [[package]]
 name = "sc-client-api"
 version = "47.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "fnv",
  "futures",
@@ -6010,7 +6024,7 @@ dependencies = [
 [[package]]
 name = "sc-executor"
 version = "0.50.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "parity-scale-codec",
  "parking_lot 0.12.5",
@@ -6033,7 +6047,7 @@ dependencies = [
 [[package]]
 name = "sc-executor-common"
 version = "0.47.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "polkavm",
  "sc-allocator",
@@ -6046,7 +6060,7 @@ dependencies = [
 [[package]]
 name = "sc-executor-polkavm"
 version = "0.44.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "log",
  "polkavm",
@@ -6058,7 +6072,7 @@ dependencies = [
 [[package]]
 name = "sc-executor-wasmtime"
 version = "0.47.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "anyhow",
  "log",
@@ -6074,7 +6088,7 @@ dependencies = [
 [[package]]
 name = "sc-network"
 version = "0.58.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "array-bytes",
  "async-channel",
@@ -6126,7 +6140,7 @@ dependencies = [
 [[package]]
 name = "sc-network-common"
 version = "0.55.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "bitflags 1.3.2",
  "parity-scale-codec",
@@ -6136,7 +6150,7 @@ dependencies = [
 [[package]]
 name = "sc-network-types"
 version = "0.22.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "bs58",
  "bytes",
@@ -6157,7 +6171,7 @@ dependencies = [
 [[package]]
 name = "sc-telemetry"
 version = "33.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "chrono",
  "futures",
@@ -6176,7 +6190,7 @@ dependencies = [
 [[package]]
 name = "sc-transaction-pool-api"
 version = "46.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "async-trait",
  "futures",
@@ -6194,7 +6208,7 @@ dependencies = [
 [[package]]
 name = "sc-utils"
 version = "23.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "async-channel",
  "futures",
@@ -6661,7 +6675,7 @@ dependencies = [
 [[package]]
 name = "sp-api"
 version = "43.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "docify",
  "hash-db",
@@ -6683,7 +6697,7 @@ dependencies = [
 [[package]]
 name = "sp-api-proc-macro"
 version = "29.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "Inflector",
  "blake2",
@@ -6697,7 +6711,7 @@ dependencies = [
 [[package]]
 name = "sp-application-crypto"
 version = "48.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "parity-scale-codec",
  "scale-info",
@@ -6709,7 +6723,7 @@ dependencies = [
 [[package]]
 name = "sp-arithmetic"
 version = "23.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "docify",
  "integer-sqrt",
@@ -6723,7 +6737,7 @@ dependencies = [
 [[package]]
 name = "sp-blockchain"
 version = "46.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "futures",
  "parity-scale-codec",
@@ -6742,7 +6756,7 @@ dependencies = [
 [[package]]
 name = "sp-consensus"
 version = "0.49.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "async-trait",
  "futures",
@@ -6759,7 +6773,7 @@ dependencies = [
 [[package]]
 name = "sp-consensus-grandpa"
 version = "30.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "finality-grandpa",
  "log",
@@ -6776,7 +6790,7 @@ dependencies = [
 [[package]]
 name = "sp-core"
 version = "43.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "ark-vrf",
  "array-bytes",
@@ -6785,6 +6799,7 @@ dependencies = [
  "blake2",
  "bounded-collections",
  "bs58",
+ "cc58",
  "dyn-clone",
  "ed25519-zebra",
  "futures",
@@ -6812,7 +6827,6 @@ dependencies = [
  "sp-externalities",
  "sp-std",
  "sp-storage",
- "ss58-registry",
  "substrate-bip39",
  "thiserror 1.0.69",
  "tracing",
@@ -6823,7 +6837,7 @@ dependencies = [
 [[package]]
 name = "sp-crypto-hashing"
 version = "0.1.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "blake2b_simd",
  "byteorder",
@@ -6836,7 +6850,7 @@ dependencies = [
 [[package]]
 name = "sp-crypto-hashing-proc-macro"
 version = "0.1.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "quote",
  "sp-crypto-hashing",
@@ -6846,7 +6860,7 @@ dependencies = [
 [[package]]
 name = "sp-database"
 version = "10.0.2"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "kvdb",
  "parking_lot 0.12.5",
@@ -6855,7 +6869,7 @@ dependencies = [
 [[package]]
 name = "sp-debug-derive"
 version = "14.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "proc-macro-warning",
  "proc-macro2",
@@ -6866,7 +6880,7 @@ dependencies = [
 [[package]]
 name = "sp-externalities"
 version = "0.34.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "environmental",
  "parity-scale-codec",
@@ -6876,7 +6890,7 @@ dependencies = [
 [[package]]
 name = "sp-genesis-builder"
 version = "0.24.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "parity-scale-codec",
  "scale-info",
@@ -6888,7 +6902,7 @@ dependencies = [
 [[package]]
 name = "sp-inherents"
 version = "43.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "async-trait",
  "impl-trait-for-tuples",
@@ -6901,7 +6915,7 @@ dependencies = [
 [[package]]
 name = "sp-io"
 version = "48.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "bytes",
  "docify",
@@ -6927,7 +6941,7 @@ dependencies = [
 [[package]]
 name = "sp-keystore"
 version = "0.49.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "parity-scale-codec",
  "parking_lot 0.12.5",
@@ -6938,7 +6952,7 @@ dependencies = [
 [[package]]
 name = "sp-maybe-compressed-blob"
 version = "11.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "thiserror 1.0.69",
  "zstd 0.12.4",
@@ -6947,7 +6961,7 @@ dependencies = [
 [[package]]
 name = "sp-metadata-ir"
 version = "0.15.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "derive-where",
  "frame-metadata",
@@ -6958,7 +6972,7 @@ dependencies = [
 [[package]]
 name = "sp-panic-handler"
 version = "13.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "backtrace",
  "regex",
@@ -6967,7 +6981,7 @@ dependencies = [
 [[package]]
 name = "sp-runtime"
 version = "48.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "binary-merkle-tree",
  "bytes",
@@ -6998,7 +7012,7 @@ dependencies = [
 [[package]]
 name = "sp-runtime-interface"
 version = "37.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "bytes",
  "impl-trait-for-tuples",
@@ -7016,7 +7030,7 @@ dependencies = [
 [[package]]
 name = "sp-runtime-interface-proc-macro"
 version = "17.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "Inflector",
  "expander",
@@ -7029,7 +7043,7 @@ dependencies = [
 [[package]]
 name = "sp-staking"
 version = "45.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "impl-trait-for-tuples",
  "parity-scale-codec",
@@ -7042,7 +7056,7 @@ dependencies = [
 [[package]]
 name = "sp-state-machine"
 version = "0.53.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "hash-db",
  "log",
@@ -7062,12 +7076,12 @@ dependencies = [
 [[package]]
 name = "sp-std"
 version = "14.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 
 [[package]]
 name = "sp-storage"
 version = "25.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "impl-serde",
  "parity-scale-codec",
@@ -7079,7 +7093,7 @@ dependencies = [
 [[package]]
 name = "sp-tracing"
 version = "16.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "parity-scale-codec",
  "regex",
@@ -7091,7 +7105,7 @@ dependencies = [
 [[package]]
 name = "sp-trie"
 version = "46.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "ahash",
  "foldhash 0.1.5",
@@ -7116,7 +7130,7 @@ dependencies = [
 [[package]]
 name = "sp-version"
 version = "46.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "impl-serde",
  "parity-scale-codec",
@@ -7134,7 +7148,7 @@ dependencies = [
 [[package]]
 name = "sp-version-proc-macro"
 version = "13.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "parity-scale-codec",
  "proc-macro-warning",
@@ -7146,7 +7160,7 @@ dependencies = [
 [[package]]
 name = "sp-wasm-interface"
 version = "27.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "anyhow",
  "impl-trait-for-tuples",
@@ -7158,7 +7172,7 @@ dependencies = [
 [[package]]
 name = "sp-weights"
 version = "36.0.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "bounded-collections",
  "parity-scale-codec",
@@ -7183,20 +7197,6 @@ checksum = "d91ed6c858b01f942cd56b37a94b3e0a1798290327d1236e4d9cf4eaca44d29d"
 dependencies = [
  "base64ct",
  "der",
-]
-
-[[package]]
-name = "ss58-registry"
-version = "1.51.1"
-source = "git+https://github.com/crcfrcn/cc58.git?rev=f34f207329263a2db4c232f67322ab696e685186#f34f207329263a2db4c232f67322ab696e685186"
-dependencies = [
- "Inflector",
- "num-format",
- "proc-macro2",
- "quote",
- "serde",
- "serde_json",
- "unicode-xid",
 ]
 
 [[package]]
@@ -7242,7 +7242,7 @@ dependencies = [
 [[package]]
 name = "substrate-bip39"
 version = "0.4.7"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "hmac",
  "pbkdf2",
@@ -7254,7 +7254,7 @@ dependencies = [
 [[package]]
 name = "substrate-prometheus-endpoint"
 version = "0.17.0"
-source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4#05e0e9efcd4db73f92be9d0e1f804ee01bda5ac4"
+source = "git+https://github.com/crcfrcn/polkadot-sdk.git?rev=f2efd5448683ac0c3ca875f12e1e44417b7d24e6#f2efd5448683ac0c3ca875f12e1e44417b7d24e6"
 dependencies = [
  "http-body-util",
  "hyper 1.12.0",

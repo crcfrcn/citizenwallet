@@ -357,7 +357,7 @@ class _CreateWalletPageState extends State<CreateWalletPage>
               ),
               const SizedBox(height: 12),
               Text(
-                result.primaryAccount.ss58Address,
+                result.primaryAccount.cc58Address,
                 style: const TextStyle(
                   fontSize: 12,
                   color: AppTheme.textSecondary,

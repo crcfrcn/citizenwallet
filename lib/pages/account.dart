@@ -10,7 +10,7 @@ import 'package:citizenwallet/wallet/manager.dart';
 import 'package:citizenwallet/pages/theme.dart';
 import 'package:citizenwallet/pages/qr.dart';
 
-/// Lv3 账户详情：某钱包(master)下单个账户的 AccountId、SS58、私钥（账户名可点击改名）。
+/// Lv3 账户详情：某钱包(master)下单个账户的 AccountId、CC58、私钥（账户名可点击改名）。
 ///
 /// model B 全 `//index`：每账户私钥（child mini-secret）独立、单向,导出单账户只
 /// 暴露该账户,不牵连根/兄弟。私钥展示前需生物识别 + 防截屏 + 纯文本不可复制。
@@ -241,7 +241,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
       context,
       accountId: widget.account.accountId,
       accountName: _accountName,
-      ss58Address: widget.account.ss58Address,
+      cc58Address: widget.account.cc58Address,
     );
   }
 
@@ -348,7 +348,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
               children: [
                 _infoTile('账户标识', '（给电脑看的）', account.accountId),
                 const Divider(height: 1, indent: 16, endIndent: 16),
-                _infoTile('账户地址', '（给人看的）', account.ss58Address),
+                _infoTile('账户地址', '（给人看的）', account.cc58Address),
                 const Divider(height: 1, indent: 16, endIndent: 16),
                 _buildPrivateKeyTile(),
               ],

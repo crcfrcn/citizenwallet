@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:polkadart_keyring/polkadart_keyring.dart';
+import '../support/reference_keyring.dart';
 import 'package:citizenwallet/storage/store.dart';
 import 'package:citizenwallet/protocol/envelope.dart';
 import 'package:citizenwallet/protocol/qr.dart';
@@ -23,7 +23,7 @@ const String kOtherPhrase =
 // 金标（对齐 derivation_golden_test.dart，全 //index）。
 const String kAccount0Id =
     '0x2afba9278e30ccf6a6ceb3a8b6e336b70068f045c666f2e7f4f9cc5f47db8972';
-const String kAccount0Ss58 =
+const String kAccount0Cc58 =
     'w5CZACAABUbK4jspzPB5be9trhtSgRCRZFafGe7kvFPvxq8M2';
 const String kAccount1Id =
     '0xb606fc73f57f03cdb4c932d475ab426043e429cecc2ffff0d2672b0df8398c48';
@@ -361,7 +361,7 @@ void main() {
   test('importWallet 账户0(//0) 对齐金标', () async {
     final result = await manager.importWallet(kDevPhrase);
     expect(result.primaryAccount.accountId, kAccount0Id);
-    expect(result.primaryAccount.ss58Address, kAccount0Ss58);
+    expect(result.primaryAccount.cc58Address, kAccount0Cc58);
     expect(result.wallet.masterId, kAccount0Id);
   });
 
@@ -465,11 +465,11 @@ void main() {
     final payload = Uint8List.fromList(List<int>.generate(48, (i) => i));
     final sig = await manager.signForAccount(a1.accountId, payload);
 
-    final verifier = await Keyring.sr25519.fromUri('$kDevPhrase//1');
+    final verifier = await ReferenceKeyring.sr25519.fromUri('$kDevPhrase//1');
     expect(verifier.verify(payload, sig), isTrue);
 
     // 账户0(//0) 的公钥不应验通账户1 的签名。
-    final wrong = await Keyring.sr25519.fromUri('$kDevPhrase//0');
+    final wrong = await ReferenceKeyring.sr25519.fromUri('$kDevPhrase//0');
     expect(wrong.verify(payload, sig), isFalse);
   });
 
@@ -791,8 +791,8 @@ void main() {
     final created = await manager.importWallet(kDevPhrase);
     final a3 = await manager.addAccount(created.wallet.masterId, index: 3);
     expect(a3.accountIndex, 3);
-    final ref = await Keyring.sr25519.fromUri('$kDevPhrase//3');
-    ref.ss58Format = 2027;
+    final ref = await ReferenceKeyring.sr25519.fromUri('$kDevPhrase//3');
+    ref.cc58Format = 2027;
     final refId =
         '0x${ref.bytes().map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
     expect(a3.accountId, refId);
@@ -865,7 +865,7 @@ void main() {
       19890603,
       19890604,
     ]);
-    final reference = await Keyring.sr25519.fromUri('$kDevPhrase//19890604');
+    final reference = await ReferenceKeyring.sr25519.fromUri('$kDevPhrase//19890604');
     final refId =
         '0x${reference.bytes().map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
     expect(top.accountId, refId);

@@ -6,7 +6,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
-import 'package:polkadart_keyring/polkadart_keyring.dart' show Keyring;
+import 'package:citizenwallet/protocol/cc58.dart';
 
 import 'package:citizenwallet/signing/registry.dart';
 import 'package:citizenwallet/protocol/qr_action_registry.g.dart';
@@ -38,8 +38,8 @@ class DecodedPayload {
   ///
   /// `fields` 保留独立验真的机器字段(账户为 0x hex 公钥,供跨端逐字节验真);
   /// `reviewFields` 只放人能判断的中文业务信息。到 UI 层由 field_labels 统一
-  /// 把账户字段(`account_id`/`*_account_id`)的 hex 渲染成 SS58 地址 —— 人看的
-  /// 地方一律 SS58,hex 公钥只给系统用;`*_public_key`/`*_hash` 按明确标注保持 hex。
+  /// 把账户字段(`account_id`/`*_account_id`)的 hex 渲染成 CC58 地址 —— 人看的
+  /// 地方一律 CC58,hex 公钥只给系统用;`*_public_key`/`*_hash` 按明确标注保持 hex。
   final Map<String, String> reviewFields;
 }
 
@@ -118,8 +118,8 @@ typedef _DecodedAdminPerson = ({
 ///
 /// 目前仅支持高风险交易类型，不支持的返回 null。
 class PayloadDecoder {
-  /// SS58 地址前缀。
-  static const int _ss58Prefix = ChainConstants.ss58Prefix;
+  /// CC58 地址前缀。
+  static const int _cc58Prefix = ChainConstants.cc58Prefix;
 
   /// 固定审阅展示值统一来自 qr-protocol 生成表；decoder 只提供动态字段。
   static String _reviewValue(String fieldKey, Map<String, String> values) {
@@ -1103,8 +1103,8 @@ class PayloadDecoder {
       total += amount; fees += fee;
       if (total > max || fees > max || total + fees > max) return null;
       accounts.add(_bytesToLowerHex(account));
-      final ss58 = Keyring().encodeAddress(account.toList(), _ss58Prefix);
-      lines.add('第${i + 1}笔\n收款地址：$ss58\n金额：${_fenToYuan(amount)} 元\n备注：${remark.isEmpty ? "无" : remark}\n成功时手续费：${_fenToYuan(fee)} 元');
+      final cc58 = encodeCc58Address(account.toList(), _cc58Prefix);
+      lines.add('第${i + 1}笔\n收款地址：$cc58\n金额：${_fenToYuan(amount)} 元\n备注：${remark.isEmpty ? "无" : remark}\n成功时手续费：${_fenToYuan(fee)} 元');
     }
     if (!_hasValidSigningTail(bytes, offset)) return null;
     final review = <String, String>{
@@ -1127,9 +1127,9 @@ class PayloadDecoder {
     // 收款地址 32 bytes
     final toAccountId = bytes.sublist(offset, offset + 32);
     offset += 32;
-    final toAddress = Keyring().encodeAddress(
+    final toAddress = encodeCc58Address(
       toAccountId.toList(),
-      _ss58Prefix,
+      _cc58Prefix,
     );
 
     // amount: u128 little-endian（分）
@@ -2495,7 +2495,7 @@ class PayloadDecoder {
     return DecodedPayload(
       action: action,
       summary:
-          '$institutionLabel 管理员集合变更：${_bytesToSs58(accountBytes)} → $adminsLen 人，阈值 $thresholdLabel',
+          '$institutionLabel 管理员集合变更：${_bytesToCc58(accountBytes)} → $adminsLen 人，阈值 $thresholdLabel',
       fields: {
         'institution_code': institutionLabel,
         'account_id': accountHex,
@@ -4426,9 +4426,9 @@ class PayloadDecoder {
     );
   }
 
-  /// 32 字节账户/公钥 bytes → CitizenChain SS58 地址。
-  static String _bytesToSs58(Uint8List bytes) {
-    return Keyring().encodeAddress(bytes.toList(), _ss58Prefix);
+  /// 32 字节账户/公钥 bytes → CitizenChain CC58 地址。
+  static String _bytesToCc58(Uint8List bytes) {
+    return encodeCc58Address(bytes.toList(), _cc58Prefix);
   }
 
   static bool _isCanonicalHex32(String value) {
@@ -4664,7 +4664,7 @@ class PayloadDecoder {
     return admins.map((admin) {
       final name = '${admin.familyName}${admin.givenName}';
       final profile = name;
-      return '${profile.isEmpty ? '资料待完善' : profile}(${_bytesToSs58(admin.accountBytes)})';
+      return '${profile.isEmpty ? '资料待完善' : profile}(${_bytesToCc58(admin.accountBytes)})';
     }).join('、');
   }
 

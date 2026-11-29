@@ -7,7 +7,7 @@ import 'package:bip39_mnemonic/bip39_mnemonic.dart' as bip39m;
 import 'package:citizenwallet/security/vault.dart';
 import 'package:citizenwallet/wallet/keys.dart';
 import 'package:isar_community/isar.dart';
-import 'package:polkadart_keyring/polkadart_keyring.dart';
+import 'package:citizenwallet/protocol/cc58.dart';
 import 'package:citizenwallet/wallet/sr25519.dart';
 import 'package:citizenwallet/wallet/mldsa.dart';
 import 'package:citizenwallet/signing/registry.dart';
@@ -51,10 +51,10 @@ class Account {
   final String accountId;
   final String accountName;
 
-  /// SS58 仅在展示和二维码边界由 AccountId 按本链前缀编码。
-  String get ss58Address => Keyring().encodeAddress(
+  /// CC58 仅在展示和二维码边界由 AccountId 按本链前缀编码。
+  String get cc58Address => encodeCc58Address(
         WalletManager._hexToBytes(accountId),
-        ChainConstants.ss58Prefix,
+        ChainConstants.cc58Prefix,
       );
 
   /// 展示用派生路径：`//index`（含账户0 = `//0`）。
@@ -697,7 +697,7 @@ class WalletManager {
 
   // ── 派生 ──
   /// 从 master mini-secret 派生账户 [index]（全部 `//index` 硬派生，无 bare 根）,
-  /// 返回对应算法派生的固定 AccountId；SS58 由展示边界即时编码。
+  /// 返回对应算法派生的固定 AccountId；CC58 由展示边界即时编码。
   String _deriveAccount(List<int> seed, int index, {bool pq = false}) {
     if (index < 0) {
       throw ArgumentError.value(index, 'index', '不能为负');

@@ -206,7 +206,7 @@ class _LoginSignPageState extends State<LoginSignPage> {
                   ),
                   _infoRow(
                     '地址',
-                    _shortenSs58Address(widget.account.ss58Address),
+                    _shortenCc58Address(widget.account.cc58Address),
                   ),
                   _infoRow(
                     '剩余时间',
@@ -318,10 +318,10 @@ class _LoginSignPageState extends State<LoginSignPage> {
     );
   }
 
-  String _shortenSs58Address(String ss58Address) {
-    if (ss58Address.length <= 16) return ss58Address;
-    return '${ss58Address.substring(0, 8)}...'
-        '${ss58Address.substring(ss58Address.length - 8)}';
+  String _shortenCc58Address(String cc58Address) {
+    if (cc58Address.length <= 16) return cc58Address;
+    return '${cc58Address.substring(0, 8)}...'
+        '${cc58Address.substring(cc58Address.length - 8)}';
   }
 }
 
