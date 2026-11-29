@@ -242,20 +242,33 @@ jobs:
           jq -e --arg name "$name" --arg sha "$GITHUB_SHA" --argjson count 4 '.name==$name and .tag_name==$name and .target_commitish==$sha and .draft==false and .prerelease==false and (.assets|length)==$count' "$PRODUCT_WORK/release.json" >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$encoded" | jq -e --arg sha "$GITHUB_SHA" '.object.type=="commit" and .object.sha==$sha' >/dev/null
           : "${PLAY_ACCESS_TOKEN:?缺少Google Play令牌}"
-          play() { curl -fsS --max-time 120 -H "Authorization: Bearer $PLAY_ACCESS_TOKEN" "$@"; }
+          play() {
+            local request="$1" body status error
+            shift
+            body=$(mktemp "$PRODUCT_WORK/play-response-XXXXXX") || return 1
+            if status=$(curl -sS --max-time 120 -o "$body" -w '%{http_code}' -H "Authorization: Bearer $PLAY_ACCESS_TOKEN" "$@") && [[ "$status" == 2[0-9][0-9] ]]; then
+              cat "$body" && rm -f "$body"
+            else
+              error=$(<"$body")
+              printf 'Google Play %s 失败（HTTP %s）\n' "$request" "${status:-000}" >&2
+              printf '%s' "${error//"$PLAY_ACCESS_TOKEN"/[REDACTED]}" | jq -Rs . >&2
+              rm -f "$body"
+              return 1
+            fi
+          }
           base=https://androidpublisher.googleapis.com
           edits=/androidpublisher/v3/applications/com.crcfrcn.citizenwallet/edits
-          edit=$(play -H "Content-Type: application/json" --data '{}' "$base$edits" | jq -er '.id | select(test("^[0-9]+$"))')
+          edit=$(play "创建 edit" -H "Content-Type: application/json" --data '{}' "$base$edits" | jq -er '.id | select(test("^[0-9]+$"))')
           track="$base$edits/$edit/tracks/production"
-          current=$(play "$track")
+          current=$(play "读取生产轨道" "$track")
           jq -e '.track=="production" and ((.releases // []) | all(.status!="draft"))' <<< "$current" >/dev/null || { echo "生产轨道已有草稿或轨道无效" >&2; exit 1; }
           aab="$PRODUCT_ARTIFACT.aab"
           digest=$(jq -er --arg aab "$aab" '.assets[] | select(.name==$aab) | .sha256' "$PRODUCT_WORK/proof.json")
-          receipt=$(play -H "Content-Type: application/octet-stream" --data-binary "@$PRODUCT_WORK/artifact/$aab" "$base/upload$edits/$edit/bundles?uploadType=media")
+          receipt=$(play "上传 AAB" -H "Content-Type: application/octet-stream" --data-binary "@$PRODUCT_WORK/artifact/$aab" "$base/upload$edits/$edit/bundles?uploadType=media")
           jq -e --arg code "$GITHUB_RUN_NUMBER" --arg digest "$digest" '(.versionCode|tostring)==$code and (.sha256|ascii_downcase)==$digest' <<< "$receipt" >/dev/null
           draft=$(jq -ce --arg code "$GITHUB_RUN_NUMBER" '{track:"production",releases:((.releases//[])+[{status:"draft",versionCodes:[$code]}])}' <<< "$current")
-          play -X PUT -H "Content-Type: application/json" --data "$draft" "$track" | jq -e --arg code "$GITHUB_RUN_NUMBER" '.track=="production" and any(.releases[]; .status=="draft" and any(.versionCodes[]; .==$code))' >/dev/null
-          play -X POST "$base$edits/$edit:commit?changesNotSentForReview=true&changesInReviewBehavior=ERROR_IF_IN_REVIEW" | jq -e --arg edit "$edit" '.id==$edit' >/dev/null
+          play "写入生产草稿" -X PUT -H "Content-Type: application/json" --data "$draft" "$track" | jq -e --arg code "$GITHUB_RUN_NUMBER" '.track=="production" and any(.releases[]; .status=="draft" and any(.versionCodes[]; .==$code))' >/dev/null
+          play "提交 edit" -X POST "$base$edits/$edit:commit?changesNotSentForReview=true&changesInReviewBehavior=ERROR_IF_IN_REVIEW" | jq -e --arg edit "$edit" '.id==$edit' >/dev/null
       - name: 保存官方缓存
         if: always()
         uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809
