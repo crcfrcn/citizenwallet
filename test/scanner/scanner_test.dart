@@ -1,6 +1,5 @@
 // 验证扫码门控、图片识别及生命周期。
 
-import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
