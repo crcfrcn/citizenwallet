@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C33000000000000000000001 /* ZXingCpp in Frameworks */ = {isa = PBXBuildFile; productRef = C33000000000000000000003; };
 		C17E00000000000000000001 /* HardwareSecretvaultPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C17E00000000000000000002 /* HardwareSecretvaultPlugin.swift */; };
 		6A1C27020000000000000094 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 6A1C27020000000000000093 /* InfoPlist.xcstrings */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
@@ -72,6 +73,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+                C33000000000000000000001 /* ZXingCpp in Frameworks */,
 				3386988D7447F17D727372DF /* Pods_Runner.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -192,6 +194,7 @@
 			dependencies = (
 			);
 			name = Runner;
+            packageProductDependencies = (C33000000000000000000003,);
 			productName = Runner;
 			productReference = 97C146EE1CF9000F007C117D /* Runner.app */;
 			productType = "com.apple.product-type.application";
@@ -229,6 +232,7 @@
 			productRefGroup = 97C146EF1CF9000F007C117D /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
+            packageReferences = (C33000000000000000000002,);
 			targets = (
 				97C146ED1CF9000F007C117D /* Runner */,
 				C18E00000000000000000008 /* RunnerUITests */,
@@ -371,6 +375,13 @@
 			sourceTree = "<group>";
 		};
 /* End PBXVariantGroup section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+        C33000000000000000000002 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/zxing-cpp/zxing-cpp.git"; requirement = {kind = revision; revision = 287c85df6f961c8efbfb5ffd736cd9457b8b890e;}; };
+/* End XCRemoteSwiftPackageReference section */
+/* Begin XCSwiftPackageProductDependency section */
+        C33000000000000000000003 = {isa = XCSwiftPackageProductDependency; package = C33000000000000000000002; productName = ZXingCpp; };
+/* End XCSwiftPackageProductDependency section */
 
 /* Begin XCBuildConfiguration section */
 		249021D3217E4FDB00AE95B9 /* Profile */ = {

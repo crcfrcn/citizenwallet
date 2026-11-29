@@ -39,7 +39,7 @@ dependencies:
   local_auth_android: 2.0.9
   local_auth_darwin: ^2.0.0
   # 二维码设备走本产品内部适配器；本产品只处理签名请求业务。
-  mobile_scanner: 7.4.2
+  camera: 0.12.1
   substrate_bip39: ^0.7.0
   unorm_dart: ^0.3.2
   qr_flutter: ^4.1.0

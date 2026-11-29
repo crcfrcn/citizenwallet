@@ -55,6 +55,7 @@ android {
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
 flutter { source = "../.." }
 dependencies {
+    implementation("io.github.zxing-cpp:android:3.1.1")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.core:core:1.13.1")
     testImplementation("junit:junit:4.13.2")

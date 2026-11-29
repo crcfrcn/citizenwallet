@@ -39,10 +39,12 @@ import javax.crypto.spec.SecretKeySpec
 // 启动 Activity 与硬件金库共用一个源码原件，编译后仍为两个独立类。
 class MainActivity : FlutterFragmentActivity() {
     // 内部通道使用产品级稳定名称，不再与 Android applicationId 绑定。
+    private var qrImages: QrImageChannel? = null
     private val channelName = "citizenwallet/security"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        qrImages = QrImageChannel(flutterEngine.dartExecutor.binaryMessenger)
         flutterEngine.plugins.add(HardwareSecretvaultPlugin())
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
@@ -493,4 +495,48 @@ class HardwareSecretvaultPlugin : FlutterPlugin, MethodChannel.MethodCallHandler
     }
 
     internal class VaultFailure(val code: String, override val message: String) : Exception(message)
+}
+
+
+// 官方ZXing-C++只在后台处理本机像素，结果回主线程，不涉及密钥和交易。
+private class QrImageChannel(messenger: io.flutter.plugin.common.BinaryMessenger) {
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val reader = zxingcpp.BarcodeReader(zxingcpp.BarcodeReader.Options(
+        formats = setOf(zxingcpp.BarcodeReader.Format.QR_CODE_MODEL_2),
+        tryHarder = true, tryRotate = true, tryInvert = true,
+        returnErrors = false, maxNumberOfSymbols = 64, textMode = zxingcpp.BarcodeReader.TextMode.PLAIN
+    ))
+    private val channel = io.flutter.plugin.common.MethodChannel(messenger, "citizenwallet/qr/image")
+    init {
+        channel.setMethodCallHandler { call, result ->
+            if (call.method != "decode") { result.notImplemented(); return@setMethodCallHandler }
+            val pixels = call.argument<ByteArray>("pixels")
+            val width = call.argument<Int>("width") ?: 0
+            val height = call.argument<Int>("height") ?: 0
+            if (pixels == null || width !in 1..4096 || height !in 1..4096 || pixels.size != width * height) {
+                result.error("invalidImage", "图像跨度无效", null); return@setMethodCallHandler
+            }
+            worker.execute {
+                try {
+                    val colors = IntArray(pixels.size) { at ->
+                        val value = pixels[at].toInt() and 255
+                        (0xff shl 24) or (value shl 16) or (value shl 8) or value
+                    }
+                    val bitmap = android.graphics.Bitmap.createBitmap(colors, width, height, android.graphics.Bitmap.Config.ARGB_8888)
+                    val values = try { reader.read(bitmap).map { item ->
+                        val raw = item.bytes ?: throw IllegalArgumentException("图像原文缺失")
+                        require(raw.size in 1..2331) { "图像原文长度无效" }
+                        Charsets.UTF_8.newDecoder()
+                            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                            .decode(java.nio.ByteBuffer.wrap(raw)).toString()
+                    } } finally { bitmap.recycle() }
+                    main.post { result.success(values) }
+                } catch (error: Exception) {
+                    main.post { result.error("imageDecode", "二维码图像解码失败", null) }
+                }
+            }
+        }
+    }
 }

@@ -149,6 +149,7 @@ Future<void> showWalletQrDialog(
             const SizedBox(height: 16),
             Flexible(
               child: Container(
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
@@ -183,7 +184,7 @@ Future<void> showWalletQrDialog(
                           version: code.typeNumber,
                           size: unit * modules,
                           padding: EdgeInsets.all(unit * quiet),
-                          backgroundColor: NativeQrTransport.background,
+                          backgroundColor: Colors.transparent,
                           errorCorrectionLevel: QrErrorCorrectLevel.M,
                           eyeStyle: QrEyeStyle(
                             eyeShape: QrEyeShape.square,

@@ -15,7 +15,7 @@ defaults:
     shell: bash
 env:
   PLATFORM: android
-  PRODUCT_WORK: ${{ github.workspace }}/target/build/${{ github.run_id }}-${{ github.run_attempt }}
+  PRODUCT_WORK: ${{ github.workspace }}/build/android/${{ github.run_id }}-${{ github.run_attempt }}
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
 jobs:
   version:
@@ -41,22 +41,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          node --input-type=module >> "$GITHUB_OUTPUT" <<'NODE'
-          import {readFileSync} from 'node:fs';
-          import {execFileSync} from 'node:child_process';
-          import {selectRelease} from './scripts/build.mjs';
-          const selected=await selectRelease('android',route=>JSON.parse(execFileSync('gh',['api','repos/'+process.env.GITHUB_REPOSITORY+route],{encoding:'utf8'})));
-          let version=/^version:\s*([^+\s]+)/mu.exec(readFileSync('pubspec.yaml','utf8'))[1];
-          if(selected){
-            const parts=selected.version.split('.');parts[2]=String(BigInt(parts[2])+1n);version=parts.join('.');
-          }
-          console.log('version='+version);
-          NODE
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+          version=$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' pubspec.yaml)
+          if [[ -n "$run" ]]; then
+            version=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '[.artifacts[] | select(.expired == false and (.name | startswith("公民钱包·Android·v"))) | .name | ltrimstr("公民钱包·Android·v")] | if length == 1 then .[0] else error("成功 Run 缺少唯一版本附件") end')
+            [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+            version=$(node -p 'const [a,b,c]=process.argv[1].split("."); `${a}.${b}.${BigInt(c)+1n}`' "$version")
+          fi
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
   compile:
     needs: version
     name: 公民钱包·Android·v${{ needs.version.outputs.version }}
     env:
       PRODUCT_VERSION: ${{ needs.version.outputs.version }}
+      PRODUCT_CACHE: ${{ github.workspace }}/build/cache/android
     if: github.ref == 'refs/heads/main' && github.repository == 'crcfrcn/citizenwallet'
     runs-on: xcode-27
     timeout-minutes: 360
@@ -75,7 +74,7 @@ jobs:
         continue-on-error: true
         with:
           path: |
-            target/cache
+            build/cache/android
           key: citizenwallet-android-official-25.2.1-1.97.1-3.47.2-${{ hashFiles('pubspec.lock', 'Podfile.lock', 'signing/Cargo.lock', 'package-lock.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: citizenwallet-android-official-25.2.1-1.97.1-3.47.2-${{ hashFiles('pubspec.lock', 'Podfile.lock', 'signing/Cargo.lock', 'package-lock.json') }}-
       - name: 准备官方Android工具
@@ -84,14 +83,31 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_17_arm64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_17_arm64/bin" >> "$GITHUB_PATH"
           sdk="$HOME/Library/Android/sdk"
-          "$sdk/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.31.6'
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$sdk/ndk/28.2.13676358" >> "$GITHUB_ENV"
           echo "$sdk/build-tools/36.0.0" >> "$GITHUB_PATH"
           echo "$sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          read -r flutter rust < <(node --input-type=module -e 'import {tools} from "./scripts/config.mjs"; console.log(tools.flutter,tools.rust)')
+          mkdir -p "$PRODUCT_CACHE"
+          if [[ ! -x "$PRODUCT_CACHE/flutter/bin/flutter" ]]; then git clone --depth=1 --branch "$flutter" https://github.com/flutter/flutter.git "$PRODUCT_CACHE/flutter"; fi
+          if [[ ! -f ../citizenchain/crates/protocol/Cargo.toml ]]; then git clone --depth=1 https://github.com/crcfrcn/citizenchain.git ../citizenchain; fi
+          rustup toolchain install "$rust" --profile minimal --target aarch64-linux-android --no-self-update
+          printf 'FLUTTER_ROOT=%s/flutter\nPUB_CACHE=%s/pub\nCARGO_HOME=%s/cargo\nCARGO_TARGET_DIR=%s/rust\nRUSTUP_TOOLCHAIN=%s\n' "$PRODUCT_CACHE" "$PRODUCT_CACHE" "$PRODUCT_CACHE" "$PRODUCT_CACHE" "$rust" >> "$GITHUB_ENV"
+          echo "$PRODUCT_CACHE/flutter/bin" >> "$GITHUB_PATH"
+          echo "GRADLE_USER_HOME=$PRODUCT_CACHE/gradle" >> "$GITHUB_ENV"
       - name: 真实代码回归与严格分析
         run: |
-          node scripts/build.mjs test "$PLATFORM"
+          set -euo pipefail
+          node scripts/build.mjs prepare android
+          for fixture in test/signing/*.json; do cmp "$fixture" "../citizenchain/runtime/primitives/tests/fixtures/${fixture##*/}"; done
+          cargo test --locked --manifest-path signing/Cargo.toml
+          cargo build --locked --release --manifest-path signing/Cargo.toml
+          cd "$PRODUCT_WORK/project"
+          flutter analyze --fatal-infos --fatal-warnings --no-pub
+          flutter test --no-pub --concurrency=1 --fail-fast
+      - name: Android Release 原生回归
+        run: cd "$PRODUCT_WORK/project/android" && ./gradlew testReleaseUnitTest --no-daemon
       - name: 准备本轮正式Android签名
         env:
           APP_KEY: ${{ secrets.APP_KEY }}
@@ -116,11 +132,21 @@ jobs:
           keytool -exportcert -alias "$(cat "$PRODUCT_WORK/signing/alias")" -keystore "$PRODUCT_WORK/signing/upload.jks" -storepass:file "$PRODUCT_WORK/signing/password" -file "$PRODUCT_WORK/signing/expected.der" >/dev/null
       - name: 编译本平台正式产物
         run: |
-          node scripts/build.mjs build "$PLATFORM"
+          set -euo pipefail
+          test -f "$ANDROID_KEY_PROPERTIES"
+          name="citizenwallet-android-v$PRODUCT_VERSION"
+          printf 'PRODUCT_ARTIFACT=%s\n' "$name" >> "$GITHUB_ENV"
+          cd "$PRODUCT_WORK/project"
+          args=(--release --no-pub --target-platform android-arm64 --build-name "$PRODUCT_VERSION" --build-number "$GITHUB_RUN_NUMBER")
+          flutter build apk "${args[@]}"
+          flutter build appbundle "${args[@]}"
+          mkdir -p "$PRODUCT_WORK/artifact"
+          cp build/app/outputs/flutter-apk/app-release.apk "$PRODUCT_WORK/artifact/$name.apk"
+          cp build/app/outputs/bundle/release/app-release.aab "$PRODUCT_WORK/artifact/$name.aab"
       - name: 验收正式APK和AAB
         run: |
           set -euo pipefail
-          name="$(node --input-type=module -e 'import {artifactBaseName} from "./scripts/build.mjs"; console.log(artifactBaseName(process.env.PLATFORM,process.env.PRODUCT_VERSION));')"
+          name="$PRODUCT_ARTIFACT"
           artifact="$PRODUCT_WORK/artifact"
           apksigner verify --verbose --print-certs "$artifact/$name.apk" > "$PRODUCT_WORK/signing/apk.txt"
           zipalign -c -P 16 -v 4 "$artifact/$name.apk" > "$PRODUCT_WORK/zipalign.txt"
@@ -136,8 +162,7 @@ jobs:
           grep -Fq "certificate SHA-256 digest: $(cat "$PRODUCT_WORK/signing/expected.sha")" "$PRODUCT_WORK/signing/apk.txt"
           node --input-type=module <<'JS'
           import {execFileSync} from 'node:child_process';import {mkdirSync,readdirSync} from 'node:fs';
-          import {artifactBaseName} from './scripts/build.mjs';
-          const title=artifactBaseName('android',process.env.PRODUCT_VERSION),work=process.env.PRODUCT_WORK;
+          const {PRODUCT_ARTIFACT:title,PRODUCT_WORK:work}=process.env;
           for(const suffix of ['apk','aab']){
            const file=work+'/artifact/'+title+'.'+suffix,prefix=suffix==='apk'?'lib/':'base/lib/',names=execFileSync('unzip',['-Z1',file],{encoding:'utf8'}).trim().split('\n');
            if(!names.includes(prefix+'arm64-v8a/libcitizenwallet_signer.so')||names.some(name=>name.startsWith(prefix)&&name.endsWith('.so')&&!name.startsWith(prefix+'arm64-v8a/')))throw Error('正式包原生库或ABI无效');
@@ -147,16 +172,37 @@ jobs:
           JS
       - name: 装配并核对正式附件
         run: |
-          node scripts/build.mjs package "$PLATFORM"
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const {PRODUCT_WORK:work,PRODUCT_ARTIFACT:name,PRODUCT_VERSION:version,GITHUB_RUN_ID,GITHUB_RUN_ATTEMPT,GITHUB_SHA}=process.env;
+          const dir=work+'/artifact/';
+          const assets=['apk','aab'].map(ext=>{const file=name+'.'+ext, bytes=readFileSync(dir+file);return {name:file,label:'公民钱包·Android·v'+version+'.'+ext,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};});
+          const proof=JSON.stringify({schema:1,product_id:'citizenwallet',platform:'android',version,run_id:Number(GITHUB_RUN_ID),run_attempt:Number(GITHUB_RUN_ATTEMPT),source_sha:GITHUB_SHA,assets});
+          writeFileSync(work+'/proof.json',proof);writeFileSync(dir+name+'.json',proof+'\n');
+          JS
+          cd "$PRODUCT_WORK/artifact"
+          shasum -a 256 "$PRODUCT_ARTIFACT".{apk,aab,json} > "$PRODUCT_ARTIFACT.sha256"
       - name: 公民钱包·Android·v${{ needs.version.outputs.version }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: 公民钱包·Android·v${{ needs.version.outputs.version }}
           path: ${{ env.PRODUCT_WORK }}/artifact/*
           if-no-files-found: error
+      - name: Google官方认证
+        id: google
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          credentials_json: ${{ secrets.PLAY_SERVICEACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+          export_environment_variables: false
       - name: 创建正式Tag和Release并逐件回读
         env:
           GH_TOKEN: ${{ github.token }}
+          PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
         run: |
           set -euo pipefail
           name="公民钱包·Android·v$PRODUCT_VERSION"
@@ -195,28 +241,28 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$encoded" > "$PRODUCT_WORK/release.json"
           jq -e --arg name "$name" --arg sha "$GITHUB_SHA" --argjson count 4 '.name==$name and .tag_name==$name and .target_commitish==$sha and .draft==false and .prerelease==false and (.assets|length)==$count' "$PRODUCT_WORK/release.json" >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$encoded" | jq -e --arg sha "$GITHUB_SHA" '.object.type=="commit" and .object.sha==$sha' >/dev/null
-      # 复用公民App现有服务账号；官方认证Action只交付短期令牌，不落盘凭据。
-      - name: Google官方认证
-        id: google
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
-        with:
-          credentials_json: ${{ secrets.PLAY_SERVICEACCOUNT }}
-          token_format: access_token
-          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
-          create_credentials_file: false
-          export_environment_variables: false
-      - name: 上传正式AAB到Google Play
-        timeout-minutes: 5
-        env:
-          PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
-        run: node scripts/build.mjs upload android
+          : "${PLAY_ACCESS_TOKEN:?缺少Google Play令牌}"
+          play() { curl -fsS --max-time 120 -H "Authorization: Bearer $PLAY_ACCESS_TOKEN" "$@"; }
+          base=https://androidpublisher.googleapis.com
+          edits=/androidpublisher/v3/applications/com.crcfrcn.citizenwallet/edits
+          edit=$(play -H "Content-Type: application/json" --data '{}' "$base$edits" | jq -er '.id | select(test("^[0-9]+$"))')
+          track="$base$edits/$edit/tracks/production"
+          current=$(play "$track")
+          jq -e '.track=="production" and ((.releases // []) | all(.status!="draft"))' <<< "$current" >/dev/null || { echo "生产轨道已有草稿或轨道无效" >&2; exit 1; }
+          aab="$PRODUCT_ARTIFACT.aab"
+          digest=$(jq -er --arg aab "$aab" '.assets[] | select(.name==$aab) | .sha256' "$PRODUCT_WORK/proof.json")
+          receipt=$(play -H "Content-Type: application/octet-stream" --data-binary "@$PRODUCT_WORK/artifact/$aab" "$base/upload$edits/$edit/bundles?uploadType=media")
+          jq -e --arg code "$GITHUB_RUN_NUMBER" --arg digest "$digest" '(.versionCode|tostring)==$code and (.sha256|ascii_downcase)==$digest' <<< "$receipt" >/dev/null
+          draft=$(jq -ce --arg code "$GITHUB_RUN_NUMBER" '{track:"production",releases:((.releases//[])+[{status:"draft",versionCodes:[$code]}])}' <<< "$current")
+          play -X PUT -H "Content-Type: application/json" --data "$draft" "$track" | jq -e --arg code "$GITHUB_RUN_NUMBER" '.track=="production" and any(.releases[]; .status=="draft" and any(.versionCodes[]; .==$code))' >/dev/null
+          play -X POST "$base$edits/$edit:commit?changesNotSentForReview=true&changesInReviewBehavior=ERROR_IF_IN_REVIEW" | jq -e --arg edit "$edit" '.id==$edit' >/dev/null
       - name: 保存官方缓存
         if: always()
         uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809
         timeout-minutes: 2
         continue-on-error: true
         with:
-          path: target/cache
+          path: build/cache/android
           key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: 清理本轮现场与签名输入
         if: always()

@@ -1,10 +1,14 @@
 // 验证扫码门控、图片识别及生命周期。
 
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizenwallet/scanner/scanner.dart';
 
 void main() {
+  imageChannelTests();
   test('同一次扫描只领取第一个非空原文，重置后才能再次领取', () {
     final controller = ScannerController(backend: FakeScannerBackend());
     expect(controller.claimFirst([null, '', 'first', 'second']), 'first');
@@ -107,4 +111,64 @@ final class FakeScannerBackend implements ScannerDeviceBackend {
 
   @override
   Future<void> toggleTorch() async => torchCount += 1;
+}
+
+void imageChannelTests() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('citizenwallet/qr/image');
+  final calls = <MethodCall>[];
+  Object? reply = <String>[];
+  setUp(() {
+    calls.clear();
+    reply = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (reply case final Exception error) throw error;
+      return reply;
+    });
+  });
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null);
+  });
+  test('像素只交付官方原生识别通道，原文大小写和多码结果保持', () async {
+    final pixels = Uint8List.fromList([0, 127, 255, 31]);
+    reply = ['TUYU://AbC/原文', 'UR:CITIZEN/ABC'];
+    expect(await QrImageReader.decode(pixels, 2, 2), reply);
+    expect(calls.single.method, 'decode');
+    final args = calls.single.arguments as Map;
+    expect(args['pixels'], pixels);
+    expect(args['width'], 2);
+    expect(args['height'], 2);
+    expect(pixels, [0, 127, 255, 31]);
+  });
+  test('无识别结果保持空列表，缺失结果和原生异常不冒充成功', () async {
+    expect(await QrImageReader.decode(Uint8List(1), 1, 1), isEmpty);
+    reply = null;
+    await expectLater(
+        QrImageReader.decode(Uint8List(1), 1, 1), throwsStateError);
+    reply = PlatformException(code: 'imageDecode');
+    await expectLater(QrImageReader.decode(Uint8List(1), 1, 1),
+        throwsA(isA<PlatformException>()));
+    reply = ['recovered'];
+    expect(await QrImageReader.decode(Uint8List(1), 1, 1), ['recovered']);
+  });
+  test('非法跨度和越界尺寸在调用原生前拒绝，最大允许尺寸可交付', () async {
+    for (final size in [
+      (0, 1),
+      (1, 0),
+      (-1, 1),
+      (4097, 1),
+      (1, 4097),
+      (2, 2)
+    ]) {
+      await expectLater(QrImageReader.decode(Uint8List(1), size.$1, size.$2),
+          throwsArgumentError);
+    }
+    expect(calls, isEmpty);
+    expect(await QrImageReader.decode(Uint8List(4096 * 4096), 4096, 4096),
+        isEmpty);
+    expect(calls, hasLength(1));
+  });
 }

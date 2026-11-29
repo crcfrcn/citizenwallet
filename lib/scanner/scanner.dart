@@ -4,44 +4,65 @@ library;
 
 import 'dart:convert';
 import 'dart:ffi' as ffi;
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 import 'package:citizenwallet/wallet/sr25519.dart';
 import 'package:citizenwallet/scanner/view.dart' show MobileScannerBackend;
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
 export 'package:citizenwallet/scanner/view.dart' show ScannerView;
+
+/// 原生端调用官方ZXing-C++平台依赖，图像只在本机解码。
+final class QrImageReader {
+  static const _channel = MethodChannel('citizenwallet/qr/image');
+
+  static Future<List<String>> decode(
+      Uint8List pixels, int width, int height) async {
+    if (width < 1 ||
+        height < 1 ||
+        width > 4096 ||
+        height > 4096 ||
+        pixels.length != width * height) {
+      throw ArgumentError('图像跨度无效');
+    }
+    final values = await _channel.invokeListMethod<String>('decode', {
+      'pixels': pixels,
+      'width': width,
+      'height': height,
+    });
+    if (values == null) throw StateError('二维码图像结果缺失');
+    return values;
+  }
+}
 
 /// 仅绑定公共UR传输核心；本类不接收账户秘密，也不构造或执行签名。
 final class NativeQrTransport {
   NativeQrTransport._(this._handle);
   static final _library = NativeSr25519.library;
-  static final _open = _library
-      .lookupFunction<
-        ffi.Uint32 Function(ffi.Uint32, ffi.Pointer<ffi.Uint8>, ffi.Size),
-        int Function(int, ffi.Pointer<ffi.Uint8>, int)
-      >('wallet_qr_open');
-  static final _step = _library
-      .lookupFunction<
-        ffi.IntPtr Function(
-          ffi.Uint32,
-          ffi.Pointer<ffi.Uint8>,
-          ffi.Size,
-          ffi.Pointer<ffi.Uint8>,
-          ffi.Size,
-        ),
-        int Function(
-          int,
-          ffi.Pointer<ffi.Uint8>,
-          int,
-          ffi.Pointer<ffi.Uint8>,
-          int,
-        )
-      >('wallet_qr_step');
+  static final _open = _library.lookupFunction<
+      ffi.Uint32 Function(ffi.Uint32, ffi.Pointer<ffi.Uint8>, ffi.Size),
+      int Function(int, ffi.Pointer<ffi.Uint8>, int)>('wallet_qr_open');
+  static final _step = _library.lookupFunction<
+      ffi.IntPtr Function(
+        ffi.Uint32,
+        ffi.Pointer<ffi.Uint8>,
+        ffi.Size,
+        ffi.Pointer<ffi.Uint8>,
+        ffi.Size,
+      ),
+      int Function(
+        int,
+        ffi.Pointer<ffi.Uint8>,
+        int,
+        ffi.Pointer<ffi.Uint8>,
+        int,
+      )>('wallet_qr_step');
   static final _close = _library
       .lookupFunction<ffi.Void Function(ffi.Uint32), void Function(int)>(
-        'wallet_qr_close',
-      );
+    'wallet_qr_close',
+  );
   int _handle;
 
   static NativeQrTransport encoder(String text) => _create(1, text);
@@ -64,12 +85,15 @@ final class NativeQrTransport {
   ) as Map<String, dynamic>;
   static int get intervalMs => profile['interval_ms'] as int;
   static Color get foreground => Color(
-    int.parse((profile['foreground'] as String).substring(1), radix: 16) |
-        0xff000000,
-  );
+        int.parse((profile['foreground'] as String).substring(1), radix: 16) |
+            0xff000000,
+      );
   static int get maxVersion => profile['max_version'] as int;
   static int get quietZone => profile['quiet_zone'] as int;
-  static Color get background => Color(int.parse((profile['background'] as String).substring(1), radix: 16) | 0xff000000);
+  static Color get background => Color(
+        int.parse((profile['background'] as String).substring(1), radix: 16) |
+            0xff000000,
+      );
 
   static Uint8List _packet(int handle, String raw) {
     final bytes = utf8.encode(raw), input = calloc<ffi.Uint8>(bytes.length + 1);
@@ -123,7 +147,7 @@ typedef ScannerCandidatesCallback = void Function(Iterable<String?> values);
 
 /// Flutter 扫码设备后端接口。
 ///
-/// 正式环境由 mobile_scanner 实现；接口公开仅用于包测试和特殊宿主注入，业务页面不得
+/// 正式环境由原始相机采集及统一ZXing-C++图像接口实现；接口公开仅用于包测试和特殊宿主注入，业务页面不得
 /// 借此实现第二套 QR_V1 解析器。
 abstract interface class ScannerDeviceBackend {
   Widget buildPreview({required ScannerCandidatesCallback onCandidates});
@@ -144,7 +168,7 @@ abstract interface class ScannerDeviceBackend {
 /// 统一扫码设备生命周期与单次识别门控。
 final class ScannerController {
   ScannerController({ScannerDeviceBackend? backend})
-    : _backend = backend ?? MobileScannerBackend();
+      : _backend = backend ?? MobileScannerBackend();
 
   final ScannerDeviceBackend _backend;
   bool _claimed = false;

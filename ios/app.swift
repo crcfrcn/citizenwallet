@@ -1,10 +1,12 @@
 // 启动钱包iOS应用，注册插件并转发屏幕安全和生命周期事件。
 
 import Flutter
+import ZXingCpp
 import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private let qrImages = QrImageChannel()
   private var blurView: UIVisualEffectView?
   private var screenshotProtectionEnabled = false
   // fileprivate 而非 private：同文件内的 SecurityEventStreamHandler 需要读写它
@@ -73,6 +75,7 @@ import UIKit
   }
 
   private func registerApplicationChannels(binaryMessenger: FlutterBinaryMessenger) {
+    qrImages.register(binaryMessenger)
     // 内部通道使用产品级稳定名称，不与平台应用标识绑定。
     let securityChannel = FlutterMethodChannel(
       name: "citizenwallet/security",
@@ -225,3 +228,51 @@ private class SecurityEventStreamHandler: NSObject, FlutterStreamHandler {
 
 // Scene 配置仍在 Info.plist 中按类名注册；空生命周期代理与应用入口共用源码。
 class SceneDelegate: FlutterSceneDelegate {}
+
+
+// 官方Apple接口承接亮度图，保持QR限定与原始UTF-8结果。
+private final class QrImageChannel {
+  private var channel: FlutterMethodChannel?
+  private let queue = DispatchQueue(label: "citizenwallet/qr/image")
+  private let reader: ZXIBarcodeReader = {
+    let options = ZXIReaderOptions()
+    options.formats = [NSNumber(value: ZXIFormat.QR_CODE.rawValue)]
+    options.tryHarder = true; options.tryRotate = true; options.tryInvert = true
+    options.returnErrors = false; options.maxNumberOfSymbols = 64; options.textMode = .plain
+    return ZXIBarcodeReader(options: options)
+  }()
+  func register(_ messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "citizenwallet/qr/image", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "decode" else { result(FlutterMethodNotImplemented); return }
+      guard let self, let args = call.arguments as? [String: Any],
+            let pixels = args["pixels"] as? FlutterStandardTypedData,
+            let width = args["width"] as? Int, let height = args["height"] as? Int,
+            (1...4096).contains(width), (1...4096).contains(height), pixels.data.count == width * height else {
+        result(FlutterError(code: "invalidImage", message: "图像跨度无效", details: nil)); return
+      }
+      self.queue.async {
+        guard let provider = CGDataProvider(data: pixels.data as CFData),
+              let image = CGImage(width: width, height: height, bitsPerComponent: 8,
+                bitsPerPixel: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+                bitmapInfo: CGBitmapInfo(rawValue: 0), provider: provider, decode: nil,
+                shouldInterpolate: false, intent: .defaultIntent) else {
+          DispatchQueue.main.async { result(FlutterError(code: "invalidImage", message: "图像不可用", details: nil)) }; return
+        }
+        do {
+          let values = try self.reader.read(image).map { item -> String in
+            guard (1...2331).contains(item.bytes.count),
+                  let text = String(data: item.bytes, encoding: .utf8) else {
+              throw NSError(domain: "qr.image", code: 1)
+            }
+            return text
+          }
+          DispatchQueue.main.async { result(values) }
+        } catch {
+          DispatchQueue.main.async { result(FlutterError(code: "imageDecode", message: "二维码图像解码失败", details: nil)) }
+        }
+      }
+    }
+    self.channel = channel
+  }
+}

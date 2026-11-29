@@ -1,0 +1,51 @@
+platform :ios, '16.0'
+# 官方选项关闭不准确的脚本输入输出清单，不手写Pods生成文件。
+install! 'cocoapods', :disable_input_output_paths => true
+
+# CocoaPods analytics sends network stats synchronously affecting flutter build latency.
+ENV['COCOAPODS_DISABLE_STATS'] = 'true'
+
+project 'Runner', {
+  'Debug' => :debug,
+  'Profile' => :release,
+  'Release' => :release,
+}
+
+def flutter_root
+  generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'Generated.xcconfig'), __FILE__)
+  unless File.exist?(generated_xcode_build_settings_path)
+    raise "#{generated_xcode_build_settings_path} must exist. If you're running pod install manually, make sure flutter pub get is executed first"
+  end
+
+  File.foreach(generated_xcode_build_settings_path) do |line|
+    matches = line.match(/FLUTTER_ROOT\=(.*)/)
+    return matches[1].strip if matches
+  end
+  raise "FLUTTER_ROOT not found in #{generated_xcode_build_settings_path}. Try deleting Generated.xcconfig, then run flutter pub get"
+end
+
+require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)
+
+flutter_ios_podfile_setup
+
+target 'Runner' do
+  use_frameworks!
+
+  # 账户签名静态库。本机编译与 GitHub 自动化
+  # 各自生成本轮库；sr 使用钱包实现，PQ 复用公民链 mldsa。
+  pod 'citizenwallet_signer', :path => 'signer'
+
+  # 源码外工程的 Podfile 可能是链接；插件清单必须从当前工程而非源码根读取。
+  flutter_install_all_ios_pods File.dirname(__FILE__)
+end
+
+post_install do |installer|
+  installer.pods_project.targets.each do |target|
+    flutter_additional_ios_build_settings(target)
+    target.build_configurations.each do |config|
+      # 两个 iOS 产品统一以 16.0 为唯一最低版本，禁止 Pods 保留旧目标。
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'
+    end
+  end
+
+end
