@@ -106,7 +106,7 @@ class AppTheme {
     );
   }
 
-  // ThemeData
+  // 主题数据 / ThemeData
   static ThemeData get darkTheme {
     return ThemeData(
       useMaterial3: true,
@@ -122,7 +122,7 @@ class AppTheme {
         error: danger,
         onError: Colors.white,
       ),
-      // AppBar
+      // 顶部应用栏 / AppBar
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -141,7 +141,7 @@ class AppTheme {
       actionIconTheme: ActionIconThemeData(
         backButtonIconBuilder: (context) => const Icon(Icons.chevron_left),
       ),
-      // Card
+      // 卡片 / Card
       cardTheme: CardThemeData(
         color: surfaceCard,
         elevation: 0,
@@ -151,13 +151,13 @@ class AppTheme {
         ),
         margin: EdgeInsets.zero,
       ),
-      // Divider
+      // 分隔线 / Divider
       dividerTheme: const DividerThemeData(
         color: divider,
         thickness: 0.5,
         space: 1,
       ),
-      // Filled button
+      // 填充按钮 / Filled button
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: primary,
@@ -173,7 +173,7 @@ class AppTheme {
           ),
         ),
       ),
-      // Outlined button
+      // 描边按钮 / Outlined button
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: primaryLight,
@@ -189,7 +189,7 @@ class AppTheme {
           ),
         ),
       ),
-      // Elevated button
+      // 立体按钮 / Elevated button
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: surfaceElevated,
@@ -200,13 +200,13 @@ class AppTheme {
           ),
         ),
       ),
-      // Text button
+      // 文本按钮 / Text button
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: primaryLight,
         ),
       ),
-      // Input decoration
+      // 输入框装饰 / Input decoration
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: surfaceDark,
@@ -227,7 +227,7 @@ class AppTheme {
         hintStyle: const TextStyle(color: textTertiary),
         counterStyle: const TextStyle(color: textSecondary),
       ),
-      // Dialog
+      // 对话框 / Dialog
       dialogTheme: DialogThemeData(
         backgroundColor: surfaceCard,
         shape: RoundedRectangleBorder(
@@ -243,7 +243,7 @@ class AppTheme {
           fontSize: 14,
         ),
       ),
-      // Chip
+      // 标签块 / Chip
       chipTheme: ChipThemeData(
         backgroundColor: surfaceDark,
         selectedColor: primary.withAlpha(40),
@@ -254,7 +254,7 @@ class AppTheme {
         labelStyle: const TextStyle(color: textPrimary, fontSize: 13),
         secondaryLabelStyle: const TextStyle(color: primaryLight, fontSize: 13),
       ),
-      // SnackBar
+      // 底部提示条 / SnackBar
       snackBarTheme: SnackBarThemeData(
         backgroundColor: surfaceElevated,
         contentTextStyle: const TextStyle(color: textPrimary),
@@ -263,7 +263,7 @@ class AppTheme {
         ),
         behavior: SnackBarBehavior.floating,
       ),
-      // Switch
+      // 开关 / Switch
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return Colors.white;
@@ -280,26 +280,26 @@ class AppTheme {
           return border;
         }),
       ),
-      // ListTile
+      // 列表项 / ListTile
       listTileTheme: const ListTileThemeData(
         iconColor: textSecondary,
         textColor: textPrimary,
       ),
-      // Bottom Sheet
+      // 底部弹层 / Bottom Sheet
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: surfaceCard,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(radiusLg)),
         ),
       ),
-      // Popup Menu
+      // 弹出菜单 / Popup Menu
       popupMenuTheme: PopupMenuThemeData(
         color: surfaceElevated,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusMd),
         ),
       ),
-      // Segmented button
+      // 分段按钮 / Segmented button
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
           backgroundColor: surfaceDark,

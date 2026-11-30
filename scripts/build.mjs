@@ -15,7 +15,7 @@ const platforms=requested==='all'?['android','ios']:[requested];
 const flutterBin='flutter';
 let work,cc58,chainSource;
 
-// Only a published full release is resolved. All consumers reuse this exact commit.
+// 只解析已经正式发布的完整Release；所有消费者复用同一个准确提交。 / Only a published full release is resolved. All consumers reuse this exact commit.
 export async function resolveCc58({fetchImpl=fetch}={}) {
  const headers={Accept:'application/vnd.github+json',...(process.env.GH_TOKEN?{Authorization:'Bearer '+process.env.GH_TOKEN}:{})};
  const get=async path=>{
@@ -51,7 +51,7 @@ export async function resolveCc58({fetchImpl=fetch}={}) {
  return {repository:cc58Repository,tag,commit,crate_sha256:digest};
 }
 
-// Labels come from CitizenSDK country codes; network parameters stay in the SDK.
+// 显示标签来自CitizenSDK国家码；网络参数仍由SDK维护。 / Labels come from CitizenSDK country codes; network parameters stay in the SDK.
 export function chainLabels(directory=resolve(root,'../citizensdk/chains')){
  const labels={},names=new Intl.DisplayNames(['zh'],{type:'region'});
  for(const file of readdirSync(directory).filter(file=>file.endsWith('.json')).sort()){
@@ -64,7 +64,7 @@ export function chainLabels(directory=resolve(root,'../citizensdk/chains')){
 }
 
 export function bundleSdkChains(project,directory){
- // Packaging changes the resource key only; chain files always come from CitizenSDK.
+ // 打包只改变资源键；链配置文件始终来自CitizenSDK。 / Packaging changes the resource key only; chain files always come from CitizenSDK.
  copy(directory,join(project,'assets/citizensdk/chains'));
  const manifest=join(project,'pubspec.yaml');
  const declaration=readFileSync(manifest,'utf8');
@@ -93,7 +93,7 @@ export function prepareSigner(directory=join(work,'signer'),release=cc58,config=
  if(!entry?.includes('#'+release.commit+'"'))throw Error('CC58 锁文件未固定本轮正式提交');
  if(ci&&process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,'CC58：`'+cc58.tag+'` · `'+cc58.commit+'`\n');
 }
-// SDK owns chain specs. The wallet only packages a build snapshot of the same source.
+// 链规格归SDK所有；钱包只打包同一源码的构建快照。 / SDK owns chain specs. The wallet only packages a build snapshot of the same source.
 function prepareSdkChains(){
  const sdk=ci?join(work,'citizensdk'):resolve(root,'../citizensdk');
  if(ci){
@@ -119,7 +119,7 @@ function copy(source,destination){mkdirSync(dirname(destination),{recursive:true
 function prepare(platform){
  const project=ci?join(work,'project'):join(root,'build',platform);
  mkdirSync(project,{recursive:true});
- // Copy individual inputs, never the checkout into its own build subdirectory.
+ // 逐项复制所需输入，绝不把整个检出复制进它自己的构建子目录。 / Copy individual inputs, never the checkout into its own build subdirectory.
  for(const name of ['pubspec.yaml','pubspec.lock','lib','icons'])copy(join(root,name),join(project,name));
  run(flutterBin,['create','--no-pub','--platforms='+platform,'--project-name=citizenwallet','--org=com.crcfrcn','.'],process.env,project);
  for(const name of ['pubspec.yaml','pubspec.lock'])copy(join(root,name),join(project,name));

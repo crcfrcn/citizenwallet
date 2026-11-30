@@ -15,7 +15,7 @@ String _loginRaw(String id, {int? expiresAt}) {
     body: SignRequestBody.fromHex(
       action: QrActions.login,
       signerPublicKeyHex: '0x${'ab' * 32}',
-      payloadHex: '0x6f6e6368696e61', // 'onchina'
+      payloadHex: '0x6f6e6368696e61', // 系统标识字面量onchina。 / 'onchina'
     ),
   ).toRawJson();
 }

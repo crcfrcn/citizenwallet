@@ -321,7 +321,7 @@ void _registerDecoder() {
         ...compactU32(nonce),
         ...compactU32(tip),
         0x00,
-        1, 0, 0, 0, // spec_version u32 LE
+        1, 0, 0, 0, // 运行时规格版本：小端u32。 / spec_version u32 LE
         ...(ByteData(4)
               ..setUint32(0, ChainConstants.transactionVersion, Endian.little))
             .buffer
@@ -1209,12 +1209,12 @@ void _registerDecoder() {
     // InternalVote::cast(20.0)。
 
     test('decodes internal_vote (pallet=20 call=0) approve=true', () {
-      // [0x14, 0x00, u128_le proposal_id=42, Personal=0, bool approve=true]
+      // 布局：模块0x14、调用0、小端u128提案编号42、个人主体标记0，以及值为true的赞成标记。 / [0x14, 0x00, u128_le proposal_id=42, Personal=0, bool approve=true]
       final payload = Uint8List.fromList([
         0x14, 0x00,
         ...u128LeForTest(BigInt.parse("42")),
         0, // InternalVoteTicketClaim::Personal
-        1, // approve = true
+        1, // 赞成标记为true。 / approve = true
       ]);
       final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
 
@@ -1231,7 +1231,7 @@ void _registerDecoder() {
         0x00,
         ...u128LeForTest(BigInt.parse("7")),
         0,
-        0, // approve = false
+        0, // 赞成标记为false。 / approve = false
       ]);
       final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
       expect(decoded!.action, 'internal_vote');
@@ -1265,7 +1265,7 @@ void _registerDecoder() {
       final payload = Uint8List.fromList([
         0x15, 0x01,
         ...u128LeForTest(BigInt.parse("99")),
-        1, // approve = true
+        1, // 赞成标记为true。 / approve = true
       ]);
       final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
 
@@ -1988,7 +1988,7 @@ void _registerDecoder() {
         final snapshotCall = [
           0x0a,
           0x05,
-          1, // Province
+          1, // 省级 / Province
           ...compactVec('GZ'),
         ];
         expect(
@@ -2390,9 +2390,9 @@ void _registerDecoder() {
       final payload = Uint8List.fromList([
         0x11,
         0x00,
-        0x01, // Option::Some(actor_cid_number)
+        0x01, // 操作人CID存在，编码为Option::Some。 / Option::Some(actor_cid_number)
         ...compactVec(nrcActorCid),
-        0x01, // Option::Some(proposer_role_code)
+        0x01, // 提案人岗位码存在，编码为Option::Some。 / Option::Some(proposer_role_code)
         ...compactVec('COMMITTEE_MEMBER'),
         ...institutionAccount,
         ...beneficiary,
@@ -2454,7 +2454,7 @@ void _registerDecoder() {
         0x00,
         ...destBytes,
         ...u128LeForTest(BigInt.from(234)),
-        ...compactU32(remarkBytes.length), // Compact(64) two-byte mode
+        ...compactU32(remarkBytes.length), // 对数值64进行Compact编码，使用双字节模式。 / Compact(64) two-byte mode
         ...remarkBytes,
       ]);
 
@@ -2493,7 +2493,7 @@ void _registerDecoder() {
     test(
       'decodes cancel_passed_proposal with empty reason (pallet=9 call=5)',
       () {
-        // SCALE: [0x09][0x05][proposal_id u128_le][Compact<u32> 0]
+        // SCALE布局：模块0x09、调用0x05、小端u128提案编号，以及以Compact<u32>编码的0。 / SCALE: [0x09][0x05][proposal_id u128_le][Compact<u32> 0]
         final builder = BytesBuilder()
           ..add([0x09, 0x05])
           ..add(
@@ -2515,7 +2515,7 @@ void _registerDecoder() {
       'decodes cancel_passed_proposal with utf8 reason (pallet=9 call=5)',
       () {
         final reason = utf8.encode('密钥不可执行');
-        // Compact<u32> for reason length (small => single byte mode, len << 2)
+        // 以Compact<u32>编码原因长度；较小长度使用单字节模式，编码值为len<<2。 / Compact<u32> for reason length (small => single byte mode, len << 2)
         final compactLen = reason.length << 2;
         final builder = BytesBuilder()
           ..add([0x09, 0x05])
@@ -2579,10 +2579,10 @@ void _registerDecoder() {
     test('rejects deleted business wrappers (pallet=17/13/12/15)', () {
       // Phase 4 物理删除的 call_index 不应再被解码识别。 / Phase 4 Physically deleted call_index should no longer be decoded and recognized.
       final cases = <List<int>>[
-        [0x11, 0x03], // Multisig(17) execute_transfer
+        [0x11, 0x03], // Multisig模块17的执行转账调用。 / Multisig(17) execute_transfer
         [0x11, 0x04], // execute_safety_fund_transfer
         [0x11, 0x05], // execute_sweep_to_main
-        [0x0d, 0x01], // Destroy(13) execute_destroy
+        [0x0d, 0x01], // Destroy模块13的执行销毁调用。 / Destroy(13) execute_destroy
         [0x0c, 0x01], // Upgrade(12) call_index=1 留洞;冷钱包不解码协议升级 / Upgrade(12) call_index=1 leave a hole; cold wallet does not decode the protocol upgrade
         [0x0f, 0x02], // cancel_failed_replace_grandpa_key
       ];
@@ -2611,7 +2611,7 @@ void _registerDecoder() {
           item.$2,
           ...InstitutionCode.codeBytes(item.$3),
           ...account,
-          item.$4 << 2, // Compact(admins.length)
+          item.$4 << 2, // 对管理员列表长度进行Compact编码。 / Compact(admins.length)
           for (var i = 0; i < adminAccounts.length; i++)
             ...personalMember(
               adminAccounts[i],
@@ -2704,7 +2704,7 @@ void _registerDecoder() {
         0x07, 0x03,
         ...InstitutionCode.codeBytes('PMUL'),
         ...account,
-        0x0c, // Compact(3)
+        0x0c, // 对数值3进行Compact编码。 / Compact(3)
         ...personalMember(List<int>.filled(32, 0x11), '张', '三'),
         ...personalMember(List<int>.filled(32, 0x22), '李', '四'),
         ...personalMember(List<int>.filled(32, 0x33), '王', '五'),
@@ -2807,7 +2807,7 @@ void _registerDecoder() {
         0x0c, 0x00,
         ...InstitutionCode.codeBytes('NRC'), // 国家储委会固定治理档 19/13 / Fixed governance file of the National Reserve Commission 19/13
         ...account,
-        0x4c, // Compact(19)
+        0x4c, // 对数值19进行Compact编码。 / Compact(19)
         for (var i = 0; i < 19; i++) ...List<int>.filled(32, i + 1),
         ...u32Le(12),
       ]);
@@ -2828,9 +2828,9 @@ void _registerDecoder() {
         0x47, 0x4D, 0x42, 0x18,
         ...cidSlot,
         ...InstitutionCode.codeBytes('CGOV'),
-        0x00, // kind = PublicInstitution
+        0x00, // 主体类别为公权机构。 / kind = PublicInstitution
         ...signerPublicKey,
-        1, 0, 0, 0, 0, 0, 0, 0, // timestamp u64 LE
+        1, 0, 0, 0, 0, 0, 0, 0, // 时间戳：小端u64。 / timestamp u64 LE
         ...List<int>.filled(16, 0),
       ]);
 
@@ -3018,7 +3018,7 @@ void _registerDecoder() {
       final institutionAccount = List<int>.filled(32, 0x11);
       final beneficiary = List<int>.filled(32, 0x22);
       final payload = <int>[
-        0x1e, 0x01, // PublicEntity.propose_close_public_institution
+        0x1e, 0x01, // 公权机构模块的关闭公权机构提案调用。 / PublicEntity.propose_close_public_institution
         ...compactVec(registryActorCid),
         ...compactVec('RLEGAL'),
         ...institutionAccount,
@@ -3137,8 +3137,8 @@ void _registerDecoder() {
         final issuerPlanMismatch = [
           34,
           1,
-          0, // Platform issuer
-          1, // Creator plan
+          0, // 平台发行方 / Platform issuer
+          1, // 创作者套餐 / Creator plan
           ...compactVec('t1'),
           0,
           ...u128LeForTest(BigInt.one),
@@ -3207,7 +3207,7 @@ void _registerDecoder() {
 
     test('decodes personal close action as propose_close_personal', () {
       final payload = Uint8List.fromList([
-        0x07, 0x01, // Personal.propose_close
+        0x07, 0x01, // 个人账户模块的关闭提案调用。 / Personal.propose_close
         ...List<int>.filled(32, 0x33),
         ...List<int>.filled(32, 0x44),
       ]);
@@ -3691,7 +3691,7 @@ void _registerDecoder() {
 
     test('decodes propose_issuance (pallet=8 call=0) 当前字段', () {
       final reason = utf8.encode('紧急救灾');
-      final totalFen = BigInt.from(50000000); // 500_000.00 GMB
+      final totalFen = BigInt.from(50000000); // 金额为500_000.00 GMB。 / 500_000.00 GMB
       final totalLe = List<int>.filled(16, 0);
       var tmp = totalFen;
       for (var i = 0; i < 16; i++) {
@@ -3708,13 +3708,13 @@ void _registerDecoder() {
         ...List<int>.filled(16, 0x00),
       ];
       final payload = Uint8List.fromList([
-        0x08, 0x00, // pallet=8 call=0
+        0x08, 0x00, // 模块索引为8，调用索引为0。 / pallet=8 call=0
         ...compactVec(nrcActorCid),
         ...compactVec('COMMITTEE_MEMBER'),
         (reason.length << 2) & 0xff,
         ...reason,
         ...totalLe,
-        // allocations Vec count=2
+        // 分配列表包含2项。 / allocations Vec count=2
         (2 << 2) & 0xff,
         ...alloc1,
         ...alloc2,
@@ -3749,12 +3749,12 @@ void _registerDecoder() {
     // 带合法尾 → 解码成功;裸 call_data / 篡改尾 → null(红色拒签)。 / With legal tail → decoding successful; naked call_data / tamper tail → null (red rejection).
     List<int> buildNrcTransferCallData() => [
           0x11, 0x00,
-          0x01, // institution Some
+          0x01, // 机构字段存在，编码为Some。 / institution Some
           ...compactVec(nrcActorCid),
-          0x01, // proposer_role_code Some
+          0x01, // 提案人岗位码存在，编码为Some。 / proposer_role_code Some
           ...compactVec('COMMITTEE_MEMBER'),
           ...List<int>.filled(32, 0x66), // funding_account_id
-          ...List<int>.filled(32, 0x44), // beneficiary
+          ...List<int>.filled(32, 0x44), // 受益人 / beneficiary
           ...u128LeForTest(BigInt.from(12345)),
           0x00, // remark 空 Vec / Remark empty Vec
         ];
@@ -3803,7 +3803,7 @@ void _registerDecoder() {
       final callData = buildNrcTransferCallData();
       final good = withSigningTail(callData);
 
-      // era ≠ immortal(0x00)
+      // 交易有效期不是immortal模式（0x00）。 / era ≠ immortal(0x00)
       final badEra = Uint8List.fromList(good);
       badEra[callData.length] = 0x15;
       expect(PayloadDecoder.decode(hexOf(badEra)), isNull);
@@ -3836,26 +3836,26 @@ void _registerDecoder() {
     // 一章一节一条无款的最小章节树。 / One chapter, one section, the smallest chapter tree without a paragraph.
     List<int> minimalChapters() => [
           ...compactU32(1), // 1 章 / Chapter 1
-          ...u32Le(1), // Chapter.number
-          ...compactVec('总则'), // Chapter.title
-          0x00, // Chapter.title_en None
+          ...u32Le(1), // 章编号 / Chapter.number
+          ...compactVec('总则'), // 章标题 / Chapter.title
+          0x00, // 无章英文标题：Chapter.title_en=None。 / Chapter.title_en None
           ...compactU32(1), // 1 节 / 1 section
-          ...u32Le(1), // Section.number
-          ...compactVec('第一节'), // Section.title
-          0x00, // Section.title_en None
+          ...u32Le(1), // 节编号 / Section.number
+          ...compactVec('第一节'), // 节标题 / Section.title
+          0x00, // 无节英文标题：Section.title_en=None。 / Section.title_en None
           ...compactU32(1), // 1 条 / 1 article
-          ...u32Le(1), // Article.number
-          ...compactVec('第一条'), // Article.title
-          0x00, // Article.title_en None
-          ...compactVec('正文内容'), // Article.body
-          0x00, // Article.body_en None
+          ...u32Le(1), // 条编号 / Article.number
+          ...compactVec('第一条'), // 条标题 / Article.title
+          0x00, // 无条英文标题：Article.title_en=None。 / Article.title_en None
+          ...compactVec('正文内容'), // 条正文 / Article.body
+          0x00, // 无条英文正文：Article.body_en=None。 / Article.body_en None
           ...compactU32(0), // 0 款 / 0 style
         ];
 
     test('decodes propose_enact_law (25.0)', () {
       final callData = [
         25, 0,
-        1, // tier = National(1)
+        1, // 法律层级为全国性法律：tier=National(1)。 / tier = National(1)
         0, 0, 0, 0, // 全国地域固定四零字节 / National geographical fixed 40 bytes
         ...compactU32(2), // houses 2 项 / Houses 2 items
         ...compactVec(firstHouseCid),
@@ -3863,10 +3863,10 @@ void _registerDecoder() {
         ...compactVec(nrcActorCid),
         ...compactVec(proposerRoleCode),
         ...compactVec(executiveCid),
-        0x00, // legislature None
-        2, // vote_type = Major(2)
-        ...compactVec('教育法'), // title
-        0x00, // title_en None
+        0x00, // 无立法机构：legislature=None。 / legislature None
+        2, // 投票类型为重大案：vote_type=Major(2)。 / vote_type = Major(2)
+        ...compactVec('教育法'), // 标题。 / title
+        0x00, // 无英文标题：title_en=None。 / title_en None
         ...minimalChapters(),
         ...u64Le(5000), // effective_at: unix 毫秒 / effective_at: unix milliseconds
       ];
@@ -3959,8 +3959,8 @@ void _registerDecoder() {
         ...compactVec(nrcActorCid),
         ...compactVec(proposerRoleCode),
         ...compactVec(executiveCid),
-        0x01, ...compactVec(legislatureCid), // legislature Some
-        4, // vote_type = Special(4)
+        0x01, ...compactVec(legislatureCid), // 存在立法机构：legislature=Some。 / legislature Some
+        4, // 投票类型为特别案：vote_type=Special(4)。 / vote_type = Special(4)
         ...compactVec('修订版'),
         0x00,
         ...minimalChapters(),
@@ -3986,8 +3986,8 @@ void _registerDecoder() {
         ...compactVec(nrcActorCid),
         ...compactVec(proposerRoleCode),
         ...compactVec(executiveCid),
-        0x00, // legislature None
-        0, // vote_type = Regular(0)
+        0x00, // 无立法机构：legislature=None。 / legislature None
+        0, // 投票类型为普通案：vote_type=Regular(0)。 / vote_type = Regular(0)
       ];
       final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)));
       expect(decoded, isNotNull);
@@ -4031,7 +4031,7 @@ void _registerDecoder() {
       final callData = [
         26, 2,
         ...u128LeForTest(BigInt.from(55)), // proposal_id
-        0x00, // approve = false
+        0x00, // 赞成标记为false。 / approve = false
       ];
       final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)));
       expect(decoded, isNotNull);
@@ -4171,10 +4171,10 @@ void _registerScale() {
   final tailGenesis = List<int>.generate(32, (i) => 0x49 ^ i);
   List<int> signingTail() => [
         0x00,
-        ..._compactU32(1), // nonce
-        ..._compactU32(0), // tip
+        ..._compactU32(1), // 交易序号 / nonce
+        ..._compactU32(0), // 小费 / tip
         0x00,
-        1, 0, 0, 0, // spec_version u32 LE
+        1, 0, 0, 0, // 运行时规格版本：小端u32。 / spec_version u32 LE
         ...(ByteData(4)
           ..setUint32(0, ChainConstants.transactionVersion, Endian.little))
         .buffer

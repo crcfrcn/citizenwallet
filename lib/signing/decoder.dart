@@ -343,7 +343,7 @@ class PayloadDecoder {
         return _decodeUtility(bytes, utilityAction!);
       }
 
-      // Onchain / transfer_with_remark
+      // 链上交易模块的带备注转账调用。 / Onchain / transfer_with_remark
       if (palletIndex == PalletRegistry.onchainPallet &&
           callIndex == PalletRegistry.transferWithRemarkCall) {
         return _decodeTransferWithRemark(bytes);
@@ -1183,7 +1183,7 @@ class PayloadDecoder {
     final amountFen = _readU128Le(bytes, offset);
     offset += 16;
 
-    // remark: BoundedVec<u8>
+    // 备注字段remark：有界字节向量BoundedVec<u8>。 / remark: BoundedVec<u8>
     final (remarkLen, remarkLenSize) = _decodeCompactU32(bytes, offset);
     if (remarkLenSize == 0 || remarkLen > 99 || amountFen <= BigInt.zero) {
       return null;
@@ -1250,7 +1250,7 @@ class PayloadDecoder {
     offset += 16;
     final amountYuan = _fenToYuan(amountFen);
 
-    // remark: Vec<u8>
+    // 备注字段remark：字节向量Vec<u8>。 / remark: Vec<u8>
     final (remarkLen, remarkLenSize) = _decodeCompactU32(bytes, offset);
     if (remarkLenSize == 0) return null;
     offset += remarkLenSize;
@@ -1345,7 +1345,7 @@ class PayloadDecoder {
     );
   }
 
-  // VotingEngine(9) / cancel_passed_proposal(5)
+  // VotingEngine模块9的取消已通过提案调用，调用索引为5。 / VotingEngine(9) / cancel_passed_proposal(5)
   //
   // 链端签名(统一取消入口,引擎核心 extrinsic): / Chain signature (unified cancellation entrance, engine core extrinsic):
   //   pub fn cancel_passed_proposal(
@@ -1354,7 +1354,7 @@ class PayloadDecoder {
   //     _reason: BoundedVec<u8, MaxProposalDataLen>,
   //   )
   //
-  // SCALE: [0x09][0x05][proposal_id:u128_le][Compact<u32> reason_len + reason_bytes]
+  // SCALE布局：模块0x09、调用0x05、128位小端提案编号，以及Compact<u32>编码的原因长度和原因字节。 / SCALE: [0x09][0x05][proposal_id:u128_le][Compact<u32> reason_len + reason_bytes]
   static DecodedPayload? _decodeCancelPassedProposal(Uint8List bytes) {
     if (bytes.length < 19) return null;
     final proposalId = _readU128Le(bytes, 2);
@@ -1432,6 +1432,7 @@ class PayloadDecoder {
     );
   }
 
+  // ElectionVote模块22的全民投票调用，调用索引为2。 SCALE布局：模块22、调用2、128位提案编号，以及由CID和账户组成的候选主体。
   // ElectionVote(22) / cast_popular_vote(2)
   // SCALE:[22][2][proposal_id:u128][candidate_subject(cid_number+account_id)]。
   static DecodedPayload? _decodeCastPopularVote(Uint8List bytes) {
@@ -1452,6 +1453,7 @@ class PayloadDecoder {
     );
   }
 
+  // ElectionVote模块22的相互投票调用，调用索引为3。 SCALE布局：模块22、调用3、128位提案编号、投票岗位码和候选主体。
   // ElectionVote(22) / cast_mutual_vote(3)
   // SCALE:[22][3][proposal_id:u128][voter_role_code][candidate_subject]。
   static DecodedPayload? _decodeCastMutualVote(Uint8List bytes) {
@@ -1609,6 +1611,7 @@ class PayloadDecoder {
     return (cidNumber, offset + _institutionCidSlotLen);
   }
 
+  // 公权机构模块30或私权机构模块31的资料更新调用，调用索引为6。 SCALE顺序：机构CID、机构全称、机构简称、操作人CID和操作人岗位码。
   // PublicEntity(30) / PrivateEntity(31) / update_institution_info(6)
   // SCALE: cid_number + cid_full_name + cid_short_name + actor_cid_number + actor_role_code。
   static DecodedPayload? _decodeUpdateInstitutionInfo(
@@ -1649,6 +1652,7 @@ class PayloadDecoder {
     );
   }
 
+  // 公权机构模块30或私权机构模块31的增加机构账户提案，调用索引为7。 SCALE顺序：机构CID、由有界字节向量组成的账户名列表，以及提案人岗位码。
   // PublicEntity(30) / PrivateEntity(31) / propose_add_institution_account(7)
   // SCALE: cid_number + account_names:Vec<BoundedVec<u8>> + proposer_role_code。
   static DecodedPayload? _decodeAddInstitutionAccount(
@@ -1837,7 +1841,7 @@ class PayloadDecoder {
     );
   }
 
-  // ResolutionIssue(8) / propose_issuance(0)
+  // 决议发行模块8的发行提案调用，调用索引为0。 / ResolutionIssue(8) / propose_issuance(0)
   //
   // 链端签名: / Chain signature:
   //   pub fn propose_issuance(
@@ -1884,7 +1888,7 @@ class PayloadDecoder {
     final totalAmountFen = _readU128Le(bytes, offset);
     offset += 16;
 
-    // allocations: BoundedVec<{ recipient(32) + amount(16) }>
+    // 分配列表是有界向量；每项包含32字节收款账户和16字节金额。 / allocations: BoundedVec<{ recipient(32) + amount(16) }>
     final (allocLen, allocLenSize) = _decodeCompactU32(bytes, offset);
     offset += allocLenSize;
     if (offset + allocLen * 48 > bytes.length) return null;
@@ -1907,6 +1911,7 @@ class PayloadDecoder {
     );
   }
 
+  // 链上发行模块23的发行提案，调用索引为0。 SCALE顺序：操作人CID、操作人岗位码、执行账户、资产类别、名称、符号、描述、u8精度和u128初始发行量。
   // OnchainIssue(23) / propose_issue(0)
   // SCALE:actor_cid_number + actor_role_code + execution_account_id
   //   + AssetClass + name + symbol
@@ -1969,6 +1974,7 @@ class PayloadDecoder {
     );
   }
 
+  // 链上发行模块23的增发提案，调用索引为1。 SCALE顺序：操作人CID、u32资产编号、32字节目标账户和u128金额。
   // OnchainIssue(23) / propose_mint(1)
   // SCALE:actor_cid_number + asset_id:u32 + to:AccountId32 + amount:u128。
   static DecodedPayload? _decodeProposeAssetMint(Uint8List bytes) {
@@ -1997,6 +2003,7 @@ class PayloadDecoder {
     );
   }
 
+  // 链上发行模块23的销毁提案，调用索引为2。 SCALE顺序：操作人CID、u32资产编号、32字节来源账户和u128金额。
   // OnchainIssue(23) / propose_burn(2)
   // SCALE:actor_cid_number + asset_id:u32 + from:AccountId32 + amount:u128。
   static DecodedPayload? _decodeProposeAssetBurn(Uint8List bytes) {
@@ -2025,6 +2032,7 @@ class PayloadDecoder {
     );
   }
 
+  // 链上发行模块23的关闭资产提案，调用索引为3。 SCALE顺序：操作人CID和u32资产编号。
   // OnchainIssue(23) / propose_close(3)
   // SCALE:actor_cid_number + asset_id:u32。
   static DecodedPayload? _decodeProposeAssetClose(Uint8List bytes) {
@@ -2043,6 +2051,7 @@ class PayloadDecoder {
     );
   }
 
+  // 链上发行模块23的转移提案，调用索引为4。 SCALE顺序：操作人CID、u32资产编号、来源账户、目标账户和u128金额。
   // OnchainIssue(23) / propose_transfer(4)
   // SCALE:actor_cid_number + asset_id:u32 + from + to + amount:u128。
   static DecodedPayload? _decodeProposeAssetTransfer(Uint8List bytes) {
@@ -2076,6 +2085,7 @@ class PayloadDecoder {
     );
   }
 
+  // 链上发行模块23的监管冻结或解冻提案，调用索引分别为10和11。 SCALE顺序：操作人CID、操作人岗位码、u32资产编号、32字节目标账户和32字节原因哈希。
   // OnchainIssue(23) / propose_monitor_freeze(10) / unfreeze(11)
   // SCALE:actor_cid_number + actor_role_code + asset_id:u32 + who:AccountId32 + reason_hash:[u8;32]。
   static DecodedPayload? _decodeProposeMonitorFreeze(
@@ -2109,6 +2119,7 @@ class PayloadDecoder {
     );
   }
 
+  // 链上发行模块23的监管没收提案，调用索引为12。 SCALE顺序：操作人CID、操作人岗位码、u32资产编号、目标账户、u128金额和原因哈希。
   // OnchainIssue(23) / propose_monitor_confiscate(12)
   // SCALE:actor_cid_number + actor_role_code + asset_id:u32 + who + amount:u128 + reason_hash。
   static DecodedPayload? _decodeProposeMonitorConfiscate(Uint8List bytes) {
@@ -2142,6 +2153,7 @@ class PayloadDecoder {
     );
   }
 
+  // 链上发行模块23的监管强制转移提案，调用索引为13。 SCALE顺序：操作人CID、操作人岗位码、u32资产编号、来源账户、目标账户、u128金额和原因哈希。
   // OnchainIssue(23) / propose_monitor_force_transfer(13)
   // SCALE:actor_cid_number + actor_role_code + asset_id:u32 + from + to + amount:u128 + reason_hash。
   static DecodedPayload? _decodeProposeMonitorForceTransfer(Uint8List bytes) {
@@ -2180,6 +2192,7 @@ class PayloadDecoder {
     );
   }
 
+  // 链上发行模块23的监管强制关闭提案，调用索引为14。 SCALE顺序：操作人CID、操作人岗位码、u32资产编号和32字节原因哈希。
   // OnchainIssue(23) / propose_monitor_force_close(14)
   // SCALE:actor_cid_number + actor_role_code + asset_id:u32 + reason_hash:[u8;32]。
   static DecodedPayload? _decodeProposeMonitorForceClose(Uint8List bytes) {
@@ -2245,7 +2258,7 @@ class PayloadDecoder {
     if (bytes.length < 2 + 1 + 1 + 32 * 2 + 16) return null;
     var offset = 2;
 
-    // account_name: BoundedVec<u8>
+    // 账户名字段account_name：有界字节向量。 / account_name: BoundedVec<u8>
     final (accountNameLen, accountNameLenSize) = _decodeCompactU32(
       bytes,
       offset,
@@ -2281,7 +2294,7 @@ class PayloadDecoder {
       return null;
     }
 
-    // amount: u128
+    // 金额字段amount：u128。 / amount: u128
     final amountFen = _readU128Le(bytes, offset);
     final amountYuan = _fenToYuan(amountFen);
 
@@ -2308,7 +2321,7 @@ class PayloadDecoder {
     );
   }
 
-  // PublicEntity(30) / PrivateEntity(31) / propose_close_*_institution(1)
+  // 公权机构模块30或私权机构模块31的关闭机构提案，调用索引为1。 / PublicEntity(30) / PrivateEntity(31) / propose_close_*_institution(1)
   /// 机构自定义账户关闭提案。 / Institutional custom account closure proposal.
   /// SCALE:actor_cid_number + proposer_role_code + institution_account_id
   /// + beneficiary_account_id。
@@ -2562,6 +2575,7 @@ class PayloadDecoder {
     );
   }
 
+  // GRANDPA密钥模块15。 调用0顺序：CID、岗位码、新公钥、u64序号、u32到期值和64字节新密钥签名。 调用1顺序：CID、岗位码、新公钥、u64序号、u32到期值、64字节旧密钥签名和64字节新密钥签名。
   // GrandpaKey(15):
   // call 0 = cid + role + new_public_key + nonce:u64 + expires:u32 + new_sig:64
   // call 1 = cid + role + new_public_key + nonce:u64 + expires:u32 + old_sig:64 + new_sig:64
@@ -2646,7 +2660,7 @@ class PayloadDecoder {
     if (offset >= bytes.length) return -1;
     final tag = bytes[offset];
     offset += 1;
-    if (tag == 0) return offset; // None
+    if (tag == 0) return offset; // 可选值为空：None。 / None
     if (tag != 1) {
       return -1; // 非法 Option tag → 红色拒签 / Illegal Option tag → Red visa refusal
     }
@@ -2662,22 +2676,22 @@ class PayloadDecoder {
     var articleTotal = 0;
 
     for (var c = 0; c < chapterCount; c++) {
-      // Chapter.number: u32
+      // 章编号字段Chapter.number：u32。 / Chapter.number: u32
       if (offset + 4 > bytes.length) return (-1, 0, 0);
       offset += 4;
-      // Chapter.title + title_en
+      // 章标题及其英文标题。 / Chapter.title + title_en
       offset = _skipBoundedBytes(bytes, offset);
       if (offset < 0) return (-1, 0, 0);
       offset = _skipOptionBoundedBytes(bytes, offset);
       if (offset < 0) return (-1, 0, 0);
-      // sections
+      // 节列表 / sections
       final (sectionCount, sectionCountSize) = _decodeCompactU32(bytes, offset);
       if (sectionCountSize == 0) return (-1, 0, 0);
       offset += sectionCountSize;
 
       for (var s = 0; s < sectionCount; s++) {
         if (offset + 4 > bytes.length) return (-1, 0, 0);
-        offset += 4; // Section.number
+        offset += 4; // 节编号 / Section.number
         offset = _skipBoundedBytes(bytes, offset);
         if (offset < 0) return (-1, 0, 0);
         offset = _skipOptionBoundedBytes(bytes, offset);
@@ -2691,12 +2705,12 @@ class PayloadDecoder {
 
         for (var a = 0; a < articleCount; a++) {
           if (offset + 4 > bytes.length) return (-1, 0, 0);
-          offset += 4; // Article.number
-          offset = _skipBoundedBytes(bytes, offset); // title
+          offset += 4; // 条编号 / Article.number
+          offset = _skipBoundedBytes(bytes, offset); // 标题。 / title
           if (offset < 0) return (-1, 0, 0);
           offset = _skipOptionBoundedBytes(bytes, offset); // title_en
           if (offset < 0) return (-1, 0, 0);
-          offset = _skipBoundedBytes(bytes, offset); // body
+          offset = _skipBoundedBytes(bytes, offset); // 正文 / body
           if (offset < 0) return (-1, 0, 0);
           offset = _skipOptionBoundedBytes(bytes, offset); // body_en
           if (offset < 0) return (-1, 0, 0);
@@ -2709,8 +2723,8 @@ class PayloadDecoder {
 
           for (var k = 0; k < clauseCount; k++) {
             if (offset + 4 > bytes.length) return (-1, 0, 0);
-            offset += 4; // Clause.number
-            offset = _skipBoundedBytes(bytes, offset); // text
+            offset += 4; // 款编号 / Clause.number
+            offset = _skipBoundedBytes(bytes, offset); // 内容 / text
             if (offset < 0) return (-1, 0, 0);
             offset = _skipOptionBoundedBytes(bytes, offset); // text_en
             if (offset < 0) return (-1, 0, 0);
@@ -2776,6 +2790,7 @@ class PayloadDecoder {
     }
   }
 
+  // 立法模块25的制定法律提案，调用索引为0。 SCALE顺序：模块25、调用0、u8法律层级、由两字节省代码和小端u16市代码组成的地域、议院CID列表、操作人CID、提案人岗位码、行政机构CID、可选立法机构CID、u8投票类型、标题、英文标题、章列表和小端u64生效时间。
   // Legislation(25) / propose_enact_law(0)
   // SCALE: [25][0][tier:u8][region:province[2]+city:u16_le][houses:Vec<CidNumber>]
   //        [actor_cid_number][proposer_role_code][executive_cid_number]
@@ -2809,7 +2824,7 @@ class PayloadDecoder {
             (tierIndex == 3 ? cityNumber.toString().padLeft(3, '0') : '');
     offset += 4;
 
-    // houses
+    // 议院列表。 / houses
     final (afterHouses, houseCidNumbers) = _scanHouses(bytes, offset);
     if (afterHouses < 0) return null;
     offset = afterHouses;
@@ -2833,7 +2848,7 @@ class PayloadDecoder {
     final voteTypeLabel = _voteTypeLabel(voteTypeIndex);
     if (voteTypeLabel == null) return null;
 
-    // title: BoundedVec<u8>
+    // 标题字段title：有界字节向量。 / title: BoundedVec<u8>
     final (titleLen, titleLenSize) = _decodeCompactU32(bytes, offset);
     if (titleLenSize == 0) return null;
     offset += titleLenSize;
@@ -2844,7 +2859,7 @@ class PayloadDecoder {
     );
     offset += titleLen;
 
-    // title_en: Option<BoundedVec<u8>>
+    // 英文标题字段title_en：可选有界字节向量。 / title_en: Option<BoundedVec<u8>>
     offset = _skipOptionBoundedBytes(bytes, offset);
     if (offset < 0) return null;
 
@@ -2886,6 +2901,7 @@ class PayloadDecoder {
     );
   }
 
+  // 立法模块25的修法提案，调用索引为1。 SCALE顺序：模块25、调用1、小端u64法律编号、操作人CID、提案人岗位码、行政机构CID、可选立法机构CID、u8投票类型、标题、英文标题、章列表和小端u64生效时间。
   // Legislation(25) / propose_amend_law(1)
   // SCALE: [25][1][law_id:u64_le][actor_cid_number][proposer_role_code][executive_cid_number]
   //        [legislature_cid_number:Option<CidNumber>][vote_type:u8][title]
@@ -2961,6 +2977,7 @@ class PayloadDecoder {
     );
   }
 
+  // 立法模块25的废法提案，调用索引为2。 SCALE顺序：模块25、调用2、小端u64法律编号、操作人CID、提案人岗位码、行政机构CID、可选立法机构CID和u8投票类型。
   // Legislation(25) / propose_repeal_law(2)
   // SCALE: [25][2][law_id:u64_le][actor_cid_number][proposer_role_code][executive_cid_number]
   //        [legislature_cid_number:Option<CidNumber>][vote_type:u8]
@@ -3033,6 +3050,7 @@ class PayloadDecoder {
     );
   }
 
+  // 立法投票模块26的代表投票调用，调用索引为1。 SCALE顺序：模块26、调用1、小端u128提案编号、投票人岗位码和赞成与否。
   // LegislationVote(26) / cast_representative_vote(1)
   // SCALE: [26][1][proposal_id:u128_le][voter_role_code:RoleCode][approve]
   static DecodedPayload? _decodeCastRepresentativeVote(Uint8List bytes) {
@@ -3057,6 +3075,7 @@ class PayloadDecoder {
     );
   }
 
+  // 立法投票模块26的公民公投调用，调用索引为2。 SCALE顺序：模块26、调用2、小端u128提案编号和布尔型赞成标记。
   // LegislationVote(26) / cast_referendum_vote(2)
   // SCALE: [26][2][proposal_id:u128_le][approve:bool]
   static DecodedPayload? _decodeCastLegislationReferendum(Uint8List bytes) {
@@ -3126,6 +3145,7 @@ class PayloadDecoder {
     );
   }
 
+  // 身份模块10的登记投票身份调用，调用索引为0。 SCALE顺序：模块10、调用0、操作人CID、操作人岗位码、投票身份载荷，以及字节向量形式的公民签名。
   // Identity(10) / register_voting_identity(0)
   // SCALE: [10][0][actor_cid_number:CidNumber][actor_role_code:RoleCode]
   //        [VotingIdentityPayload][citizen_signature:Vec]。
@@ -3194,6 +3214,7 @@ class PayloadDecoder {
     );
   }
 
+  // 身份模块10的升级竞选身份调用，调用索引为1。 SCALE顺序：模块10、调用1、操作人CID、操作人岗位码、竞选身份载荷，以及字节向量形式的公民签名。
   // Identity(10) / upgrade_to_candidate_identity(1)
   // SCALE: [10][1][actor_cid_number:CidNumber][actor_role_code:RoleCode]
   //        [CandidateIdentityPayload][citizen_signature:Vec]。
@@ -3718,7 +3739,7 @@ class PayloadDecoder {
     );
   }
 
-  // Offchain(19) / deposit(31), withdraw(32)
+  // 链下交易模块19的存入和提取调用，索引分别为31和32。 / Offchain(19) / deposit(31), withdraw(32)
   // 格式：[19][call][Compact<u128> amount] / Format: [19][call][Compact<u128> amount]
   static DecodedPayload? _decodeAmountOnlyCall(
     Uint8List bytes, {
@@ -3818,6 +3839,7 @@ class PayloadDecoder {
     );
   }
 
+  // 链下交易模块19的二级费率提案，调用索引为40。 SCALE顺序：操作人CID、操作人岗位码、机构账户和u32新费率（基点）。
   // Offchain(19) / propose_l2_fee_rate(40)
   // SCALE:actor_cid_number + actor_role_code + institution_account_id
   // + new_rate_bp:u32。
@@ -3943,6 +3965,7 @@ class PayloadDecoder {
     );
   }
 
+  // 广场模块34的发帖调用，调用索引为0。 SCALE顺序：帖子编号、u8帖子类型、32字节内容哈希和存储回执编号。
   // Square(34) / publish_post(0)
   // SCALE:post_id + post_type:u8 + content_hash:[u8;32] + storage_receipt_id。
   static DecodedPayload? _decodePublishPost(Uint8List bytes) {
@@ -4113,7 +4136,7 @@ class PayloadDecoder {
     );
   }
 
-  // Square(34) / update_creator_tier_name(6)
+  // 广场模块34的创作者档位名称更新调用，调用索引为6。 / Square(34) / update_creator_tier_name(6)
   static DecodedPayload? _decodeUpdateCreatorTierName(Uint8List bytes) {
     final tierRead = _readStrictBoundedUtf8(bytes, 2, maxLength: 32);
     if (tierRead == null || !_isValidTierId(tierRead.$1)) return null;
@@ -4150,6 +4173,7 @@ class PayloadDecoder {
     );
   }
 
+  // 广场模块34的平台价格设置提案，调用索引为5。 SCALE顺序：操作人CID、提案人岗位码、u8会员等级和以分计的u128新价格。
   // Square(34) / propose_set_platform_price(5)
   // SCALE:actor_cid_number + proposer_role_code + membership_level:u8 + new_price_fen:u128。
   static DecodedPayload? _decodeProposeSetPlatformPrice(Uint8List bytes) {
@@ -4231,7 +4255,7 @@ class PayloadDecoder {
     // CheckEra: immortal 单字节 0x00。 / CheckEra: immortal single byte 0x00.
     if (bytes[offset] != 0x00) return false;
     offset += 1;
-    // CheckNonce: Compact<u32>
+    // CheckNonce签名扩展：以Compact<u32>编码交易序号。 / CheckNonce: Compact<u32>
     final (nonceValue, nonceSize) = _decodeCompactBigInt(bytes, offset);
     if (nonceValue == null ||
         nonceSize == 0 ||
@@ -4247,14 +4271,14 @@ class PayloadDecoder {
       return false;
     }
     offset += nonceSize;
-    // ChargeTransactionPayment: Compact<u128> tip
+    // ChargeTransactionPayment签名扩展：以Compact<u128>编码小费。 / ChargeTransactionPayment: Compact<u128> tip
     final (tipValue, tipSize) = _decodeCompactBigInt(bytes, offset);
     // tip 不属于五类交易费；冷钱包必须在签名前拒绝任何非零 tip。 / Tip does not belong to the five types of transaction fees; cold wallets must reject any non-zero tip before signing.
     if (tipValue == null || tipSize != 1 || tipValue != BigInt.zero) {
       return false;
     }
     offset += tipSize;
-    // CheckMetadataHash: mode=Disabled(0x00)
+    // CheckMetadataHash签名扩展：模式为Disabled，即0x00。 / CheckMetadataHash: mode=Disabled(0x00)
     if (offset >= bytes.length || bytes[offset] != 0x00) return false;
     offset += 1;
     if (bytes.length - offset != _signingTailFixedLen) return false;

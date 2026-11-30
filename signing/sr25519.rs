@@ -26,7 +26,7 @@ pub const CITIZEN_SIGNER_ERR_PANIC: i32 = -5;
 /// 顺序逐层调用（每层的输入是上一层的输出），与 Dart 循环逐字节一致。
 /// Equivalent to Dart's MiniSecretKey.fromRawKey(seed).expandEd25519().hardDeriveMiniSecretKey(const <int>[], cc). For multiple derivation levels, the caller invokes this function for each junction in order, using the previous output as the next input, matching the Dart loop byte for byte.
 ///
-/// # Safety
+/// # # 安全要求 / Safety
 /// `seed`/`chain_code` 须各指向 32 字节可读内存，`out_child` 指向 32 字节可写内存。 / `seed`/`chain_code` must each point to 32 bytes of readable memory, and `out_child` points to 32 bytes of wrable memory.
 pub unsafe fn citizen_sr25519_derive_hard(
     seed: *const u8,
@@ -60,7 +60,7 @@ pub unsafe fn citizen_sr25519_derive_hard(
 ///
 /// 等价于 Dart 侧 `Keyring.sr25519.fromSeed(child).bytes()`。 / Equivalent to Dart side `Keyring.sr25519.fromSeed(child).bytes()`.
 ///
-/// # Safety
+/// # # 安全要求 / Safety
 /// `child` 指向 32 字节可读内存，`out_public` 指向 32 字节可写内存。 / `child` points to 32-byte readable memory, and `out_public` points to 32-byte wrable memory.
 pub unsafe fn citizen_sr25519_public_key(child: *const u8, out_public: *mut u8) -> i32 {
     if child.is_null() || out_public.is_null() {
@@ -84,7 +84,7 @@ pub unsafe fn citizen_sr25519_public_key(child: *const u8, out_public: *mut u8) 
 /// 等价于 Dart 侧 `Keyring.sr25519.fromSeed(child).sign(message)`。sr25519 签名含 / Equivalent to `Keyring.sr25519.fromSeed(child).sign(message)` on the Dart side. Sr25519 signature contains
 /// 随机数，**同一输入两次签名字节不同**（正常），只能靠验签比对，不能比字节。 / Random number, ** the same input two signature bytes are different** (normal), can only be compared by signature verification, not bytes.
 ///
-/// # Safety
+/// # # 安全要求 / Safety
 /// `child` 指向 32 字节可读内存；`message` 指向 `message_len` 字节可读内存 / `child` points to 32-byte readable memory; `message` points to `message_len` byte readable memory
 /// （`message_len` 为 0 时允许空指针）；`out_signature` 指向 64 字节可写内存。 / (Empty pointers are allowed when `message_len` is 0); `out_signature` points to 64 bytes of writable memory.
 pub unsafe fn citizen_sr25519_sign(
@@ -119,7 +119,7 @@ pub unsafe fn citizen_sr25519_sign(
 
 /// 验签：公钥（32B）+ 签名（64B）+ 消息。通过返回 [`CITIZEN_SIGNER_OK`]。 / Signature verification: public key (32B) + signature (64B) + message. BY RETURNING [`CITIZEN_SIGNER_OK`].
 ///
-/// # Safety
+/// # # 安全要求 / Safety
 /// `public`/`signature` 分别指向 32/64 字节可读内存；`message` 指向 `message_len` / `public`/`signature` point to 32/64 bytes of readable memory respectively; `message` points to `message_len`
 /// 字节可读内存（`message_len` 为 0 时允许空指针）。 / Byte readable memory (empty pointers are allowed when `message_len` is 0).
 pub unsafe fn citizen_sr25519_verify(

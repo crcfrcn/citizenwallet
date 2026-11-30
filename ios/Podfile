@@ -2,7 +2,7 @@ platform :ios, '16.0'
 # 官方选项关闭不准确的脚本输入输出清单，不手写Pods生成文件。 / The official option turns off the inaccurate script input and output list, and does not handwrite the Pods generated file.
 install! 'cocoapods', :disable_input_output_paths => true
 
-# CocoaPods analytics sends network stats synchronously affecting flutter build latency.
+# CocoaPods分析会同步发送网络统计，影响Flutter构建时延。 / CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 
 project 'Runner', {

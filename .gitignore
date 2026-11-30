@@ -1,4 +1,4 @@
-# Miscellaneous
+# 其他临时文件 / Miscellaneous
 *.class
 *.log
 *.pyc
@@ -12,12 +12,13 @@
 .swiftpm/
 migrate_working_dir/
 
-# IntelliJ related
+# IntelliJ相关文件 / IntelliJ related
 *.iml
 *.ipr
 *.iws
 .idea/
 
+# .vscode目录包含在VS Code中配置的启动设置和任务，可能需要纳入版本控制，因此其忽略规则默认保持注释状态。 Flutter、Dart和Pub相关文件。
 # The .vscode folder contains launch configuration and tasks you configure in
 # VS Code which you may wish to be included in version control, so this line
 # is commented out by default.
@@ -34,13 +35,13 @@ migrate_working_dir/
 /rust/target/
 /coverage/
 
-# Symbolication related
+# 符号化相关文件 / Symbolication related
 app.*.symbols
 
-# Obfuscation related
+# 代码混淆相关文件 / Obfuscation related
 app.*.map.json
 
-# Android Studio will place build artifacts here
+# Android Studio会在此处保存构建产物。 / Android Studio will place build artifacts here
 /android/app/debug
 /android/app/profile
 /android/app/release
@@ -55,20 +56,20 @@ app.*.map.json
 target/
 *.sst
 
-# Python cache
+# Python 缓存 / Python cache
 **/__pycache__/
 
 # Local/generated backup files
 *.spec*-backup
 
-# OS / Editor junk
+# 操作系统与编辑器杂项 / OS / Editor junk
 **/.DS_Store
 *.tmp
 
-# IDE local settings
+# IDE 本地设置 / IDE local settings
 .vscode/
 
-# JS/TS local artifacts
+# JS/TS 本地构建产物 / JS/TS local artifacts
 **/node_modules/
 **/*.tsbuildinfo
 
@@ -96,7 +97,7 @@ target/
 # Android 系统错误报告可能包含设备与网络诊断信息，禁止进入仓库。 / Android system error reports may contain device and network diagnostics and must not enter the repository.
 /bugreport-*.zip
 
-# Flutter IDE user state
+# Flutter IDE 用户状态 / Flutter IDE user state
 **/ios/Runner.xcworkspace/xcuserdata/
 **/ios/Runner.xcodeproj/xcuserdata/
 

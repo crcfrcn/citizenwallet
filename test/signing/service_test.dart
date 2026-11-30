@@ -33,15 +33,15 @@ String signingPayloadHex(
 }) {
   final genesis = _hexToBytes(genesisHash);
   final tail = <int>[
-    0x00, // era: immortal
-    0x04, // Compact(nonce=1)
-    0x00, // Compact(tip=0)
-    0x00, // CheckMetadataHash mode=Disabled
+    0x00, // 交易有效期采用immortal模式。 / era: immortal
+    0x04, // 交易序号为1，使用Compact编码。 / Compact(nonce=1)
+    0x00, // 小费为0，使用Compact编码。 / Compact(tip=0)
+    0x00, // CheckMetadataHash模式为Disabled。 / CheckMetadataHash mode=Disabled
     ..._u32Le(specVersion),
     ..._u32Le(transactionVersion),
     ...genesis,
-    ...genesis, // immortal: birth hash = genesis hash
-    0x00, // CheckMetadataHash Option::None
+    ...genesis, // immortal模式下，起始块哈希等于创世块哈希。 / immortal: birth hash = genesis hash
+    0x00, // CheckMetadataHash字段编码为Option::None。 / CheckMetadataHash Option::None
   ];
   return '0x${_toHex([..._hexToBytes(callDataHex), ...tail])}';
 }
@@ -886,12 +886,12 @@ void main() {
     });
 
     test('verifyPayload decodes transfer payload', () {
-      // Onchain::transfer_with_remark: pallet=4, call=0。
+      // 链上带备注转账调用：模块索引为4，调用索引为0。 / Onchain::transfer_with_remark: pallet=4, call=0。
       // beneficiary 32B, amount u128_le, remark 空 Vec。 / Beneficiary 32B, amount u128_le, remark empty Vec.
       final request = _buildTestRequest(
         requestId: 'offline-req-test-known',
         signerPublicKey: signingAccount.accountId,
-        // call_data: [04][00][dest 32B][u128_le(1)][Vec(0)] → 0.01 GMB
+        // 调用数据依次为模块04、调用00、32字节目标账户、小端u128数值1和空字节向量，对应0.01 GMB。 / call_data: [04][00][dest 32B][u128_le(1)][Vec(0)] → 0.01 GMB
         payloadHex: signingPayloadHex(
           '0x0400aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0100000000000000000000000000000000',
         ),

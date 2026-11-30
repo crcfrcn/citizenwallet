@@ -39,4 +39,4 @@ panic = "unwind"
 strip = false
 debug = 1
 
-# CC58 由 scripts/build.mjs 自动选择正式 Release，并在本轮构建配置中固定提交。
+# CC58 由 scripts/build.mjs 自动选择正式 Release，并在本轮构建配置中固定提交。 / scripts/build.mjs automatically selects an official CC58 Release and pins its commit in this build's configuration.

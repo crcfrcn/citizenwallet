@@ -142,7 +142,7 @@ class ChainRegistry {
 class PalletRegistry {
   const PalletRegistry._();
 
-  // ---- Onchain (4) ----
+  // 链上交易模块（4）。 / ---- Onchain (4) ----
   static const int onchainPallet = 4;
   static const int transferWithRemarkCall = 0;
 
@@ -282,7 +282,7 @@ class PalletRegistry {
         callIndex == proposePersonalAdminSetChangeCall;
   }
 
-  // ---- GrandpaKey (15) ----
+  // GRANDPA密钥模块（15）。 / ---- GrandpaKey (15) ----
   static const int grandpaKeyPallet = 15;
   static const int proposeEmergencyGrandpaKeyRecoveryCall = 0;
   static const int scheduleGrandpaKeyRotationCall = 1;

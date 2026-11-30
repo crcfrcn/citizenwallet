@@ -221,6 +221,7 @@ void _registerRegistry() {
     });
 
     test('投票引擎 sub-pallet call_index', () {
+      // 调用索引：InternalVote模块20的cast为0；JointVote模块21的cast_admin为0、cast_referendum为1；VotingEngine模块9的finalize_proposal为3。
       // InternalVote(20).cast=0 / JointVote(21).cast_admin=0 /
       // JointVote(21).cast_referendum=1 / VotingEngine(9).finalize_proposal=3
       expect(PalletRegistry.internalVotePallet, 20);
