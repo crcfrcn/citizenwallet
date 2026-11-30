@@ -865,8 +865,8 @@ dependencies = [
 
 [[package]]
 name = "cc58"
-version = "1.51.2"
-source = "git+https://github.com/crcfrcn/cc58.git?rev=20e1bc040416442663e528ce4294dd0f23e15356#20e1bc040416442663e528ce4294dd0f23e15356"
+version = "1.53.0"
+source = "git+https://github.com/crcfrcn/cc58.git?rev=a2bc433e05fea652fa7ece948067b7e8200bf2a1#a2bc433e05fea652fa7ece948067b7e8200bf2a1"
 dependencies = [
  "Inflector",
  "num-format",

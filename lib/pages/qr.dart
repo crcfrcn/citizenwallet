@@ -1,4 +1,4 @@
-// 统一扫描框布局，绘制遮罩挖空区域和边角标记。
+// 统一扫描框布局，绘制遮罩挖空区域和边角标记。 / Unify the layout of the scanning box and draw the masked hollow area and corner marks.
 
 import 'package:citizenwallet/pages/theme.dart';
 import 'package:citizenwallet/scanner/scanner.dart' show NativeQrTransport;
@@ -9,12 +9,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-/// 扫描框布局常量（单源，scan_page 与 offline_sign_page 共用）。
+/// 扫描框布局常量（单源，scan_page 与 offline_sign_page 共用）。 / Scan box layout constant (single source, scan_page is shared with offline_sign_page).
 const double scanBoxSize = 260;
-// 对准框、遮罩挖空区域和下方提示文字共用偏移量，整体上移 24 个逻辑像素。
+// 对准框、遮罩挖空区域和下方提示文字共用偏移量，整体上移 24 个逻辑像素。 / The alignment box, the mask hollow area and the prompt text below share the offset, and the whole move up 24 logical pixels.
 const double scanBoxOffsetY = -64;
 
-/// 扫描框半透明遮罩：整屏压暗并挖空中心方框。
+/// 扫描框半透明遮罩：整屏压暗并挖空中心方框。 / The translucent mask of the scanning frame: the whole screen is darkened and the central box is hollowed out.
 class ScanOverlayPainter extends CustomPainter {
   ScanOverlayPainter({required this.scanBoxSize, this.offsetY = 0});
 
@@ -47,7 +47,7 @@ class ScanOverlayPainter extends CustomPainter {
       oldDelegate.scanBoxSize != scanBoxSize || oldDelegate.offsetY != offsetY;
 }
 
-/// 扫描框四角装饰线。
+/// 扫描框四角装饰线。 / Scan the decorative lines at the four corners of the frame.
 class ScanCornerPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
@@ -64,7 +64,7 @@ class ScanCornerPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
 
-    // 左上
+    // 左上 / Upper left
     final topLeftPath = Path()
       ..moveTo(0, cornerLen)
       ..lineTo(0, cornerRadius)
@@ -72,7 +72,7 @@ class ScanCornerPainter extends CustomPainter {
       ..lineTo(cornerLen, 0);
     canvas.drawPath(topLeftPath, paint);
 
-    // 右上
+    // 右上 / Upper right
     final topRightPath = Path()
       ..moveTo(w - cornerLen, 0)
       ..lineTo(w - cornerRadius, 0)
@@ -80,7 +80,7 @@ class ScanCornerPainter extends CustomPainter {
       ..lineTo(w, cornerLen);
     canvas.drawPath(topRightPath, paint);
 
-    // 左下
+    // 左下 / Bottom left
     final bottomLeftPath = Path()
       ..moveTo(0, h - cornerLen)
       ..lineTo(0, h - cornerRadius)
@@ -88,7 +88,7 @@ class ScanCornerPainter extends CustomPainter {
       ..lineTo(cornerLen, h);
     canvas.drawPath(bottomLeftPath, paint);
 
-    // 右下
+    // 右下 / Lower right
     final bottomRightPath = Path()
       ..moveTo(w - cornerLen, h)
       ..lineTo(w - cornerRadius, h)
@@ -101,17 +101,17 @@ class ScanCornerPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-// 统一构造并展示固定账户码，保证钱包各入口使用相同载荷。
+// 统一构造并展示固定账户码，保证钱包各入口使用相同载荷。 / The fixed account code is constructed and displayed uniformly to ensure that the same load is used at each entrance of the wallet.
 
-/// 账户码（`QR_V1 k=5 account_id_code`）的构造与展示单源。
+/// 账户码（`QR_V1 k=5 account_id_code`）的构造与展示单源。 / The structure and display of the account code (`QR_V1 k=5 account_id_code`).
 ///
-/// 账户详情页与钱包详情页的账户列表共用本文件：同一个账户在两处入口打开的二维码
-/// 必须逐字节一致，不得各造一份。
+/// 账户详情页与钱包详情页的账户列表共用本文件：同一个账户在两处入口打开的二维码 / The account details page and the account list on the wallet details page share this file: the QR code opened by the same account at two entrances
+/// 必须逐字节一致，不得各造一份。 / It must be consistent by byte, and you can't make one for each.
 
-/// 为账户生成固定账户码（`k=5`）。
+/// 为账户生成固定账户码（`k=5`）。 / Generate a fixed account code (`k=5`) for the account.
 ///
-/// 账户码只声明账户，不带时效、不带账户名、不带 CID/昵称。公民钱包完全离线、无 NTP，
-/// 不得签发带绝对时间戳的凭证；也没有 CID↔AccountId 链上真源，不得伪造 `k=3` 用户码。
+/// 账户码只声明账户，不带时效、不带账户名、不带 CID/昵称。公民钱包完全离线、无 NTP， / The account code only declares the account, without statute of limitations, account name, CID/nickname. CitizenWallet is completely offline, no NTP,
+/// 不得签发带绝对时间戳的凭证；也没有 CID↔AccountId 链上真源，不得伪造 `k=3` 用户码。 / Certificates with absolute time stamps shall not be issued; there shall be no CID↔AccountId chain source, and the `k=3` user code shall not be forged.
 String buildWalletQr({required String accountId}) {
   return QrEnvelope<AccountIdCodeBody>(
     kind: QrKind.accountIdCode,
@@ -121,10 +121,10 @@ String buildWalletQr({required String accountId}) {
   ).toRawJson();
 }
 
-/// 弹出该账户的账户码。
+/// 弹出该账户的账户码。 / Pop up the account code of the account.
 ///
-/// [accountName] 只在弹窗顶部本机展示，**绝不进载荷**——本机标签用户可随意改写，
-/// 一旦进入二维码就会被扫码端当成对方公开身份显示。
+/// [accountName] 只在弹窗顶部本机展示，**绝不进载荷**——本机标签用户可随意改写， / [accountName] is only displayed on the local machine at the top of the pop-up window, ** never enter the load** - local label users can rewrite it at will,
+/// 一旦进入二维码就会被扫码端当成对方公开身份显示。 / Once you enter the QR code, it will be displayed by the scanning terminal as the public identity of the other party.
 Future<void> showWalletQrDialog(
   BuildContext context, {
   required String accountId,
@@ -166,7 +166,7 @@ Future<void> showWalletQrDialog(
                     final ratio = MediaQuery.devicePixelRatioOf(context),
                         quiet = NativeQrTransport.quietZone;
                     final modules = code.moduleCount + 2 * quiet;
-                    // 静区已包含在码面内，使用实际可用宽度，避免重复留白挤小账户码。
+                    // 静区已包含在码面内，使用实际可用宽度，避免重复留白挤小账户码。 / The static area has been included in the code surface. Use the actual available width to avoid repeatedly leaving blanks to squeeze the small account code.
                     var side = constraints.maxWidth < 320
                         ? constraints.maxWidth
                         : 320.0;
@@ -212,7 +212,7 @@ Future<void> showWalletQrDialog(
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 12),
-            // 关闭|复制 左右对称;复制账户地址后不关弹窗,方便继续展示二维码。
+            // 关闭|复制 左右对称;复制账户地址后不关弹窗,方便继续展示二维码。 / Close | Copy left and right symmetrical; do not close the pop-up window after copying the account address, which is convenient to continue to display the QR code.
             Row(
               children: [
                 Expanded(

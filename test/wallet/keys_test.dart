@@ -1,4 +1,4 @@
-// 验证派生向量、主机密及存储键。
+// 验证派生向量、主机密及存储键。 / Verify the derived vector, host password and storage key.
 
 import 'dart:typed_data';
 
@@ -16,21 +16,21 @@ void main() {
   group('storage', _registerStorage);
 }
 
-// 用公开黄金向量验证助记词密码和各账户硬派生结果。
+// 用公开黄金向量验证助记词密码和各账户硬派生结果。 / Use the public gold vector to verify the mnemonic phrase password and the hard derivation results of each account.
 
-/// 固定测试助记词（substrate dev 助记词，全网公开，仅测试用）。
+/// 固定测试助记词（substrate dev 助记词，全网公开，仅测试用）。 / Fixed test mnemonic phrase (substrate dev mnemonic phrase, open to the whole network, for testing only).
 const String kDevPhrase =
     'bottom drive obey lake curtain smoke basket hold race lonely fit walk';
 
-/// 本链 CC58 前缀。
+/// 本链 CC58 前缀。 / This chain CC58 prefix.
 const int kCc58 = 2027;
 
-/// substrate 权威向量：dev 助记词 //Alice 的 sr25519 AccountId。
+/// substrate 权威向量：dev 助记词 //Alice 的 sr25519 AccountId。 / Substrate authoritative vector: dev mnemonic phrase //Alice's sr25519 AccountId.
 const String kAlicePub =
     'd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d';
 
-/// 金标：dev 助记词下 //0 //1 //2 的 (accountId, cc58, childMiniSecret)。
-/// //1 //2 的 accountId/cc58 与旧 bare 模型一致（`//N` 不变），账户0 改 `//0` 换新值。
+/// 金标：dev 助记词下 //0 //1 //2 的 (accountId, cc58, childMiniSecret)。 / Golden fixtures: dev mnemonic phrase //0 //1 //2 (accountId, cc58, childMiniSecret).
+/// //1 //2 的 accountId/cc58 与旧 bare 模型一致（`//N` 不变），账户0 改 `//0` 换新值。 / //1 //2's accountId/cc58 is consistent with the old bare model (`//N` remains unchanged), and account 0 is changed to `//0` to a new value.
 const List<(String, String, String)> kGoldenAccounts = [
   (
     '0x2afba9278e30ccf6a6ceb3a8b6e336b70068f045c666f2e7f4f9cc5f47db8972',
@@ -49,7 +49,7 @@ const List<(String, String, String)> kGoldenAccounts = [
   ),
 ];
 
-/// `subkey inspect --password 'Aa1!中华' '<助记词>//index'` 官方金标。
+/// `subkey inspect --password 'Aa1!中华' '<助记词>//index'` 官方金标。 / `subkey inspect --password 'Aa1! Chinese' '< mnemonic phrase >//index'` official golden fixtures.
 const String kPassword = 'Aa1!中华';
 const List<(String, String)> kPasswordGoldenAccounts = [
   (
@@ -81,10 +81,10 @@ Future<Uint8List> _miniSecret(String mnemonic, {String password = ''}) async {
   return WalletMiniSecret.fromMnemonic(mnemonic, password: password);
 }
 
-/// 复现 WalletManager 的 child mini-secret 提取（金标据此校验）。
+/// 复现 WalletManager 的 child mini-secret 提取（金标据此校验）。 / Reprod the child mini-secret extraction of WalletManager (golden fixtures is verified accordingly).
 ///
-/// 与本端生产同一条原生路径（[NativeSr25519] → citizen-signer）；
-/// 金标将本端生产实现与 Substrate 官方权威向量直接对拍。
+/// 与本端生产同一条原生路径（[NativeSr25519] → citizen-signer）； / The same native path as this terminal ([NativeSr25519] → citizen-signer);
+/// 金标将本端生产实现与 Substrate 官方权威向量直接对拍。 / Golden fixtures directly controls the production of this terminal with the official authoritative vector of Substrate.
 List<int> _childMiniSecret(List<int> seed, int index) {
   final chainCode = WalletMiniSecret.hardJunctionChainCode(index);
   try {
@@ -149,7 +149,7 @@ void _registerDerivation() {
   });
 }
 
-// 验证助记词密码派生的稳定性、空密码向量及非法密码拒绝。
+// 验证助记词密码派生的稳定性、空密码向量及非法密码拒绝。 / Verify the stability of mnemonic phrase password derivation, empty password vector and illegal password rejection.
 
 void _registerSecret() {
   const mnemonic =
@@ -232,7 +232,7 @@ void _registerSecret() {
   });
 }
 
-// 验证账户0及其他账户均使用带序号的硬派生路径。
+// 验证账户0及其他账户均使用带序号的硬派生路径。 / Verification account 0 and other accounts use hard derived paths with serial numbers.
 
 void _registerModel() {
   Account account(int index) => Account(
@@ -255,7 +255,7 @@ void _registerModel() {
   });
 }
 
-// 验证钱包主机密存储键的格式、隔离和非法标识拒绝。
+// 验证钱包主机密存储键的格式、隔离和非法标识拒绝。 / Verify the format, isolation and illegal identification rejection of the wallet host secret storage key.
 
 void _registerStorage() {
   const masterA =

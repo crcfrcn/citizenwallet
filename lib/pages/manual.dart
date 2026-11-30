@@ -1,10 +1,10 @@
-// 展示钱包手册，以密钥关系图解释派生过程和公开与保密边界。
+// 展示钱包手册，以密钥关系图解释派生过程和公开与保密边界。 / Display the wallet manual and explain the derived process and the boundaries of disclosure and confidentiality with the key relationship diagram.
 
 import 'package:flutter/material.dart';
 
 import 'package:citizenwallet/pages/theme.dart';
 
-/// 公民钱包产品手册。第一部分用密钥地图解释单向派生与公开边界。
+/// 公民钱包产品手册。第一部分用密钥地图解释单向派生与公开边界。 / CitizenWallet product brochure. The first part uses a key map to explain one-way derivation and public boundaries.
 class ProductManualPage extends StatelessWidget {
   const ProductManualPage({super.key});
 
@@ -176,9 +176,9 @@ class _KeyMap extends StatelessWidget {
           children: [
             for (var i = 0; i < _steps.length; i++) ...[
               _KeyStepRow(step: _steps[i]),
-              // 保密/公开的分界:上一步仍是 secret、下一步已公开时插入分界线。
-              // 判据取自 _steps 的 secret 字段本身,不写死索引 ——
-              // 日后增删步骤或调整顺序,分界线自动跟着走。
+              // 保密/公开的分界:上一步仍是 secret、下一步已公开时插入分界线。 / Confidential/public boundary: insert the dividing line when the previous step is still secret, and the next step is made public.
+              // 判据取自 _steps 的 secret 字段本身,不写死索引 —— / The judgment is taken from the secret field itself of _steps, and the dead index is not written--
+              // 日后增删步骤或调整顺序,分界线自动跟着走。 / In the future, if you add or delete steps or adjust the order, the dividing line will automatically follow.
               if (i != _steps.length - 1 &&
                   _steps[i].secret &&
                   !_steps[i + 1].secret)
@@ -193,10 +193,10 @@ class _KeyMap extends StatelessWidget {
   }
 }
 
-/// 保密区与公开区的分界:一条横虚线，上方右对齐「以上保密」、下方左对齐「以下公开」。
+/// 保密区与公开区的分界:一条横虚线，上方右对齐「以上保密」、下方左对齐「以下公开」。 / The boundary between the confidential area and the public area: a horizontal dotted line, the upper right alignment is "confidential above", and the lower left alignment is "public below".
 ///
-/// 两个标签错开对齐，避免在窄屏上挤到一起。配色沿用步骤卡的语义色：
-/// 保密系 [AppTheme.gold]、公开系 [AppTheme.accent]。
+/// 两个标签错开对齐，避免在窄屏上挤到一起。配色沿用步骤卡的语义色： / The two labels are staggered and aligned to avoid crowding together on the narrow screen. The color matching follows the semantic color of the step card:
+/// 保密系 [AppTheme.gold]、公开系 [AppTheme.accent]。 / Confidentiality Department [AppTheme.gold], Public Department [AppTheme.accent].
 class _SecrecyBoundary extends StatelessWidget {
   const _SecrecyBoundary();
 
@@ -243,7 +243,7 @@ class _SecrecyBoundary extends StatelessWidget {
   }
 }
 
-/// 横向虚线。Flutter 没有内置虚线 Divider，用画笔按 dash/gap 步进绘制。
+/// 横向虚线。Flutter 没有内置虚线 Divider，用画笔按 dash/gap 步进绘制。 / Horizontal dotted line. Flutter does not have a built-in dotted line Divider. Use a brush to draw according to dash/gap steps.
 class _DashedLinePainter extends CustomPainter {
   const _DashedLinePainter({required this.color});
 
@@ -260,7 +260,7 @@ class _DashedLinePainter extends CustomPainter {
       ..strokeWidth = _strokeWidth;
     final y = size.height / 2;
     for (var x = 0.0; x < size.width; x += _dash + _gap) {
-      // 末段可能不足一个 dash，收敛到右边界，避免越界绘制。
+      // 末段可能不足一个 dash，收敛到右边界，避免越界绘制。 / The last section may be less than one dash, converging to the right boundary to avoid cross-border drawing.
       final end = (x + _dash).clamp(0.0, size.width);
       canvas.drawLine(Offset(x, y), Offset(end, y), paint);
     }

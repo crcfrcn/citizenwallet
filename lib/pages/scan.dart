@@ -1,4 +1,4 @@
-// 扫描相机或相册二维码，仅接受当前钱包所属账户的签名请求。
+// 扫描相机或相册二维码，仅接受当前钱包所属账户的签名请求。 / Scan the QR code of the camera or album, and only accept the signature request of the account to which the current wallet belongs.
 
 import 'dart:async';
 
@@ -15,22 +15,22 @@ import 'package:citizenwallet/pages/sign.dart';
 
 import 'package:citizenwallet/pages/qr.dart';
 
-/// 本钱包扫码签名页面（对准框 + 相册 + 手电筒）。
+/// 本钱包扫码签名页面（对准框 + 相册 + 手电筒）。 / This wallet scans the code to sign the page (aligning box + album + flashlight).
 ///
-/// 只扫本钱包（widget.wallet）账户的签名请求：按 QR 的 signerPublicKey 定位账户，
-/// 账户不属于本钱包（masterId 不符）或本设备无此账户，一律拒绝并提示。
+/// 只扫本钱包（widget.wallet）账户的签名请求：按 QR 的 signerPublicKey 定位账户， / Only scan the signature request of this wallet (widget.wallet) account: locate the account by QR's signerPublicKey,
+/// 账户不属于本钱包（masterId 不符）或本设备无此账户，一律拒绝并提示。 / If the account does not belong to this wallet (masterId does not match) or this account does not have on this device, it will be rejected and prompted.
 
-/// 扫码作用域谓词(纯函数,可单测):账户 masterId 与本钱包 masterId 一致才允许签名。
+/// 扫码作用域谓词(纯函数,可单测):账户 masterId 与本钱包 masterId 一致才允许签名。 / Scanning scope predicate (pure function, can be tested alone): signature is allowed only when the account masterId is consistent with the masterId of this wallet.
 bool accountBelongsToWallet(String accountMasterId, String walletMasterId) =>
     accountMasterId == walletMasterId;
 
 class ScanPage extends StatefulWidget {
   const ScanPage({super.key, required this.wallet, this.scannerController});
 
-  /// 只扫本钱包账户的签名请求;跨钱包(账户不属于本钱包)一律拒绝。
+  /// 只扫本钱包账户的签名请求;跨钱包(账户不属于本钱包)一律拒绝。 / Only scan the signature request of this wallet account; cross-wallet (the account does not belong to this wallet) will be rejected.
   final Wallet wallet;
 
-  /// 扫码设备测试注入；产品运行统一使用共享 Flutter 扫码适配器。
+  /// 扫码设备测试注入；产品运行统一使用共享 Flutter 扫码适配器。 / Scanning device test injection; the product runs using the shared Flutter scanning adapter uniformly.
   final ScannerController? scannerController;
 
   @override
@@ -80,7 +80,7 @@ class _ScanPageState extends State<ScanPage> {
     }
   }
 
-  /// 单次解析签名请求信封;非签名请求返回 null。
+  /// 单次解析签名请求信封;非签名请求返回 null。 / Single parsing signature request envelopes; non-signature requests return null.
   SignRequestBody? _parseSignRequest(String raw) {
     try {
       final env = QrEnvelope.parse(raw);
@@ -121,8 +121,8 @@ class _ScanPageState extends State<ScanPage> {
     }
     if (!mounted) return;
 
-    // 只解析一次:signerPublicKey(目标账户)与 action(登录/普通)同源取自 body,
-    // 避免两套解析逻辑漂移。
+    // 只解析一次:signerPublicKey(目标账户)与 action(登录/普通)同源取自 body, / Analyze only once: signerPublicKey (target account) and action (login/ordinary) from the same source taken from body,
+    // 避免两套解析逻辑漂移。 / Avoid two sets of analysis logic drift.
     final body = _parseSignRequest(raw);
     if (body == null) {
       await _showErrorAndResume('无法识别签名请求二维码');
@@ -131,11 +131,11 @@ class _ScanPageState extends State<ScanPage> {
 
     final Account? account;
     if (QrActions.isSelfAccountDomainAction(body.action)) {
-      // 注册局占号/换绑:b.u 留空,由用户从本钱包账户中自选一个绑定到该 CID。
+      // 注册局占号/换绑:b.u 留空,由用户从本钱包账户中自选一个绑定到该 CID。 / Registry account number/change binding: b.u leave blank, and the user chooses one from this wallet account to bind to the CID.
       account = await _pickBindingAccount();
       if (!mounted) return;
       if (account == null) {
-        // 用户取消选择,恢复扫描。
+        // 用户取消选择,恢复扫描。 / The user cancels the selection and resumes the scan.
         _handled = false;
         _controller.resetDetection();
         await _controller.start();
@@ -159,7 +159,7 @@ class _ScanPageState extends State<ScanPage> {
     }
 
     final walletName = widget.wallet.walletName;
-    final signingAccount = account; // 上方两支均已对 null 提前 return,此处必非空。
+    final signingAccount = account; // 上方两支均已对 null 提前 return,此处必非空。 / The above two have been returned to null in advance, and it must not be empty here.
 
     final isLogin = body.action == QrActions.login;
     await Navigator.of(context).push(
@@ -183,7 +183,7 @@ class _ScanPageState extends State<ScanPage> {
     Navigator.of(context).pop();
   }
 
-  /// 占号/换绑:从本钱包账户中选一个绑定到该 CID(占即绑一账户)。返回 null=取消。
+  /// 占号/换绑:从本钱包账户中选一个绑定到该 CID(占即绑一账户)。返回 null=取消。 / Occupy number/change binding: Choose one from this wallet account and bind it to the CID (occupy that is, bind an account). Return null=cancel.
   Future<Account?> _pickBindingAccount() async {
     final accounts = await _walletManager.getAccounts(widget.wallet.masterId);
     if (!mounted) return null;
@@ -350,7 +350,7 @@ class _ScanPageState extends State<ScanPage> {
               ],
             ),
           ),
-          // 与展示侧时间采用相同的底部说明位置，进度不叠加到摄像画面。
+          // 与展示侧时间采用相同的底部说明位置，进度不叠加到摄像画面。 / The same bottom description position is used as the display side time, and the progress is not superimposed on the camera screen.
           SafeArea(
             top: false,
             child: SizedBox(

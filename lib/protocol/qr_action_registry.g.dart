@@ -1,5 +1,5 @@
-// 从统一注册表生成签名动作、中文审阅标签和拒绝原因，禁止手改。
-// 扫码签名动作、中文动作名、字段中文名和固定展示值的唯一真源在 registry/*.yaml。
+// 从统一注册表生成签名动作、中文审阅标签和拒绝原因，禁止手改。 / Generate signature actions, Chinese review labels and reasons for rejection from the unified registration form, and manual modification is prohibited.
+// 扫码签名动作、中文动作名、字段中文名和固定展示值的唯一真源在 registry/*.yaml。 / The unique source of the scanning signature action, Chinese action name, field Chinese name and fixed display value is in registry/*.yaml.
 
 class GeneratedQrActionRegistry {
   const GeneratedQrActionRegistry._();

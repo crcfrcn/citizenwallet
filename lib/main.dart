@@ -1,6 +1,8 @@
-// 启动钱包应用，处理主题、应用锁和未完成的数据擦除恢复。
+// 启动钱包应用，处理主题、应用锁和未完成的数据擦除恢复。 / Start the wallet application to handle the theme, application lock and unfinished data erasure recovery.
 
 import 'dart:async';
+import 'package:citizenwallet/signing/registry.dart';
+import 'package:citizenwallet/wallet/network.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -22,7 +24,9 @@ Future<void> main() async {
     runApp(_DataWipeRecoveryApp(initialResult: wipeStartupResult));
     return;
   }
-  // 深色状态栏
+  await ChainRegistry.load();
+  await AddressDisplayNetwork.load();
+  // 深色状态栏 / Dark status bar
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -67,7 +71,7 @@ class _DataWipeRecoveryPageState extends State<_DataWipeRecoveryPage> {
   void initState() {
     super.initState();
     _result = widget.initialResult;
-    // 擦除待重试时自动进入受保护执行；完成态立即退出，冷钱包页面不得在任一终态重新开放。
+    // 擦除待重试时自动进入受保护执行；完成态立即退出，冷钱包页面不得在任一终态重新开放。 / When erasing and waiting to retry, it will automatically enter the protected execution; the completed state will exit immediately, and the cold wallet page shall not be reopened in any final state.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_result == AppDataWipeStartupResult.retryRequired) {
         unawaited(_retryUntilComplete());
@@ -160,7 +164,7 @@ class CitizenWalletApp extends StatelessWidget {
   }
 }
 
-/// 应用锁入口：先检查 PIN 锁 → 再检查设备锁 → 进入主界面。
+/// 应用锁入口：先检查 PIN 锁 → 再检查设备锁 → 进入主界面。 / Application lock entrance: check the PIN lock first → then check the device lock → enter the main interface.
 class _AppLockGate extends StatefulWidget {
   const _AppLockGate();
 
@@ -175,7 +179,7 @@ class _AppLockGateState extends State<_AppLockGate>
   bool _checking = true;
   bool _showDeviceLock = false;
 
-  /// 后台超过此时长后回到前台需重新验证。
+  /// 后台超过此时长后回到前台需重新验证。 / After this time in the background, it needs to be re-verified when returning to the front desk.
   static const Duration _sessionTimeout = Duration(minutes: 5);
   DateTime? _pausedAt;
 
@@ -200,9 +204,9 @@ class _AppLockGateState extends State<_AppLockGate>
       final paused = _pausedAt;
       if (paused != null &&
           DateTime.now().difference(paused) > _sessionTimeout) {
-        // 重锁前先清空导航栈到根路由:_AppLockGate 是根路由,只重建它无法遮住
-        // 已 push 的深层敏感页(私钥/助记词);设备锁模式又不像 PIN 那样 push 遮罩,
-        // 不清栈则取消生物识别即可绕过重验证看到底层页。popUntil 确保深层页被移除。
+        // 重锁前先清空导航栈到根路由:_AppLockGate 是根路由,只重建它无法遮住 / Empty the navigation stack to the root route before relocking: _AppLockGate is the root route, and only rebuild it can't be covered.
+        // 已 push 的深层敏感页(私钥/助记词);设备锁模式又不像 PIN 那样 push 遮罩, / Pushed deep sensitive page (private key / mnemonic phrase); the device lock mode is not like a push mask like PIN,
+        // 不清栈则取消生物识别即可绕过重验证看到底层页。popUntil 确保深层页被移除。 / If the stack is not clear, cancel the biometric identification to bypass the re-verification to see the bottom page. popUntil makes sure that the deep page is removed.
         Navigator.of(context).popUntil((route) => route.isFirst);
         setState(() {
           _authenticated = false;
@@ -216,7 +220,7 @@ class _AppLockGateState extends State<_AppLockGate>
   }
 
   Future<void> _checkLock() async {
-    // 1. 检查 PIN 锁
+    // 1. 检查 PIN 锁 / 1. Check the PIN lock
     final pinSet = await AppLockService.isPinSet();
     if (pinSet) {
       if (!mounted) return;
@@ -225,7 +229,7 @@ class _AppLockGateState extends State<_AppLockGate>
       return;
     }
 
-    // 2. 检查设备锁（存储在 SecureStorage，防 root 篡改）
+    // 2. 检查设备锁（存储在 SecureStorage，防 root 篡改） / 2. Check the device lock (stored in SecureStorage to prevent root tampering)
     final deviceLockStr = await appSecureStorage.read(
       key: 'device_lock_enabled',
     );
@@ -240,7 +244,7 @@ class _AppLockGateState extends State<_AppLockGate>
       return;
     }
 
-    // 3. 无锁，直接进入
+    // 3. 无锁，直接进入 / 3. No lock, enter directly
     if (!mounted) return;
     setState(() {
       _authenticated = true;
@@ -283,8 +287,8 @@ class _AppLockGateState extends State<_AppLockGate>
   @override
   Widget build(BuildContext context) {
     if (_checking) {
-      // 启动锁检查(读 PIN/设备锁)期间只显示中性加载,不再闪现品牌盾牌图标,
-      // 无锁时快速进入钱包列表,避免"蓝盾牌一闪"的突兀过渡。
+      // 启动锁检查(读 PIN/设备锁)期间只显示中性加载,不再闪现品牌盾牌图标, / During the startup lock check (read PIN/device lock), only neutral loading is displayed, and the brand shield icon is no longer flashed.
+      // 无锁时快速进入钱包列表,避免"蓝盾牌一闪"的突兀过渡。 / Quickly enter the wallet list when there is no lock to avoid the sudden transition of "blue shield flash".
       return const Scaffold(
         body: Center(
           child: SizedBox(

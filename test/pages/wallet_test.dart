@@ -1,4 +1,4 @@
-// 验证钱包详情、备份保护及扫码请求的钱包归属边界。
+// 验证钱包详情、备份保护及扫码请求的钱包归属边界。 / Verify the wallet details, backup protection and the wallet attribution boundary of the QR code request.
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -18,7 +18,7 @@ void main() {
   group('scan', _registerScan);
 }
 
-// 验证钱包详情、创建和备份交互。
+// 验证钱包详情、创建和备份交互。 / Verify wallet details, create and backup interactions.
 const String kDevPhrase =
     'bottom drive obey lake curtain smoke basket hold race lonely fit walk';
 
@@ -74,7 +74,7 @@ void _registerWallet() {
             if (plaintext == null) {
               throw PlatformException(code: 'authenticationFailed');
             }
-            // 模拟真机平台通道的只读 TypedData，防止 widget 测试再次漏掉所有权错误。
+            // 模拟真机平台通道的只读 TypedData，防止 widget 测试再次漏掉所有权错误。 / Simulate read-only TypedData returned through a real-device platform channel so widget tests do not miss ownership errors again.
             return Uint8List.fromList(plaintext).asUnmodifiableView();
           case 'deleteKey':
             hardwareScopes.remove(args['scope']! as String);
@@ -86,7 +86,7 @@ void _registerWallet() {
       },
     );
     await WalletIsar.instance.resetForTest();
-    // 揭示助记词会启用 ScreenshotGuard(平台通道):mock 成 no-op。
+    // 揭示助记词会启用 ScreenshotGuard(平台通道):mock 成 no-op。 / Reveal that the mnemonic phrase will enable ScreenshotGuard (platform channel): mock into no-op.
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
       securityChannel,
       (call) async => null,
@@ -126,8 +126,8 @@ void _registerWallet() {
   );
 
   testWidgets('身份卡助记词区默认隐藏 + 查看确认取消', (tester) async {
-    // _load 走真实 Isar I/O + 加载 spinner 会让 pumpAndSettle 在 fake-async 下卡死;
-    // 用 runAsync 让真实事件循环完成 getAccounts,再 pump 退出 loading。
+    // _load 走真实 Isar I/O + 加载 spinner 会让 pumpAndSettle 在 fake-async 下卡死; / _Load go real Isar I/O + loading spinner will make pumpAndSettle stuck under fake-async;
+    // 用 runAsync 让真实事件循环完成 getAccounts,再 pump 退出 loading。 / Use runAsync to complete the real event loop to getAccounts, and then pump exit loading.
     await tester.runAsync(() async {
       await tester.pumpWidget(
         const MaterialApp(home: WalletDetailPage(wallet: walletFixture)),
@@ -152,7 +152,7 @@ void _registerWallet() {
   });
 
   testWidgets('查看助记词→确认→验证通过→显示助记词明文', (tester) async {
-    // 造一个真实钱包(种子+助记词已加密落库),供 getMasterMnemonic 解密取回。
+    // 造一个真实钱包(种子+助记词已加密落库),供 getMasterMnemonic 解密取回。 / Create a real wallet with its seed and mnemonic encrypted and persisted, so getMasterMnemonic can decrypt and retrieve them.
     late Wallet wallet;
     await tester.runAsync(() async {
       final created = await WalletManager().importWallet(kDevPhrase);
@@ -170,7 +170,7 @@ void _registerWallet() {
     await tester.tap(find.text('点击查看助记词'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('查看'));
-    // 查看 → getMasterMnemonic(真实 Isar+SecureStorage+解密)+ 启用防截屏。
+    // 查看 → getMasterMnemonic(真实 Isar+SecureStorage+解密)+ 启用防截屏。 / View → getMasterMnemonic (real Isar+SecureStorage+decryption) + enable anti-screenshots.
     await tester.pump();
     await ScreenshotGuard.waitForIdleForTest();
     await tester.runAsync(() async {
@@ -280,10 +280,10 @@ void _registerWallet() {
     );
     await tester.tap(find.text('打开创建'));
     await tester.pumpAndSettle();
-    // 选择阶段根本不注册返回拦截，保持原有导航手势。
+    // 选择阶段根本不注册返回拦截，保持原有导航手势。 / The selection stage does not register to return to the interception at all, and the original navigation gestures are maintained.
     expect(find.byType(PopScope<bool>), findsNothing);
     expect(find.byType(BackButton), findsOneWidget);
-    // 创建前保留 iOS 左缘返回手势。
+    // 创建前保留 iOS 左缘返回手势。 / Keep the iOS left edge return gesture before creating.
     await tester.dragFrom(const Offset(1, 300), const Offset(700, 300));
     await tester.pumpAndSettle();
     expect(find.text('打开创建'), findsOneWidget);
@@ -298,7 +298,7 @@ void _registerWallet() {
 
     await tester.tap(find.text('打开创建'));
     await tester.pumpAndSettle();
-    // 创建会进行真实 Isar 与硬件金库异步 I/O，点击回调须从真实异步区启动。
+    // 创建会进行真实 Isar 与硬件金库异步 I/O，点击回调须从真实异步区启动。 / Creation will carry out asynchronous I/O between the real Isar and the hardware vault, and click the callback to start from the real asynchronous area.
     await tester.runAsync(() async {
       await tester.tap(find.widgetWithText(FilledButton, '创建钱包'));
     });
@@ -328,7 +328,7 @@ void _registerWallet() {
     await tester.binding.handlePopRoute();
     await tester.pump();
     expect(find.text('已备份，完成'), findsOneWidget);
-    // 助记词展示阶段的同一左缘手势也不能退出。
+    // 助记词展示阶段的同一左缘手势也不能退出。 / The same left edge gesture in the display stage of mnemonic phrase cannot be exited.
     await tester.dragFrom(const Offset(1, 300), const Offset(700, 300));
     await tester.pumpAndSettle();
     expect(find.text('已备份，完成'), findsOneWidget);
@@ -339,7 +339,7 @@ void _registerWallet() {
   });
 
   testWidgets('账户列表每行有账户码入口，点它出账户码且不进账户详情', (tester) async {
-    // 真实导入一个钱包，账户0 落库后账户列表才有行可点。
+    // 真实导入一个钱包，账户0 落库后账户列表才有行可点。 / Import a real wallet; its account list becomes tappable only after account 0 has been persisted.
     late Wallet wallet;
     await tester.runAsync(() async {
       final created = await WalletManager().importWallet(kDevPhrase);
@@ -354,7 +354,7 @@ void _registerWallet() {
     });
     await tester.pump();
 
-    // 列表标题为「账户列表」;二维码入口在每个账户行上，与右箭头并存。
+    // 列表标题为「账户列表」;二维码入口在每个账户行上，与右箭头并存。 / The title of the list is "Account List"; the QR code entrance is on each account line and coexists with the right arrow.
     expect(find.text('账户列表'), findsOneWidget);
     final addAccountButton = find.widgetWithText(TextButton, '添加账户');
     expect(addAccountButton, findsOneWidget);
@@ -369,7 +369,7 @@ void _registerWallet() {
     await tester.tap(qrEntry.first);
     await tester.pumpAndSettle();
 
-    // 弹出的是账户码（与账户详情共用同一份弹窗），且没有跳进账户详情。
+    // 弹出的是账户码（与账户详情共用同一份弹窗），且没有跳进账户详情。 / What pops up is the account code (sharing the same pop-up window with the account details), and does not jump into the account details.
     expect(find.byType(QrImageView), findsOneWidget);
     expect(find.text('复制'), findsOneWidget);
     expect(find.text('账户详情'), findsNothing);
@@ -383,7 +383,7 @@ void _registerWallet() {
   });
 
   testWidgets('账户序号三位数起 # 挪到左上角、数字另起一行', (tester) async {
-    // 真实导入钱包(账户0)+ 指定序号添加 //100,列表同时出现两种徽章形态。
+    // 真实导入钱包(账户0)+ 指定序号添加 //100,列表同时出现两种徽章形态。 / Real import wallet (account 0) + specified serial number to add //100, and two badge forms appear in the list at the same time.
     late Wallet wallet;
     await tester.runAsync(() async {
       final created = await WalletManager().importWallet(kDevPhrase);
@@ -399,9 +399,9 @@ void _registerWallet() {
     });
     await tester.pump();
 
-    // 账户0:两位数以内保持 `#xx` 单行整串。
+    // 账户0:两位数以内保持 `#xx` 单行整串。 / Account 0: Keep `#xx` single-line whole string within two digits.
     expect(find.text('#0'), findsNWidgets(2));
-    // 账户100:整串 `#100` 不复存在,# 与数字拆分各自成行。
+    // 账户100:整串 `#100` 不复存在,# 与数字拆分各自成行。 / Account 100: The whole string `#100` no longer exists, and # and the number are split into rows.
     expect(find.text('#100'), findsNothing);
     expect(find.text('#'), findsOneWidget);
     expect(find.text('100'), findsOneWidget);
@@ -457,7 +457,7 @@ void _registerWallet() {
   });
 }
 
-// 验证扫码请求的钱包归属边界。
+// 验证扫码请求的钱包归属边界。 / Verify the wallet attribution boundary of the scanning request.
 void _registerScan() {
   const walletA =
       '0x2afba9278e30ccf6a6ceb3a8b6e336b70068f045c666f2e7f4f9cc5f47db8972';

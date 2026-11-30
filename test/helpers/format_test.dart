@@ -1,4 +1,4 @@
-// 验证金额格式、CID显示及账户标识。
+// 验证金额格式、CID显示及账户标识。 / Verify the amount format, CID display and account identification.
 
 import 'package:citizenwallet/helpers/format.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,7 +8,7 @@ void main() {
   group('cid', _registerCid);
 }
 
-// 验证金额的小数位、千分位、币种后缀和既有字符串格式化。
+// 验证金额的小数位、千分位、币种后缀和既有字符串格式化。 / Verify the decimal place, thousandth place, currency suffix and existing string formatting of the amount.
 
 void _registerFormat() {
   group('AmountFormat.format', () {
@@ -46,7 +46,7 @@ void _registerFormat() {
     });
 
     test('已有千分位不重复处理', () {
-      // 纯数字 + 后缀
+      // 纯数字 + 后缀 / Pure number + suffix
       expect(AmountFormat.formatString('999.99 GMB'), '999.99 GMB');
     });
 
@@ -61,7 +61,7 @@ void _registerFormat() {
   });
 }
 
-// 验证CID显示缩写、系统标签及选区复制时恢复完整标识的规则。
+// 验证CID显示缩写、系统标签及选区复制时恢复完整标识的规则。 / Verify the rules to restore the complete identification when CID displays abbreviations, system labels and selections.
 
 void _registerCid() {
   const full = 'GZ018-CREGM-159197206-2026';

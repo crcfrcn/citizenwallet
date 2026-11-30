@@ -1,4 +1,4 @@
-// 验证屏幕保护、截屏及录屏事件处理。
+// 验证屏幕保护、截屏及录屏事件处理。 / Verify the processing of screen protection, screenshots and screen recording events.
 
 import 'dart:async';
 
@@ -35,8 +35,8 @@ void main() {
     void cbA(String e) {}
     void cbB(String e) {}
 
-    await ScreenshotGuard.enable(cbA); // 父页(如钱包详情揭示助记词)
-    await ScreenshotGuard.enable(cbB); // 子页(如账户详情揭示私钥)
+    await ScreenshotGuard.enable(cbA); // 父页(如钱包详情揭示助记词) / Parent page (such as wallet details reveal mnemonic phrase)
+    await ScreenshotGuard.enable(cbB); // 子页(如账户详情揭示私钥) / Subpage (such as account details reveal private key)
     expect(
       calls.where((m) => m == 'enableScreenshotProtection').length,
       1,
@@ -44,14 +44,14 @@ void main() {
     );
     expect(calls.contains('disableScreenshotProtection'), isFalse);
 
-    await ScreenshotGuard.disable(cbB); // 子页退出:计数 2→1,不应关闭
+    await ScreenshotGuard.disable(cbB); // 子页退出:计数 2→1,不应关闭 / Sub-page exit: count 2→1, should not be closed
     expect(
       calls.contains('disableScreenshotProtection'),
       isFalse,
       reason: '父页仍在用,子页 disable 不得关闭全局保护',
     );
 
-    await ScreenshotGuard.disable(cbA); // 父页退出:计数 1→0,真正关闭
+    await ScreenshotGuard.disable(cbA); // 父页退出:计数 1→0,真正关闭 / Parent page exit: count 1→0, really close
     expect(calls.where((m) => m == 'disableScreenshotProtection').length, 1);
   });
 

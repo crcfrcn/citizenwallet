@@ -1,13 +1,13 @@
-// 校验并NFKD规范化钱包派生密码，提供密码输入与风险确认组件。
+// 校验并NFKD规范化钱包派生密码，提供密码输入与风险确认组件。 / Verify and NFKD standardized wallet derived password, and provide password input and risk confirmation components.
 
 import 'package:flutter/material.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unorm;
 
-/// Substrate BIP-39 [password] 的统一校验结果。
+/// Substrate BIP-39 [password] 的统一校验结果。 / The unified verification result of Substrate BIP-39 [password].
 final class WalletPassword {
   const WalletPassword._(this.value);
 
-  /// NFKD 后传给 `substrate-bip39` 的唯一值；空字符串表示沿用无 password 钱包。
+  /// NFKD 后传给 `substrate-bip39` 的唯一值；空字符串表示沿用无 password 钱包。 / The unique value passed to `substrate-bip39` after NFKD; the empty string indicates that the wallet without password is used.
   final String value;
 
   bool get isEmpty => value.isEmpty;
@@ -20,7 +20,7 @@ final class WalletPassword {
   );
   static final RegExp _han = RegExp(r'^\p{Script=Han}$', unicode: true);
 
-  /// 校验原文后执行 BIP-39 要求的 NFKD；绝不 trim、改大小写或修复非法字符。
+  /// 校验原文后执行 BIP-39 要求的 NFKD；绝不 trim、改大小写或修复非法字符。 / After verifying the original text, execute the NFKD required by BIP-39; never trim, recapitalize or fix illegal characters.
   static WalletPassword parse(String raw) {
     if (raw.isEmpty) return const WalletPassword._('');
     final length = raw.characters.length;
@@ -52,7 +52,7 @@ final class WalletPasswordException implements Exception {
   String toString() => message;
 }
 
-/// 四端共用的单次可选 password 输入框。
+/// 四端共用的单次可选 password 输入框。 / The single optional password input box shared by the four ends.
 class WalletPasswordField extends StatefulWidget {
   const WalletPasswordField({super.key, required this.controller});
   final TextEditingController controller;
@@ -90,7 +90,7 @@ class _WalletPasswordFieldState extends State<WalletPasswordField> {
   }
 }
 
-/// 非空 password 才提示风险；只确认一次，不要求用户再次输入。
+/// 非空 password 才提示风险；只确认一次，不要求用户再次输入。 / Non-empty password prompts risk; it is only confirmed once, and users are not required to enter it again.
 Future<bool> confirmWalletPasswordUse(
   BuildContext context,
   WalletPassword password,
@@ -105,7 +105,7 @@ Future<bool> confirmWalletPasswordUse(
             '请务必牢记密码，忘记密码将无法恢复钱包。',
           ),
           actions: [
-            // 两个决定具有同等布局权重，固定等宽并左右对齐，避免文字宽度影响按钮位置。
+            // 两个决定具有同等布局权重，固定等宽并左右对齐，避免文字宽度影响按钮位置。 / The two decisions have the same layout weight, fixed equal width and left and right alignment to avoid the text width affecting the button position.
             Row(
               children: [
                 Expanded(

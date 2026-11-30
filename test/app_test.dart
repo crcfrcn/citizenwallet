@@ -1,4 +1,4 @@
-// 验证启动、首页、创建导入及助记词规格交互。
+// 验证启动、首页、创建导入及助记词规格交互。 / Verify startup, home page, create import and mnemonic phrase specification interaction.
 
 import 'dart:async';
 
@@ -71,7 +71,7 @@ void main() {
   testWidgets('App builds without error', (WidgetTester tester) async {
     await tester.pumpWidget(const CitizenWalletApp());
     await tester.pump();
-    // App 入口包含 _AppLockGate，测试环境下显示加载指示器即可视为正常构建
+    // App 入口包含 _AppLockGate，测试环境下显示加载指示器即可视为正常构建 / The App entrance contains _AppLockGate, and the loading indicator displayed in the test environment can be regarded as a normal construction.
     expect(find.byType(CitizenWalletApp), findsOneWidget);
     await releasePage(tester);
   });
@@ -263,7 +263,7 @@ void main() {
       '24 / 12、18 或 24 个单词',
     );
 
-    // 键盘继续输入第 25 词时保持原值；修改已有词仍可正常进行。
+    // 键盘继续输入第 25 词时保持原值；修改已有词仍可正常进行。 / Keep the original value when the keyboard continues to enter the 25th word; modifying the existing words can still proceed normally.
     await tester.enterText(input, '$twentyFour extra');
     expect(tester.widget<TextField>(input).controller!.text, twentyFour);
     final revised = '${List.filled(23, 'sample').join(' ')} other';

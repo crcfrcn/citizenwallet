@@ -1,4 +1,4 @@
-// 配置钱包Android应用的Flutter构建、签名和Release单元测试。
+// 配置钱包Android应用的Flutter构建、签名和Release单元测试。 / Configure the Flutter build, signature and Release unit test of the wallet Android application.
 
 import java.util.Properties
 
@@ -8,13 +8,13 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// 签名只声明官方Gradle配置；材料路径由当前获准流程交付。
+// 签名只声明官方Gradle配置；材料路径由当前获准流程交付。 / The signature only states the official Gradle configuration; the material path is delivered by the current approved process.
 val signingFile = System.getenv("ANDROID_KEY_PROPERTIES")?.let { file(it) }
 val signingProperties = Properties().apply {
     signingFile?.inputStream()?.use { load(it) }
 }
 android {
-    // AGP9只为选定构建类型创建单测组件；保持既有Release测试入口。
+    // AGP9只为选定构建类型创建单测组件；保持既有Release测试入口。 / AGP9 only creates single test components for selected build types; maintain the existing Release test entrance.
     testBuildType = "release"
     namespace = "com.crcfrcn.citizenwallet"
     compileSdk = 36
@@ -46,7 +46,7 @@ android {
     }
     buildTypes {
         release {
-            // 本机无签名编译不冒充正式包；自动化缺材料由产品入口明确拒绝。
+            // 本机无签名编译不冒充正式包；自动化缺材料由产品入口明确拒绝。 / This machine does not pretend to be a formal package for unsigned compilation; the lack of automated materials is clearly rejected by the product entrance.
             signingConfig = if (signingFile != null) signingConfigs.getByName("release") else null
         }
     }

@@ -9,40 +9,40 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  # 密钥派生 + 签名
-  # sr25519 派生/签名/验签走原生 schnorrkel(lib/wallet/sr25519.dart →
-  # signing/sr25519.rs，由本产品独立维护)。
-  # 与产品内派生实现的 substrate_bip39 ^0.7.0 约束一致。
+  # 密钥派生 + 签名 / Key derivation + signature
+  # sr25519 派生/签名/验签走原生 schnorrkel(lib/wallet/sr25519.dart → / Sr25519 Derivation/signature/signature verification native schnorrkel(lib/wallet/sr25519.dart →
+  # signing/sr25519.rs，由本产品独立维护)。 / Signing/sr25519.rs, maintained independently by this product).
+  # 与产品内派生实现的 substrate_bip39 ^0.7.0 约束一致。 / It is consistent with the substrate_bip39 ^0.7.0 constraint derived in the product.
   bip39_mnemonic: 4.0.1
   ffi: 2.2.0
   path: ^1.9.1
-  # 哈希 + 加密
+  # 哈希 + 加密 / Hash + Encryption
   crypto: 3.0.7
   pointycastle: ^4.0.0
-  # 存储
-  # Isar 3.1 上游预编译 libisar.so 只有 4 KB ELF 对齐；统一切换到
-  # 16 KB 对齐的社区维护分支，保持现有 3.x API、集合与数据库格式。
+  # 存储 / Stockpile
+  # Isar 3.1 上游预编译 libisar.so 只有 4 KB ELF 对齐；统一切换到 / Isar 3.1 upstream pre-compiled libisar.so only has 4 KB ELF alignment; unified switch to
+  # 16 KB 对齐的社区维护分支，保持现有 3.x API、集合与数据库格式。 / 16 KB aligned community maintenance branch, maintaining the existing 3.x API, collection and database format.
   isar_community: ^3.3.2
   isar_community_flutter_libs: ^3.3.2
   flutter_secure_storage: 10.3.1
   shared_preferences: ^2.5.5
   path_provider: ^2.1.6
-  # 关于页只读取当前已安装应用的原生包版本，不查询远端Release。
+  # 关于页只读取当前已安装应用的原生包版本，不查询远端Release。 / The page only reads the native package version of the currently installed application, and does not query the remote Release.
   package_info_plus: 10.2.2
-  # 生物识别
+  # 生物识别 / Biometric identification
   local_auth: ^3.0.2
-  # 生物识别对话框文案本地化需要直接引用消息类(local_auth 不再导出它们)。
-  # 版本跟随 local_auth 的传递依赖,不单独升级。
+  # 生物识别对话框文案本地化需要直接引用消息类(local_auth 不再导出它们)。 / The localization of the copy of the biometric dialog box requires direct reference to message classes (local_auth no longer exports them).
+  # 版本跟随 local_auth 的传递依赖,不单独升级。 / The version follows the transmission dependency of local_auth and does not upgrade separately.
   local_auth_android: 2.0.9
   local_auth_darwin: ^2.0.0
-  # 二维码设备走本产品内部适配器；本产品只处理签名请求业务。
+  # 二维码设备走本产品内部适配器；本产品只处理签名请求业务。 / The QR code device goes through the internal adapter of this product; this product only handles signature request business.
   camera: 0.12.1
   substrate_bip39: ^0.7.0
   unorm_dart: ^0.3.2
   qr_flutter: ^4.1.0
-  # SVG 图标
+  # SVG 图标 / SVG icon
   flutter_svg: ^2.3.0
-  # 相册图片选择
+  # 相册图片选择 / Album picture selection
   image_picker: ^1.2.3
 
 dev_dependencies:
@@ -50,16 +50,17 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: 6.0.0
-  # 两款移动产品共同使用的代码生成器固定同一解析版本。
+  # 两款移动产品共同使用的代码生成器固定同一解析版本。 / The code generator used by the two mobile products is fixed in the same parsing version.
   build_runner: 2.15.0
   isar_community_generator: ^3.3.2
 
 flutter:
-  # 与 CitizenApp 统一使用 CocoaPods 的 iOS 依赖模式；
-  # 不读取本机全局 SPM 开关，避免两款产品生成不同的原生工程状态。
+  # 与 CitizenApp 统一使用 CocoaPods 的 iOS 依赖模式； / Use the iOS dependency mode of CocoaPods with CitizenApp;
+  # 不读取本机全局 SPM 开关，避免两款产品生成不同的原生工程状态。 / Do not read the local global SPM switch to avoid the two products generating different native engineering states.
   config:
     enable-swift-package-manager: false
   uses-material-design: true
   assets:
+    - ../citizensdk/chains/
     - icons/citizen-logo.png
     - icons/scan-line.svg

@@ -1,4 +1,5 @@
-// 展示登录请求，确认后为指定账户签名并显示响应二维码。
+import 'package:citizenwallet/wallet/network.dart';
+// 展示登录请求，确认后为指定账户签名并显示响应二维码。 / Display the login request. After confirmation, sign the designated account and display the response QR code.
 
 import 'dart:async';
 import 'package:citizenwallet/helpers/format.dart';
@@ -12,7 +13,7 @@ import 'package:citizenwallet/signing/service.dart';
 import 'package:citizenwallet/wallet/manager.dart';
 import 'package:flutter/material.dart';
 
-/// 登录签名页面：显示登录签名请求详情 → 用户确认 → 签名 → 展示签名响应 QR。
+/// 登录签名页面：显示登录签名请求详情 → 用户确认 → 签名 → 展示签名响应 QR。 / Login signature page: display the details of the login signature request → user confirmation → sign → display the signature response QR.
 class LoginSignPage extends StatefulWidget {
   const LoginSignPage({
     super.key,
@@ -21,7 +22,7 @@ class LoginSignPage extends StatefulWidget {
     required this.raw,
   });
 
-  /// 签名主体账户（由 ScanPage 按 QR 的 signerPublicKey 定位后传入）。
+  /// 签名主体账户（由 ScanPage 按 QR 的 signerPublicKey 定位后传入）。 / Signature main account (incoming after being located by ScanPage by QR's signerPublicKey).
   final Account account;
   final String walletName;
   final String raw;
@@ -38,14 +39,20 @@ class _LoginSignPageState extends State<LoginSignPage> {
   Timer? _timer;
   int _remainingSeconds = 0;
 
+  void _displayNetworkChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
+    AddressDisplayNetwork.selected.addListener(_displayNetworkChanged);
     super.initState();
     _parseSignRequest();
   }
 
   @override
   void dispose() {
+    AddressDisplayNetwork.selected.removeListener(_displayNetworkChanged);
     _timer?.cancel();
     super.dispose();
   }
@@ -92,7 +99,7 @@ class _LoginSignPageState extends State<LoginSignPage> {
   Future<void> _confirmAndSign() async {
     final request = _request;
     if (request == null || _signing) return;
-    // 私钥调用前再次校验目标账户，避免页面状态变化后误用其他账户签名。
+    // 私钥调用前再次校验目标账户，避免页面状态变化后误用其他账户签名。 / Check the target account again before calling the private key to avoid using other account signatures after the page status changes.
     if (!loginRequestTargetsAccountId(request, widget.account.accountId)) {
       setState(() => _error = '登录二维码指定的账户与当前账户不一致');
       return;
@@ -102,7 +109,7 @@ class _LoginSignPageState extends State<LoginSignPage> {
 
     try {
       final walletManager = WalletManager();
-      // 响应使用目标 AccountId，签名算法由该账户的派生来源确定。
+      // 响应使用目标 AccountId，签名算法由该账户的派生来源确定。 / The target AccountId is used in response, and the signature algorithm is determined by the derived source of the account.
       final signMessage = buildSignMessage(request, widget.account.accountId);
       final result = await walletManager.signUtf8ForAccount(
         widget.account.accountId,
@@ -325,12 +332,12 @@ class _LoginSignPageState extends State<LoginSignPage> {
   }
 }
 
-// 审阅扫码传入的离线签名请求，在本机签名并展示响应二维码。
+// 审阅扫码传入的离线签名请求，在本机签名并展示响应二维码。 / Review the offline signature request sent by scanning the code, sign on the local machine and display the response QR code.
 
-/// 离线签名页面。
+/// 离线签名页面。 / Offline signature page.
 ///
-/// 扫码与账户定位由 [ScanPage] 全局完成并传入 [account]+[raw];本页只解析该
-/// 签名请求、展示中文摘要、在本机完成签名并展示响应二维码(不再自带扫码)。
+/// 扫码与账户定位由 [ScanPage] 全局完成并传入 [account]+[raw];本页只解析该 / Scanning and account positioning are completed by [ScanPage] and transmitted to [account]+[raw]; this page only parses the
+/// 签名请求、展示中文摘要、在本机完成签名并展示响应二维码(不再自带扫码)。 / Sign the request, display the Chinese abstract, complete the signature on the machine and display the response QR code (no longer bring your own scanning code).
 class OfflineSignPage extends StatefulWidget {
   const OfflineSignPage({
     super.key,
@@ -339,7 +346,7 @@ class OfflineSignPage extends StatefulWidget {
     required this.raw,
   });
 
-  /// 签名主体账户（由 ScanPage 按 QR 的 signerPublicKey 定位后传入）。
+  /// 签名主体账户（由 ScanPage 按 QR 的 signerPublicKey 定位后传入）。 / Signature main account (incoming after being located by ScanPage by QR's signerPublicKey).
   final Account account;
   final String walletName;
   final String raw;
@@ -368,7 +375,7 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
 
   Future<void> _prepareRequest() async {
     try {
-      // 签名请求及响应二维码仅在平台保护就绪后才进入页面状态。
+      // 签名请求及响应二维码仅在平台保护就绪后才进入页面状态。 / The signature request and response QR code will only enter the page state after the platform protection is ready.
       await ScreenshotGuard.enable(_onSecurityEvent);
       if (!mounted) {
         await ScreenshotGuard.disable(_onSecurityEvent);
@@ -442,8 +449,8 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
 
   Future<void> _signRequest() async {
     final request = _request;
-    // 同一个已扫描请求只允许进入一次密钥签名：签名进行中或
-    // 已生成响应二维码时直接返回，不叠加任何确认签名。
+    // 同一个已扫描请求只允许进入一次密钥签名：签名进行中或 / The same scanned request is only allowed to enter the key signature once: the signature is in progress or
+    // 已生成响应二维码时直接返回，不叠加任何确认签名。 / When the response QR code has been generated, it will be returned directly without superimposing any confirmation signature.
     if (request == null ||
         _signing ||
         _response != null ||
@@ -513,7 +520,7 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
     return '${text.substring(0, head)}...${text.substring(text.length - tail)}';
   }
 
-  // 扫码确认页字段名必须显示中文,翻译单源在 signer/field_labels.dart。
+  // 扫码确认页字段名必须显示中文，翻译入口统一在 signing/labels.dart。 / Field names on the scanned-signature confirmation page must be shown in Chinese, using signing/labels.dart as the shared lookup entry point.
 
   Widget _buildTransactionDetails(
     SignRequestEnvelope request,
@@ -521,8 +528,8 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
   ) {
     final decoded = verification.decoded;
     final rejected = verification.status == SignDecisionStatus.reject;
-    // normal 但无逐字段解码 = runtime 升级哈希签(verifyPayload 唯一产生该组合的路径):
-    // 合法可签,只是内容是 32B 摘要而非可逐字段展开的交易。
+    // normal 但无逐字段解码 = runtime 升级哈希签(verifyPayload 唯一产生该组合的路径): / Normal but no field-by-field decoding = runtime upgrade hash sign (verifyPayload is the only path that generates the combination):
+    // 合法可签,只是内容是 32B 摘要而非可逐字段展开的交易。 / It is legal and can be signed, but the content is a 32B summary rather than a field-by-field transaction.
     final hashOnly = !rejected && decoded == null;
 
     final Widget statusBanner;
@@ -531,7 +538,7 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
         statusBanner = _buildBanner(
           color: AppTheme.success,
           icon: Icons.verified_rounded,
-          text: hashOnly ? '签名状态正常，升级摘要哈希已核对，可以签名' : '签名状态正常，内容已完整中文解释，可以签名',
+          text: hashOnly ? '签名请求格式正常，核对升级摘要后可以签名' : '签名状态正常，内容已完整中文解释，可以签名',
         );
       case SignDecisionStatus.reject:
         statusBanner = _buildBanner(
@@ -543,29 +550,35 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
 
     final actionLabel = verification.actionLabel ?? '未登记签名动作';
 
-    // 三分支,消除“绿 banner 可以签名 + 明细却写拒绝签名”的自相矛盾:
-    // 拒绝态 → 拒绝行;正常且有解码 → 逐字段;正常且哈希签 → 摘要说明。
+    // 三分支,消除“绿 banner 可以签名 + 明细却写拒绝签名”的自相矛盾: / Three branches, eliminate the self-contradiction of "green banner can be signed + details but refuse to sign":
+    // 拒绝态 → 拒绝行;正常且有解码 → 逐字段;正常且哈希签 → 摘要说明。 / Rejected state → rejected line; normal and decoded → field by field; normal and hash sign → summary description.
     final List<Widget> detailRows;
     if (rejected) {
       detailRows = [
         _detailRow('交易类型', identityCidUiText(actionLabel)),
         _detailRow('状态', '拒绝签名'),
-        _detailRow('原因', identityCidUiText(verification.rejectReason ?? '签名请求已拒绝')),
+        _detailRow(
+            '原因', identityCidUiText(verification.rejectReason ?? '签名请求已拒绝')),
       ];
     } else if (decoded != null) {
       detailRows = [
         _detailRow('交易类型', identityCidUiText(actionLabel)),
         ...decoded.reviewFields.entries.map((e) {
           final label = fieldLabelTextOrNull(e.key);
-          return _detailRow(identityCidUiText(label ?? '未翻译字段'), identityCidFieldText(e.key, fieldValueText(e.key, e.value)));
+          return _detailRow(
+              identityCidUiText(label ?? '未翻译字段'),
+              identityCidFieldText(
+                  e.key,
+                  fieldValueText(e.key, e.value,
+                      network: verification.network)));
         }),
       ];
     } else {
-      // hash-only:runtime 升级仅对 32B 摘要签名,原始 WASM 留在发起端 session。
+      // hash-only:runtime 升级仅对 32B 摘要签名,原始 WASM 留在发起端 session。 / Hash-only:runtime upgrade only signs 32B abstracts, and the original WASM remains at the initiator session.
       detailRows = [
         _detailRow('交易类型', identityCidUiText(actionLabel)),
         _detailRow('签名内容', '32 字节升级摘要（哈希）'),
-        _detailRow('说明', 'Runtime 升级仅对 32 字节摘要签名，原始升级内容留在发起端'),
+        _detailRow('说明', '按原协议签署收到的摘要，无法从摘要独立识别目标链'),
       ];
     }
 
@@ -654,7 +667,7 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // 有效期横幅
+        // 有效期横幅 / Validity banner
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: AppTheme.bannerDecoration(
@@ -680,7 +693,7 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
           ),
         ),
         const SizedBox(height: 12),
-        // 请求基本信息
+        // 请求基本信息 / Request basic information
         Container(
           padding: const EdgeInsets.all(16),
           decoration: AppTheme.cardDecoration(),
@@ -690,8 +703,8 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
               _detailRow('请求 ID', request.id ?? ''),
               _detailRow(
                 '签名账户',
-                // 占号/换绑:请求 b.u 留空(signerPublicKeyHex getter 对空 u 会抛),
-                // 按动作判断展示用户自选的绑定账户,不触碰会抛异常的 getter。
+                // 占号/换绑:请求 b.u 留空(signerPublicKeyHex getter 对空 u 会抛), / Occupy number/change binding: request b.u to leave blank (signerPublicKeyHex getter will throw empty u),
+                // 按动作判断展示用户自选的绑定账户,不触碰会抛异常的 getter。 / Display the binding account of the user's choice according to the action judgment, and throw an abnormal getter without touching it.
                 _truncate(
                   QrActions.isSelfAccountDomainAction(request.body.action)
                       ? widget.account.accountId
@@ -758,14 +771,14 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // 成功横幅
+        // 成功横幅 / Success banner
         _buildBanner(
           color: AppTheme.success,
           icon: Icons.check_circle_rounded,
           text: '签名已完成，请用在线手机扫描下方签名响应二维码',
         ),
         const SizedBox(height: 24),
-        // QR 码容器
+        // QR 码容器 / QR code container
         Center(
           child: Container(
             padding: const EdgeInsets.all(20),
@@ -784,7 +797,7 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
           ),
         ),
         const SizedBox(height: 20),
-        // 信息
+        // 信息 / Information
         Container(
           padding: const EdgeInsets.all(16),
           decoration: AppTheme.cardDecoration(),

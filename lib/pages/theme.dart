@@ -1,43 +1,43 @@
-// 定义冷钱包统一的深色主题、色板和控件样式。
+// 定义冷钱包统一的深色主题、色板和控件样式。 / Define the unified dark theme, color plate and control style of the cold wallet.
 
 import 'package:flutter/material.dart';
 
-/// 冷钱包统一深色主题。
+/// 冷钱包统一深色主题。 / Cold wallets have a unified dark theme.
 ///
-/// 设计语言：深色底 + 冰蓝渐变高亮，体现冷钱包安全、专业气质。
+/// 设计语言：深色底 + 冰蓝渐变高亮，体现冷钱包安全、专业气质。 / Design language: dark background + ice blue gradient highlight, reflecting the safety and professional temperament of cold wallet.
 class AppTheme {
   AppTheme._();
-  // 色板
-  /// 背景色系
+  // 色板 / Color plate
+  /// 背景色系 / Background color system
   static const Color scaffoldBg = Color(0xFF0D1117);
   static const Color surfaceDark = Color(0xFF161B22);
   static const Color surfaceCard = Color(0xFF1C2333);
   static const Color surfaceElevated = Color(0xFF242D3D);
 
-  /// 主色渐变（冰蓝 → 靛蓝）
+  /// 主色渐变（冰蓝 → 靛蓝） / Main color gradient (ice blue → indigo)
   static const Color primaryLight = Color(0xFF58A6FF);
   static const Color primary = Color(0xFF388BFD);
   static const Color primaryDark = Color(0xFF1F6FEB);
 
-  /// 辅助色
+  /// 辅助色 / Auxiliary color
   static const Color accent = Color(0xFF56D4DD);
   static const Color gold = Color(0xFFF0B429);
 
-  /// 文字色
+  /// 文字色 / Text color
   static const Color textPrimary = Color(0xFFE6EDF3);
   static const Color textSecondary = Color(0xFF8B949E);
   static const Color textTertiary = Color(0xFF484F58);
 
-  /// 边框/分割线
+  /// 边框/分割线 / Border/dividing line
   static const Color border = Color(0xFF30363D);
   static const Color divider = Color(0xFF21262D);
 
-  /// 语义色
+  /// 语义色 / Semetic color
   static const Color success = Color(0xFF3FB950);
   static const Color warning = Color(0xFFD29922);
   static const Color danger = Color(0xFFF85149);
   static const Color info = Color(0xFF58A6FF);
-  // 渐变
+  // 渐变 / Change gradually
   static const LinearGradient primaryGradient = LinearGradient(
     colors: [primaryLight, primaryDark],
     begin: Alignment.topLeft,
@@ -55,12 +55,12 @@ class AppTheme {
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
-  // 圆角 & 间距
+  // 圆角 & 间距 / Rounded corners & spacing
   static const double radiusSm = 8;
   static const double radiusMd = 12;
   static const double radiusLg = 16;
   static const double radiusXl = 24;
-  // 卡片装饰
+  // 卡片装饰 / Card decoration
   static BoxDecoration cardDecoration({
     bool selected = false,
     double radius = radiusMd,
@@ -97,7 +97,7 @@ class AppTheme {
     );
   }
 
-  // 状态提示装饰（用于 banner / 提示条）
+  // 状态提示装饰（用于 banner / 提示条） / Status prompt decoration (used for banner / prompt bar)
   static BoxDecoration bannerDecoration(Color color) {
     return BoxDecoration(
       color: color.withAlpha(20),
@@ -136,8 +136,8 @@ class AppTheme {
         ),
         iconTheme: IconThemeData(color: textPrimary),
       ),
-      // 全局返回键：统一为左向 chevron（对齐 citizenapp），一处覆盖所有 AppBar
-      // 自动生成的返回键；禁用带横杆的默认 arrow_back。
+      // 全局返回键：统一为左向 chevron（对齐 citizenapp），一处覆盖所有 AppBar / Global return key: unified to the left chevron (align citizenapp), covering all AppBar in one place
+      // 自动生成的返回键；禁用带横杆的默认 arrow_back。 / Automatically generated return key; disable the default arrow_back with crossbar.
       actionIconTheme: ActionIconThemeData(
         backButtonIconBuilder: (context) => const Icon(Icons.chevron_left),
       ),

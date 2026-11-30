@@ -1,4 +1,4 @@
-// 验证预览交付及启动失败处理。
+// 验证预览交付及启动失败处理。 / Verify preview delivery and startup failure processing.
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

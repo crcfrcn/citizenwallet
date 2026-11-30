@@ -1,4 +1,4 @@
-// 验证载荷解码、权限审阅及SCALE边界。
+// 验证载荷解码、权限审阅及SCALE边界。 / Verify load decoding, permission review and SCALE boundary.
 
 import 'dart:convert';
 import 'dart:io';
@@ -20,9 +20,9 @@ void main() {
   group('scale', _registerScale);
 }
 
-// 验证交易载荷解码、充值原文和岗位权限审阅及篡改拒绝。
+// 验证交易载荷解码、充值原文和岗位权限审阅及篡改拒绝。 / Verify transaction load decoding, recharge the original text and post permission review and tamper with rejection.
 
-/// 公布合同的合成充值原文，供冷签审阅/字节一致性回归共用。
+/// 公布合同的合成充值原文，供冷签审阅/字节一致性回归共用。 / Publish the original text of the synthetic recharge of the contract for cold signature review/byte consistency regression testing.
 String topupText() => [
       'CitizenServe Topup',
       'service_origin=https://www.crcfrcn.com',
@@ -40,7 +40,7 @@ String topupText() => [
       '',
     ].join('\n');
 
-// 自助换绑公开合成样本：原账户授权与新账户call9复用同一组CID/revision/期限。
+// 自助换绑公开合成样本：原账户授权与新账户call9复用同一组CID/revision/期限。 / Self-service binding public synthetic sample: the original account authorization and the new account call9 reuse the same set of CID/revision/term.
 List<int> _rebindU64(BigInt value) => List<int>.generate(
     8, (i) => ((value >> (8 * i)) & BigInt.from(255)).toInt());
 List<int> _rebindAccount(String value) => [
@@ -205,10 +205,10 @@ void _registerDecoder() {
     return [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >> 24) & 0xff];
   }
 
-  /// SCALE `Vec<u8>` = compact(**字节**长度) ++ utf8。
+  /// SCALE `Vec<u8>` = compact(**字节**长度) ++ utf8。 / SCALE `Vec<u8>` = compact(**byte**length) ++ utf8.
   ///
-  /// 长度前缀必须走 [compactU32]:此处曾内联 `bytes.length << 2`,只覆盖 1 字节档,
-  /// 文本超过 63 字节即编出错误前缀,基于它构造的用例会建立在非法输入上。
+  /// 长度前缀必须走 [compactU32]:此处曾内联 `bytes.length << 2`,只覆盖 1 字节档, / The length prefix must be [compactU32]: `bytes.length << 2` has been inlined here, covering only 1 byte file,
+  /// 文本超过 63 字节即编出错误前缀,基于它构造的用例会建立在非法输入上。 / If the text exceeds 63 bytes, an error prefix will be compiled, and the use case based on it will be based on illegal input.
   List<int> compactVec(String text) {
     final bytes = utf8.encode(text);
     return [...compactU32(bytes.length), ...bytes];
@@ -310,11 +310,11 @@ void _registerDecoder() {
     expect(RolePermissionCodec.decodeVotePlan(withTrailingByte), isNull);
   });
 
-  // SigningPayload 扩展尾,布局与节点端 build_signing_payload / citizenapp
-  // polkadart 编码一致:era(0x00 immortal) + Compact<nonce> + Compact<tip>
+  // SigningPayload 扩展尾,布局与节点端 build_signing_payload / citizenapp / SigningPayload extension tail, layout and node end build_signing_payload / citizenapp
+  // polkadart 编码一致:era(0x00 immortal) + Compact<nonce> + Compact<tip> / Polkadart encoding is consistent: era(0x00 immortal) + Compact<nonce> + Compact<tip>
   // + mode(0x00) + spec(4) + tx(4) + genesis(32) + birth=genesis(32) + None。
-  // 真实 QR payload_hex = call_data + 本尾部;链上分支夹具必须带尾构造,
-  // 裸 call_data 会被 decoder 的尾部校验拒绝(Reject → 红色)。
+  // 真实 QR payload_hex = call_data + 本尾部;链上分支夹具必须带尾构造, / Real QR payload_hex = call_data + this tail; on-chain branch fixtures must be constructed with tail,
+  // 裸 call_data 会被 decoder 的尾部校验拒绝(Reject → 红色)。 / Naked call_data will be rejected by the tail check of the decoder (Reject → red).
   final tailGenesis = List<int>.generate(32, (i) => 0x49 ^ i);
   List<int> signingTail({int nonce = 1, int tip = 0}) => [
         0x00,
@@ -325,7 +325,7 @@ void _registerDecoder() {
         ...(ByteData(4)
               ..setUint32(0, ChainConstants.transactionVersion, Endian.little))
             .buffer
-            .asUint8List(), // 唯一交易版本声明
+            .asUint8List(), // 唯一交易版本声明 / Unique transaction version statement
         ...tailGenesis,
         ...tailGenesis,
         0x00,
@@ -451,7 +451,7 @@ void _registerDecoder() {
       expect(PayloadDecoder.decode(hexOf(bytes), expectedAction: 'cid_rebind'),
           isNull);
     }
-    // revision跨过有符号int边界仍完整展示，不溢出或误判为负值。
+    // revision跨过有符号int边界仍完整展示，不溢出或误判为负值。 / The revision crosses the signed int boundary and is still displayed intact, without overflowing or misjudging as negative values.
     final large = (BigInt.one << 63) + BigInt.one;
     expect(
         PayloadDecoder.decode(hexOf(cidRebindPayload(revision: large)),
@@ -548,15 +548,15 @@ void _registerDecoder() {
         ...compactVec('001'),
       ];
 
-  /// 身份写入防重放两标量：expected_identity_version(8) + expires_at(8)。
-  /// 链端 extrinsic 里紧跟 payload，授权载荷里位于末尾，两处顺序一致。
+  /// 身份写入防重放两标量：expected_identity_version(8) + expires_at(8)。 / Identity write two scalars to prevent replay: expected_identity_version(8) + expires_at(8).
+  /// 链端 extrinsic 里紧跟 payload，授权载荷里位于末尾，两处顺序一致。 / The chain end extrinsic closely follows the payload, and the authorization carrier is at the end, and the two places are in the same order.
   List<int> identityAuthorizationTailForTest({
     int identityVersion = 3,
     int expiresAt = 1800000000,
   }) =>
       [...u64Le(identityVersion), ...u64Le(expiresAt)];
 
-  /// 公民实际签名覆盖的完整授权字节：
+  /// 公民实际签名覆盖的完整授权字节： / The complete authorization byte covered by the actual signature of citizens:
   /// genesis_hash(32) ++ payload ++ version(8) ++ expires_at(8)。
   List<int> citizenIdentityAuthorizationForTest(
     List<int> payloadBytes, {
@@ -580,7 +580,7 @@ void _registerDecoder() {
         ...compactVec('测'),
         ...compactVec('试公民'),
         1, // CitizenSex::Female
-        // CandidateIdentityPayload 的末字段为 u32 LE YYYYMMDD。
+        // CandidateIdentityPayload 的末字段为 u32 LE YYYYMMDD。 / The last field of CandidateIdentityPayload is u32 LE YYYYMMDD.
         ...u32Le(20260630),
       ];
 
@@ -593,7 +593,7 @@ void _registerDecoder() {
     );
   }
 
-  // 年份边界夹具内嵌于现有测试；按原校验和规则构造，避免无效校验位掩盖年份漏洞。
+  // 年份边界夹具内嵌于现有测试；按原校验和规则构造，避免无效校验位掩盖年份漏洞。 / Year boundary fixtures are embedded in the existing test; construct according to the original checksum rules to avoid invalid checkbits covering up year loopholes.
   String cidForYear(String year, {bool citizen = false}) {
     final r5 = citizen ? 'CN000' : 'GD001';
     final code = citizen ? 'CTZN' : 'CGOV';
@@ -767,7 +767,7 @@ void _registerDecoder() {
     final fixture = jsonDecode(
             File('test/signing/call.json').readAsStringSync())
         as Map<String, dynamic>;
-    // 公开的全零合成测试向量，不引用任何用户钱包或持久密钥。
+    // 公开的全零合成测试向量，不引用任何用户钱包或持久密钥。 / Public all-zero synthetic test vectors do not refer to any user wallets or persistent keys.
     final vector = Uint8List(32);
     try {
       final publicKey = NativeSr25519.publicKeyOf(vector);
@@ -915,12 +915,12 @@ void _registerDecoder() {
         );
       }
     });
-    // 发布授权必须按链端定义完整消费所有 SCALE 字段；同时覆盖 action 绑定与尾字节拒绝，
-    // 防止钱包把其它动作或带有未解释附加数据的载荷展示成可签名发布请求。
+    // 发布授权必须按链端定义完整消费所有 SCALE 字段；同时覆盖 action 绑定与尾字节拒绝， / The release authorization must completely consume all SCALE fields according to the chain-end definition; at the same time, the action binding and tail byte rejection must be overwritten.
+    // 防止钱包把其它动作或带有未解释附加数据的载荷展示成可签名发布请求。 / Prevent the wallet from displaying other actions or loads with unexplained additional data as signature release requests.
     test('生产发布授权严格绑定产品端并拒绝错误标识与尾字节', () {
       const expiresAt = 1900000000;
-      // 中文注释：发布授权中的 platform 是产品端身份；已登记产品端组合
-      // 必须逐一进入同一解码路径，任何旧标识或交叉组合都在冷钱包拒绝。
+      // 中文注释：发布授权中的 platform 是产品端身份；已登记产品端组合 / Chinese annotation: The platform in the release authorization is the product-side identity; the product-side combination has been registered
+      // 必须逐一进入同一解码路径，任何旧标识或交叉组合都在冷钱包拒绝。 / You must enter the same decoding path one by one, and any old identification or cross-combination is rejected in the cold wallet.
       List<int> publishPayload(
         String product,
         String platform, {
@@ -1000,7 +1000,7 @@ void _registerDecoder() {
       }
 
       const invalidProductPlatforms = <(String, String)>[
-        // 钱包自身两端已取消独立发布冷签，完整的旧请求也必须拒绝。
+        // 钱包自身两端已取消独立发布冷签，完整的旧请求也必须拒绝。 / The independent release of cold signatures has been canceled at both ends of the wallet itself, and the complete old request must also be rejected.
         ('citizenwallet', 'ios'),
         ('citizenwallet', 'android'),
         ('citizenweb', 'cloudflare'),
@@ -1204,8 +1204,8 @@ void _registerDecoder() {
       expect(decoded.fields['remark'], remark);
     });
 
-    // Phase 3(2026-04-22)「投票引擎统一入口整改」:
-    // 所有业务 pallet 的 vote_X 已物理删除，机构岗位选民/个人多签管理员统一走
+    // Phase 3(2026-04-22)「投票引擎统一入口整改」: / Phase 3 (2026-04-22) "Unified Entrance Rectification of Voting Engine":
+    // 所有业务 pallet 的 vote_X 已物理删除，机构岗位选民/个人多签管理员统一走 / The vote_X of all business pallets has been physically deleted, and institutional post voters/individual multi-sign administrators will go uniformly.
     // InternalVote::cast(20.0)。
 
     test('decodes internal_vote (pallet=20 call=0) approve=true', () {
@@ -1240,7 +1240,7 @@ void _registerDecoder() {
     });
 
     test('decodes joint_vote (pallet=21 call=0)', () {
-      // JointVote.cast_admin = pallet 21 / call 0，投票席位由机构 CID + 岗位码标识。
+      // JointVote.cast_admin = pallet 21 / call 0，投票席位由机构 CID + 岗位码标识。 / JointVote.cast_admin = pallet 21 / call 0, the voting seat is marked by the institution CID + post code.
       final payload = Uint8List.fromList([
         0x15,
         0x00,
@@ -1261,7 +1261,7 @@ void _registerDecoder() {
     });
 
     test('decodes cast_referendum (pallet=21 call=1)', () {
-      // JointVote.cast_referendum = pallet 21 / call 1,链端按账户读取公民身份。
+      // JointVote.cast_referendum = pallet 21 / call 1,链端按账户读取公民身份。 / JointVote.cast_referendum = pallet 21 / call 1, the chain end reads citizenship by account.
       final payload = Uint8List.fromList([
         0x15, 0x01,
         ...u128LeForTest(BigInt.parse("99")),
@@ -1815,7 +1815,7 @@ void _registerDecoder() {
         isNull,
       );
 
-      // 非零账户槽、尾字节和错误 revision 都必须 fail-closed。
+      // 非零账户槽、尾字节和错误 revision 都必须 fail-closed。 / Non-zero account slots, tail bytes and error revision must fail-closed.
       final nonZeroSlot = Uint8List.fromList(occupyTemplate)
         ..[32 + compactVec(cid).length] = 1;
       expect(
@@ -1840,8 +1840,8 @@ void _registerDecoder() {
         isNull,
       );
 
-      // CID 最大 32 字节，只允许单字节 Compact(mode 0)；等值的 mode 1
-      // 非规范编码也必须拒绝，避免同一授权语义出现多种可签字节。
+      // CID 最大 32 字节，只允许单字节 Compact(mode 0)；等值的 mode 1 / CID up to 32 bytes, only single-byte Compact(mode 0); equivalent mode 1
+      // 非规范编码也必须拒绝，避免同一授权语义出现多种可签字节。 / Non-standard coding must also be rejected to avoid multiple signature sections in the same authorization semantics.
       final nonCanonicalCompact = Uint8List.fromList([
         ...occupyTemplate.sublist(0, 32),
         (cid.length << 2) | 1,
@@ -1867,7 +1867,7 @@ void _registerDecoder() {
     });
 
     test('decodes occupy_cid raw call data (pallet=10 call=6, 占即绑)', () {
-      // 占即绑,逐字节对齐 onchina encode_occupy_cid_call:
+      // 占即绑,逐字节对齐 onchina encode_occupy_cid_call: / Occupy and bind, byte-byte alignment onchina encode_occupy_cid_call:
       // [10][6] actor_cid actor_role cid account_id[32] expires_at:u64 occupy_signature:Vec(64B)。
       final accountId = List<int>.filled(32, 0xbb);
       final signature = List<int>.filled(64, 0xcc);
@@ -1920,7 +1920,7 @@ void _registerDecoder() {
     });
 
     test('decodes revoke_cid raw call data (pallet=10 call=8)', () {
-      // 注册局吊销,逐字节对齐 onchina encode_revoke_cid_call:
+      // 注册局吊销,逐字节对齐 onchina encode_revoke_cid_call: / Revocation by the registry, byte-by-byte alignment onchina encode_revoke_cid_call:
       // [10][8] actor_cid_number + cid_number。
       final callData = [
         0x0a,
@@ -1958,8 +1958,8 @@ void _registerDecoder() {
     test(
       'decodes admin_rebind_cid_account_id and rejects obsolete call 5 layout',
       () {
-        // 链上 call 7 = admin_rebind_cid_account_id；已删除的旧批量绑定调用不得恢复。
-        // 布局:actor_cid actor_role cid new_account_id[32] revision:u64 expires:u64 signature:Vec。
+        // 链上 call 7 = admin_rebind_cid_account_id；已删除的旧批量绑定调用不得恢复。 / On-chain call 7 = admin_rebind_cid_account_id; deleted old batch binding calls cannot be restored.
+        // 布局:actor_cid actor_role cid new_account_id[32] revision:u64 expires:u64 signature:Vec。 / Layout: actor_cid actor_role cid new_account_id[32] revision:u64 expires:u64 signature:Vec.
         final accountId = List<int>.filled(32, 0x11);
         final signature = List<int>.filled(64, 0xdd);
         final rebindCall = [
@@ -1984,7 +1984,7 @@ void _registerDecoder() {
         expect(decoded?.fields['expected_binding_revision'], '7');
         expect(decoded?.fields['expires_at'], '1800000000');
 
-        // 旧省份快照布局不是当前 self_occupy_cid 的单 CID 参数，必须继续拒绝。
+        // 旧省份快照布局不是当前 self_occupy_cid 的单 CID 参数，必须继续拒绝。 / The snapshot layout of the old province is not a single CID parameter of the current self_occupy_cid and must continue to be rejected.
         final snapshotCall = [
           0x0a,
           0x05,
@@ -1999,14 +1999,14 @@ void _registerDecoder() {
     );
 
     test('cast_referendum 夹带旧凭证字段时拒绝解码', () {
-      // 当前投票只携带 proposal_id + approve，旧凭证尾必须拒绝。
+      // 当前投票只携带 proposal_id + approve，旧凭证尾必须拒绝。 / The current vote only carries proposal_id + approve, and the old voucher tail must be rejected.
       final payload = Uint8List.fromList([
         0x15, 0x01,
         ...u128LeForTest(BigInt.parse("99")),
         ...List.filled(32, 0),
         0,
         0,
-        1, // 只到 approve,长度 = 45。
+        1, // 只到 approve,长度 = 45。 / Only to approve, length = 45.
       ]);
       final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
       expect(decoded, isNull, reason: '投票不得夹带旧凭证字段');
@@ -2021,12 +2021,12 @@ void _registerDecoder() {
     });
 
     test('Revive35所有入口均拒绝原生冷签，零字节SetOrigin不增添二维码尾字段', () {
-      // pallet35 已由链端登记，但本钱包没有 Ethereum 账户或授权签名协议。
+      // pallet35 已由链端登记，但本钱包没有 Ethereum 账户或授权签名协议。 / Pallet35 has been registered by the chain end, but this wallet does not have an Ethereum account or authorized signature agreement.
       for (final call in [0, 1, 4, 7, 10, 11, 12, 13]) {
         final payload = withSigningTail([35, call, 0]);
         expect(PayloadDecoder.decode(hexOf(payload)), isNull);
       }
-      // 原生扩展的字节金标继续只有 era/nonce/tip/mode、版本、两个hash和None。
+      // 原生扩展的字节金标继续只有 era/nonce/tip/mode、版本、两个hash和None。 / The native extension byte golden fixtures continues to be only era/nonce/tip/mode, version, two hash and None.
       expect(signingTail(), hasLength(77));
       expect(signingTail().take(4), [0, 4, 0, 0]);
     });
@@ -2281,7 +2281,7 @@ void _registerDecoder() {
         idBytes[i] = rawId[i];
       }
       final payload = Uint8List.fromList([
-        // 二进制前缀 GMB || 0x19。
+        // 二进制前缀 GMB || 0x19。 / Binary prefix GMB || 0x19.
         0x47, 0x4D, 0x42, 0x19,
         ...idBytes,
         ...List<int>.filled(32, 0xAA),
@@ -2424,7 +2424,7 @@ void _registerDecoder() {
     });
 
     test('rejects legacy 48-byte transfer account payload', () {
-      // 旧布局 [org:u8][subject:48B]，目标态 Option<CID> + AccountId32 不兼容。
+      // 旧布局 [org:u8][subject:48B]，目标态 Option<CID> + AccountId32 不兼容。 / Old layout [org:u8][subject:48B], the target state Option<CID> + AccountId32 is not compatible.
       final payload = Uint8List.fromList([
         0x11,
         0x00,
@@ -2464,13 +2464,13 @@ void _registerDecoder() {
       expect(decoded!.fields['amount_yuan'], '2.34 元');
       expect(decoded.fields['remark'], remark);
     });
-    // Phase 3(2026-04-22)新增:8 个 execute / cleanup / cancel 类 call。
-    // 链端签名统一 `fn <name>(origin, proposal_id: u128)`,
-    // 冷钱包走通用 _decodeProposalIdOnly 解码器。
+    // Phase 3(2026-04-22)新增:8 个 execute / cleanup / cancel 类 call。 / Phase 3 (2026-04-22) New: 8 execute / cleanup / cancel calls.
+    // 链端签名统一 `fn <name>(origin, proposal_id: u128)`, / Chain signature unified `fn <name>(origin, proposal_id: u128)`,
+    // 冷钱包走通用 _decodeProposalIdOnly 解码器。 / Cold wallet goes to the general _decodeProposalIdOnly decoder.
     //
-    // 所有分支的 fields 按 Registry 统一为
+    // 所有分支的 fields 按 Registry 统一为 / The fields of all branches are unified according to the Registry.
     //   { proposal_id: <decimal string> }
-    // 保证节点 Tauri UI / citizenapp 发出的手动兜底 QR 在冷钱包走 🟢 绿色。
+    // 保证节点 Tauri UI / citizenapp 发出的手动兜底 QR 在冷钱包走 🟢 绿色。 / Ensure manual fallback QR requests produced by the node's Tauri UI or CitizenApp receive the green signing decision in the cold wallet.
     Uint8List buildProposalIdPayload(int palletIdx, int callIdx, int id) {
       return Uint8List.fromList(
           [palletIdx, callIdx, ...u128LeForTest(BigInt.from(id))]);
@@ -2480,8 +2480,8 @@ void _registerDecoder() {
         '0x${bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
 
     test('decodes retry_passed_proposal (pallet=9 call=4)', () {
-      // Phase 4(2026-05-02): 业务 pallet 的 execute_xxx wrapper 全部物理删除,
-      // 手动重试统一收口至 VotingEngine::retry_passed_proposal(9.4)。
+      // Phase 4(2026-05-02): 业务 pallet 的 execute_xxx wrapper 全部物理删除, / Phase 4(2026-05-02): All execute_xxx wrapper of business pallet is physically deleted,
+      // 手动重试统一收口至 VotingEngine::retry_passed_proposal(9.4)。 / Manually retry to unify the port to VotingEngine::retry_passed_proposal(9.4).
       final payload = buildProposalIdPayload(0x09, 0x04, 100);
       final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
       expect(decoded, isNotNull);
@@ -2501,7 +2501,7 @@ void _registerDecoder() {
               buildProposalIdPayload(0x09, 0x05, 401).sublist(2, 18),
             ),
           )
-          ..add([0x00]); // Compact<u32> 0 (空 reason)
+          ..add([0x00]); // Compact<u32> 0 (空 reason) / Compact<u32> 0 (empty reason)
         final payload = builder.toBytes();
         final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
         expect(decoded, isNotNull);
@@ -2577,13 +2577,13 @@ void _registerDecoder() {
     });
 
     test('rejects deleted business wrappers (pallet=17/13/12/15)', () {
-      // Phase 4 物理删除的 call_index 不应再被解码识别。
+      // Phase 4 物理删除的 call_index 不应再被解码识别。 / Phase 4 Physically deleted call_index should no longer be decoded and recognized.
       final cases = <List<int>>[
         [0x11, 0x03], // Multisig(17) execute_transfer
         [0x11, 0x04], // execute_safety_fund_transfer
         [0x11, 0x05], // execute_sweep_to_main
         [0x0d, 0x01], // Destroy(13) execute_destroy
-        [0x0c, 0x01], // Upgrade(12) call_index=1 留洞;冷钱包不解码协议升级
+        [0x0c, 0x01], // Upgrade(12) call_index=1 留洞;冷钱包不解码协议升级 / Upgrade(12) call_index=1 leave a hole; cold wallet does not decode the protocol upgrade
         [0x0f, 0x02], // cancel_failed_replace_grandpa_key
       ];
       for (final c in cases) {
@@ -2805,7 +2805,7 @@ void _registerDecoder() {
       final account = List<int>.generate(32, (i) => 0x40 + i);
       final payload = Uint8List.fromList([
         0x0c, 0x00,
-        ...InstitutionCode.codeBytes('NRC'), // 国家储委会固定治理档 19/13
+        ...InstitutionCode.codeBytes('NRC'), // 国家储委会固定治理档 19/13 / Fixed governance file of the National Reserve Commission 19/13
         ...account,
         0x4c, // Compact(19)
         for (var i = 0; i < 19; i++) ...List<int>.filled(32, i + 1),
@@ -2824,7 +2824,7 @@ void _registerDecoder() {
       ];
       final signerPublicKey = List<int>.filled(32, 0xaa);
       final payload = Uint8List.fromList([
-        // 二进制前缀 GMB || 0x18。
+        // 二进制前缀 GMB || 0x18。 / Binary prefix GMB || 0x18.
         0x47, 0x4D, 0x42, 0x18,
         ...cidSlot,
         ...InstitutionCode.codeBytes('CGOV'),
@@ -2987,8 +2987,8 @@ void _registerDecoder() {
     });
 
     test('rejects legacy 48-byte admin account payload', () {
-      // 旧布局 [org:u8][subject:48B]。新布局 [institution_code:4B][account:32B],
-      // 48B 主体下偏移全部错位 → 签名尾校验失败 → null。
+      // 旧布局 [org:u8][subject:48B]。新布局 [institution_code:4B][account:32B], / Old layout [org:u8][subject:48B]. New layout [institution_code:4B][account:32B],
+      // 48B 主体下偏移全部错位 → 签名尾校验失败 → null。 / 48B All offsets under the subject are misaligned → signature tail check failure → null.
       final legacySubject = List<int>.filled(48, 0x66);
       final admin1 = List<int>.filled(32, 0x11);
       final admin2 = List<int>.filled(32, 0x22);
@@ -3014,7 +3014,7 @@ void _registerDecoder() {
     });
 
     test('decodes public institution close action', () {
-      // 机构关闭提案只携带机构 CID、岗位码、机构账户和受益账户。
+      // 机构关闭提案只携带机构 CID、岗位码、机构账户和受益账户。 / The agency closure proposal only carries the institution CID, job code, institution account and beneficiary account.
       final institutionAccount = List<int>.filled(32, 0x11);
       final beneficiary = List<int>.filled(32, 0x22);
       final payload = <int>[
@@ -3039,8 +3039,8 @@ void _registerDecoder() {
     });
 
     test('rejects unknown out-of-range pallet index', () {
-      // 新号表 pallet 连续 0..34(SquarePost=34);0x23=35 不存在 → decoder 拒签。
-      // (旧“淘汰机构生命周期 pallet 17”已随连续化消失,17 现为 Multisig。)
+      // 新号表 pallet 连续 0..34(SquarePost=34);0x23=35 不存在 → decoder 拒签。 / New pallet consecutive 0..34(SquarePost=34);0x23=35 does not exist → decoder rejects signature.
+      // (旧“淘汰机构生命周期 pallet 17”已随连续化消失,17 现为 Multisig。) / (The old "elimination institution lifecycle pallet 17" has disappeared with the continuity, and 17 is now Multisig.)
       final payload = Uint8List.fromList([
         0x23,
         0x01,
@@ -3219,10 +3219,10 @@ void _registerDecoder() {
         'beneficiary_account_id',
       ]);
     });
-    // 协议升级 propose_runtime_upgrade / developer_direct_upgrade 的 SCALE decoder 已删
-    // (call_data 含 600KB+ WASM,塞不进 QR;server 在 QR 里只放 32 字节 blake2
-    // 哈希,decoder 路径不可达)。改走 OfflineSignService 的"哈希直签例外"。
-    // 相关回归测试见 citizenwallet/test/signing/service_test.dart。
+    // 协议升级 propose_runtime_upgrade / developer_direct_upgrade 的 SCALE decoder 已删 / The SCALE decoder of protocol upgrade propose_runtime_upgrade / developer_direct_upgrade has been deleted
+    // (call_data 含 600KB+ WASM,塞不进 QR;server 在 QR 里只放 32 字节 blake2 / (call_data contains 600KB+ WASM, can't be stuffed into QR; server only puts 32 bytes in QR blake2
+    // 哈希,decoder 路径不可达)。改走 OfflineSignService 的"哈希直签例外"。 / Hash, decoder path is unreachable). Change the "Hash Direct Signature Exception" of OfflineSignService.
+    // 相关回归测试见 citizenwallet/test/signing/service_test.dart。 / For related regression tests, see citizenwallet/test/signing/service_test.dart.
     test('已关闭的机构直接创建 call 5 必须拒绝解码', () {
       for (final pallet in [0x1e, 0x1f]) {
         final payload = Uint8List.fromList([
@@ -3652,11 +3652,11 @@ void _registerDecoder() {
 
       expect(decoded, isNull);
     });
-    // 跨端 call data 字节一致性金标：
-    // 当前金标固化公民账户投票交易与发行提案交易，统一真源在
-    // test/signing/（冻结自 runtime fixture），钱包与链协议
-    // 三处必须产出同一序列。
-    // 任何一端编码漂移 → 这里直接断言失败。
+    // 跨端 call data 字节一致性金标： / Cross-end call data byte consistency golden fixtures:
+    // 当前金标固化公民账户投票交易与发行提案交易，统一真源在 / At present, golden fixtures solidifies citizen account voting transactions and issuance proposal transactions, and the unified true source is in
+    // test/signing/（冻结自 runtime fixture），钱包与链协议 / Test/signing/ (freeze from runtime fixture), wallet and chain protocol
+    // 三处必须产出同一序列。 / Three places must produce the same sequence.
+    // 任何一端编码漂移 → 这里直接断言失败。 / Any end of the code drift → here directly assertions fail.
     Map<String, dynamic> readFixture() {
       final candidates = [File('test/signing/call.json')];
       final file = candidates.firstWhere(
@@ -3676,7 +3676,7 @@ void _registerDecoder() {
       expect(caseEntry['pallet_index'], 21);
       expect(caseEntry['call_index'], 1);
       expect(hex.toLowerCase().startsWith('0x1501'), isTrue);
-      // fixture 固化的是纯 call_data,真实 QR 还带签名扩展尾。
+      // fixture 固化的是纯 call_data,真实 QR 还带签名扩展尾。 / The fixture is pure call_data, and the real QR also has a signature extension tail.
       final decoded = PayloadDecoder.decode(
         hexOf(withSigningTail(bytesFromHex(hex))),
       );
@@ -3686,8 +3686,8 @@ void _registerDecoder() {
       expect(decoded.fields['approve'], 'true');
     });
 
-    // 历史协议升级 decoder 用例已删除：同上，SCALE decoder 不得处理已移除的调用。
-    // 整体下线,fixture 走 OfflineSignService.verifyPayload 的哈希直签例外。
+    // 历史协议升级 decoder 用例已删除：同上，SCALE decoder 不得处理已移除的调用。 / The historical protocol upgrade decoder use case has been deleted: same as above, SCALE decoder shall not process removed calls.
+    // 整体下线,fixture 走 OfflineSignService.verifyPayload 的哈希直签例外。 / The whole is offline, and the fixture goes to the hash direct signing exception of OfflineSignService.verifyPayload.
 
     test('decodes propose_issuance (pallet=8 call=0) 当前字段', () {
       final reason = utf8.encode('紧急救灾');
@@ -3698,7 +3698,7 @@ void _registerDecoder() {
         totalLe[i] = (tmp & BigInt.from(0xFF)).toInt();
         tmp = tmp >> 8;
       }
-      // allocations: 2 项, 每项 32B + 16B = 48B
+      // allocations: 2 项, 每项 32B + 16B = 48B / Allocations: 2 items, each 32B + 16B = 48B
       final alloc1 = [
         ...List<int>.filled(32, 0xA1),
         ...List<int>.filled(16, 0x00),
@@ -3743,10 +3743,10 @@ void _registerDecoder() {
 
       expect(PayloadDecoder.decode(hexOf(withSigningTail(payload))), isNull);
     });
-    // 签名扩展尾校验(2026-06-10):真实 QR payload_hex = call_data + 扩展尾。
-    // 历史 bug:84080b6a 把多个分支改成"严格到尾"却没算扩展尾,
-    // 国家储委会转账提案等 9 类提案扫码必红。本组用例锁死两端约定:
-    // 带合法尾 → 解码成功;裸 call_data / 篡改尾 → null(红色拒签)。
+    // 签名扩展尾校验(2026-06-10):真实 QR payload_hex = call_data + 扩展尾。 / Signature extended tail verification (2026-06-10): real QR payload_hex = call_data + extended tail.
+    // 历史 bug:84080b6a 把多个分支改成"严格到尾"却没算扩展尾, / Historical bug: 84080b6a Change multiple branches to "strict to the end" but do not include the extended tail,
+    // 国家储委会转账提案等 9 类提案扫码必红。本组用例锁死两端约定: / 9 types of proposals, such as the transfer proposal of the National Reserve Commission, must be popular by scanning the code. The use case of this group locks the agreement at both ends:
+    // 带合法尾 → 解码成功;裸 call_data / 篡改尾 → null(红色拒签)。 / With legal tail → decoding successful; naked call_data / tamper tail → null (red rejection).
     List<int> buildNrcTransferCallData() => [
           0x11, 0x00,
           0x01, // institution Some
@@ -3756,7 +3756,7 @@ void _registerDecoder() {
           ...List<int>.filled(32, 0x66), // funding_account_id
           ...List<int>.filled(32, 0x44), // beneficiary
           ...u128LeForTest(BigInt.from(12345)),
-          0x00, // remark 空 Vec
+          0x00, // remark 空 Vec / Remark empty Vec
         ];
 
     test('decodes 国家储委会 propose_transfer 带真实签名扩展尾', () {
@@ -3808,24 +3808,24 @@ void _registerDecoder() {
       badEra[callData.length] = 0x15;
       expect(PayloadDecoder.decode(hexOf(badEra)), isNull);
 
-      // immortal 下 birth hash 必等于 genesis hash
+      // immortal 下 birth hash 必等于 genesis hash / Immortal birth hash must be equal to genesis hash
       final badBirth = Uint8List.fromList(good);
       badBirth[badBirth.length - 2] ^= 0xff;
       expect(PayloadDecoder.decode(hexOf(badBirth)), isNull);
 
-      // call_data 与尾部之间夹带多余字节
+      // call_data 与尾部之间夹带多余字节 / There are extra bytes between call_data and the tail
       expect(
         PayloadDecoder.decode(hexOf([...callData, 0xee, ...signingTail()])),
         isNull,
       );
 
-      // 尾部末尾多挂字节
+      // 尾部末尾多挂字节 / Multi-hang bytes at the end of the tail
       expect(PayloadDecoder.decode(hexOf([...good, 0x00])), isNull);
     });
   });
 
-  // 立法院 Legislation(25) + 立法投票 LegislationVote(26),布局逐字段对齐
-  // citizenchain runtime + citizenapp legislation_codec。夹具必须带签名扩展尾。
+  // 立法院 Legislation(25) + 立法投票 LegislationVote(26),布局逐字段对齐 / Legislative Yuan Legislation(25) + Legislative Voting LegislationVote(26), layout field-by-field alignment
+  // citizenchain runtime + citizenapp legislation_codec。夹具必须带签名扩展尾。 / Citizenchain runtime + citizenapp legislation_codec. Fixtures must have a signature extension tail.
   group('立法 pallet 解码(Legislation 25 / LegislationVote 26)', () {
     const firstHouseCid = 'ZS001-NLG0H-100000001-2026';
     const secondHouseCid = 'ZS001-NLG0H-100000002-2026';
@@ -3833,31 +3833,31 @@ void _registerDecoder() {
     const legislatureCid = 'ZS001-PLG0H-100000004-2026';
     const proposerRoleCode = 'REPRESENTATIVE';
 
-    // 一章一节一条无款的最小章节树。
+    // 一章一节一条无款的最小章节树。 / One chapter, one section, the smallest chapter tree without a paragraph.
     List<int> minimalChapters() => [
-          ...compactU32(1), // 1 章
+          ...compactU32(1), // 1 章 / Chapter 1
           ...u32Le(1), // Chapter.number
           ...compactVec('总则'), // Chapter.title
           0x00, // Chapter.title_en None
-          ...compactU32(1), // 1 节
+          ...compactU32(1), // 1 节 / 1 section
           ...u32Le(1), // Section.number
           ...compactVec('第一节'), // Section.title
           0x00, // Section.title_en None
-          ...compactU32(1), // 1 条
+          ...compactU32(1), // 1 条 / 1 article
           ...u32Le(1), // Article.number
           ...compactVec('第一条'), // Article.title
           0x00, // Article.title_en None
           ...compactVec('正文内容'), // Article.body
           0x00, // Article.body_en None
-          ...compactU32(0), // 0 款
+          ...compactU32(0), // 0 款 / 0 style
         ];
 
     test('decodes propose_enact_law (25.0)', () {
       final callData = [
         25, 0,
         1, // tier = National(1)
-        0, 0, 0, 0, // 全国地域固定四零字节
-        ...compactU32(2), // houses 2 项
+        0, 0, 0, 0, // 全国地域固定四零字节 / National geographical fixed 40 bytes
+        ...compactU32(2), // houses 2 项 / Houses 2 items
         ...compactVec(firstHouseCid),
         ...compactVec(secondHouseCid),
         ...compactVec(nrcActorCid),
@@ -3868,7 +3868,7 @@ void _registerDecoder() {
         ...compactVec('教育法'), // title
         0x00, // title_en None
         ...minimalChapters(),
-        ...u64Le(5000), // effective_at: unix 毫秒
+        ...u64Le(5000), // effective_at: unix 毫秒 / effective_at: unix milliseconds
       ];
       final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)));
       expect(decoded, isNotNull);
@@ -3885,7 +3885,7 @@ void _registerDecoder() {
       expect(decoded.fields['proposer_role_code'], proposerRoleCode);
       expect(decoded.fields['executive_cid_number'], executiveCid);
 
-      // 复用相同载荷，只替换固定地域槽；院序列和后续字段位置必须保持。
+      // 复用相同载荷，只替换固定地域槽；院序列和后续字段位置必须保持。 / Reuse the same load and only replace the fixed geographical slot; the position of the courtyard sequence and subsequent fields must be maintained.
       for (final entry in [
         (2, [71, 68, 0, 0], 'GD'),
         (3, [71, 68, 1, 0], 'GD001'),
@@ -3900,11 +3900,11 @@ void _registerDecoder() {
         expect(result?.fields['effective_at'], '5000');
       }
       for (final entry in [
-        (1, [71, 68, 0, 0]), // 全国不能携省码。
-        (2, [0, 0, 0, 0]), // 省级不能回退为全国。
-        (2, [103, 100, 0, 0]), // 小写省码拒绝。
-        (2, [71, 68, 1, 0]), // 省级不携市号。
-        (3, [71, 68, 232, 3]), // 超出原三位市号形状。
+        (1, [71, 68, 0, 0]), // 全国不能携省码。 / You can't carry the provincial code all over the country.
+        (2, [0, 0, 0, 0]), // 省级不能回退为全国。 / A provincial scope must never fall back to nationwide.
+        (2, [103, 100, 0, 0]), // 小写省码拒绝。 / Reject the small code.
+        (2, [71, 68, 1, 0]), // 省级不携市号。 / The provincial level does not carry the city number.
+        (3, [71, 68, 232, 3]), // 超出原三位市号形状。 / It exceeds the shape of the original three cities.
       ]) {
         final invalid = List<int>.of(callData)..[2] = entry.$1;
         invalid.setRange(3, 7, entry.$2);
@@ -3915,7 +3915,7 @@ void _registerDecoder() {
     test('rejects propose_enact_law with tier=Constitution(0)', () {
       final callData = [
         25, 0,
-        0, // tier = Constitution(0) → 立法入口禁止新立宪法
+        0, // tier = Constitution(0) → 立法入口禁止新立宪法 / Tier = Constitution(0) → Legislative entrance prohibits the establishment of a new constitution
         ...u32Le(0),
         ...compactU32(1),
         ...compactVec(firstHouseCid),
@@ -3943,7 +3943,7 @@ void _registerDecoder() {
         ...compactVec(proposerRoleCode),
         ...compactVec(executiveCid),
         0x00,
-        9, // 非法 vote_type
+        9, // 非法 vote_type / Illegal vote_type
         ...compactVec('法'),
         0x00,
         ...minimalChapters(),
@@ -4065,9 +4065,9 @@ void _registerDecoder() {
     });
   });
 
-  // 二进制前缀域金标：冷钱包 decode() 必须能解析对应的链上构造结果。
-  // 用相同 4B 前缀(GMB||0x18 / GMB||0x19)构造的 payload。fixture 是 Rust 切片
-  // 导出的副本(canonical 真源 primitives/tests/fixtures),四方逐字节锁步。
+  // 二进制前缀域金标：冷钱包 decode() 必须能解析对应的链上构造结果。 / Binary prefix domain golden fixtures: Cold wallet decode() must be able to parse the corresponding on-chain construction results.
+  // 用相同 4B 前缀(GMB||0x18 / GMB||0x19)构造的 payload。fixture 是 Rust 切片 / Payload constructed with the same 4B prefix (GMB||0x18 / GMB||0x19). Fixture is Rust slice
+  // 导出的副本(canonical 真源 primitives/tests/fixtures),四方逐字节锁步。 / The exported copy (canonical true source primitives/tests/fixtures), four-way byte-by-byte lock step.
   group('二进制前缀域金标(node/citizenapp 构造 ↔ 冷钱包 decode 锁步)', () {
     final file = File(
       'test/signing/binary.json',
@@ -4085,7 +4085,7 @@ void _registerDecoder() {
         final decoded = PayloadDecoder.decode('0x${v['payload_hex']}');
         expect(decoded, isNotNull);
         expect(decoded!.action, 'role_access');
-        // institution_code = "NRC"(fixture sample),kind=0 与 NRC 固定治理码匹配。
+        // institution_code = "NRC"(fixture sample),kind=0 与 NRC 固定治理码匹配。 / institution_code = "NRC"(fixture sample),kind=0 matches the NRC fixed governance code.
         expect(decoded.fields['institution_code'], isNotEmpty);
         expect(decoded.fields['cid_number'], inputs['cid_number']);
         expect(decoded.fields.containsKey('account_id'), isFalse);
@@ -4110,27 +4110,27 @@ Uint8List _institutionBytes(String value) {
       (i) => int.parse(raw.substring(i * 2, i * 2 + 2), radix: 16)));
 }
 
-// 用链端黄金向量验证SCALE解码及截断、超长和尾随数据拒绝。
+// 用链端黄金向量验证SCALE解码及截断、超长和尾随数据拒绝。 / Use the chain-end gold vector to verify SCALE decoding and truncation, over-long and tailing data rejection.
 
-// SCALE **解码**金标锁(citizenwallet ⇔ citizenchain)。
+// SCALE **解码**金标锁(citizenwallet ⇔ citizenchain)。 / SCALE **decoding** golden fixtures lock (citizenwallet ⇔ citizenchain).
 //
-// 本测试读取本仓镜像；镜像更新必须与公民链公开真源一致。
+// 本测试读取本仓镜像；镜像更新必须与公民链公开真源一致。 / This test reads the mirror image of this warehouse; the mirror image update must be consistent with the original source of CitizenChain.
 //
-// 为什么解码方向必须单独锁:编码错会签出链端不认的交易,当场失败;
-// 解码错则是**冷钱包给用户展示的交易内容与实际要签的不符**——用户在错误信息下
-// 按下签名。后者危险一个量级,而 citizenwallet 正是唯一的出签设备。
+// 为什么解码方向必须单独锁:编码错会签出链端不认的交易,当场失败; / Why the decoding direction must be locked separately: coding error will sign out the unrecognized transaction at the chain end and fail on the spot;
+// 解码错则是**冷钱包给用户展示的交易内容与实际要签的不符**——用户在错误信息下 / The decoding error means that ** the transaction content displayed by the cold wallet to the user does not match the actual one to be signed ** - the user is under the error message
+// 按下签名。后者危险一个量级,而 citizenwallet 正是唯一的出签设备。 / Press the signature button. The latter is a magnitude more dangerous, and citizenwallet is the only visa-issing device.
 //
-// 关键设计:payload 的长度前缀字节**直接取自真源 hex**(parity-scale-codec 生成),
-// 本文件不做任何 compact 编码。这样测的是「解码器能否正确解析链端真值」,
-// 而不是「解码器与本测试的编码实现是否自洽」。
+// 关键设计:payload 的长度前缀字节**直接取自真源 hex**(parity-scale-codec 生成), / Key design: the length prefix byte of payload** is directly taken from the real source hex** (parity-scale-codec generation),
+// 本文件不做任何 compact 编码。这样测的是「解码器能否正确解析链端真值」, / This document does not do any compact coding. In this way, it is tested whether the decoder can correctly parse the true value of the chain end.
+// 而不是「解码器与本测试的编码实现是否自洽」。 / Instead of "whether the decoder is in harmony with the coding implementation of this test".
 //
-// 真源:citizenchain/runtime/primitives/tests/fixtures/scale.json
-// 生成器:citizenchain/runtime/primitives/tests/scale_codec_golden.rs
+// 真源:citizenchain/runtime/primitives/tests/fixtures/scale.json / Source: citizenchain/runtime/primitives/tests/fixtures/scale.json
+// 生成器:citizenchain/runtime/primitives/tests/scale_codec_golden.rs / Generator: citizenchain/runtime/primitives/tests/scale_codec_golden.rs
 
 const String _vectorsPath =
     'test/signing/scale.json';
 
-/// transfer_with_remark 的 pallet/call 索引(与 payload_decoder_test.dart 同源)。
+/// transfer_with_remark 的 pallet/call 索引(与本文件其余解码用例同源)。 / The pallet/call indices for transfer_with_remark share the same source as the other decoder tests in this file.
 const List<int> _transferCallPrefix = [0x04, 0x00];
 
 Uint8List _hexToBytes(String hex) {
@@ -4155,8 +4155,8 @@ List<int> _u128Le(BigInt value) {
   return out;
 }
 
-/// compact 编码,仅供**构造非法输入**用(fail-closed 用例)。
-/// 合法路径一律直接使用真源 hex,不经过本函数。
+/// compact 编码,仅供**构造非法输入**用(fail-closed 用例)。 / Compact coding, only for **construction illegal input** (fail-closed use case).
+/// 合法路径一律直接使用真源 hex,不经过本函数。 / All legal paths use the true source hex directly without going through this function.
 List<int> _compactU32(int value) {
   if (value < 64) return [value << 2];
   if (value < 16384) {
@@ -4178,7 +4178,7 @@ void _registerScale() {
         ...(ByteData(4)
           ..setUint32(0, ChainConstants.transactionVersion, Endian.little))
         .buffer
-        .asUint8List(), // 唯一交易版本声明
+        .asUint8List(), // 唯一交易版本声明 / Unique transaction version statement
         ...tailGenesis,
         ...tailGenesis,
         0x00,
@@ -4186,12 +4186,12 @@ void _registerScale() {
 
   final dest = ReferenceKeyring.sr25519.fromSeed(Uint8List(32));
   dest.cc58Format = 2027;
-  // polkadart_keyring 0.7.1 的 bytes() 返回类型没有保留元素泛型；在测试边界
-  // 明确收敛为字节列表，避免非法载荷夹具被推断成 List<dynamic>。
+  // 参考密钥对的 bytes() 返回 Uint8List；在测试边界 / The reference key pair returns Uint8List from bytes(); at the test boundary,
+  // 明确收敛为字节列表，避免非法载荷夹具被推断成 List<dynamic>。 / Clearly converge into a byte list to avoid illegal load fixtures being inferred into List<dynamic>.
   final List<int> destBytes = dest.bytes().cast<int>();
 
-  /// 用**给定的原始 remark 段字节**拼一笔完整的 transfer payload。
-  /// remarkSegment 应为 `compact(len) ++ utf8`,合法路径下直接来自真源 hex。
+  /// 用**给定的原始 remark 段字节**拼一笔完整的 transfer payload。 / Spell a complete transfer payload with **given original remark segment byte**.
+  /// remarkSegment 应为 `compact(len) ++ utf8`,合法路径下直接来自真源 hex。 / remarkSegment should be `compact(len) ++ utf8`, which comes directly from the real source hex under the legal path.
   String buildTransfer(List<int> remarkSegment) => _hexOf([
         ..._transferCallPrefix,
         ...destBytes,
@@ -4207,7 +4207,7 @@ void _registerScale() {
 
   group('SCALE 解码与已验真链端镜像一致', () {
     test('真源向量可读且非空', () {
-      // 读成空数组时下面的循环一条用例都不生成而整体显示通过,这条挡住金标静默失效。
+      // 读成空数组时下面的循环一条用例都不生成而整体显示通过,这条挡住金标静默失效。 / When read as an empty array, none of the following loop use cases is generated and the whole is displayed as a pass, which blocks the golden fixtures silent invalidation.
       expect(file.existsSync(), isTrue,
           reason: '真源不可达,cwd=${Directory.current.path}');
       expect(stringVectors, isNotEmpty);
@@ -4219,13 +4219,13 @@ void _registerScale() {
       final label = value.length > 20 ? '${value.substring(0, 20)}…' : value;
 
       test('解码链端编码的 remark(${jsonEncode(label)},$utf8Len 字节)', () {
-        // 长度前缀 + 内容整段来自真源,本测试不做任何 compact 编码。
+        // 长度前缀 + 内容整段来自真源,本测试不做任何 compact 编码。 / The length prefix + the whole content segment comes from the real source, and this test does not do any compact coding.
         final decoded = PayloadDecoder.decode(
             buildTransfer(_hexToBytes(vector['hex'] as String)));
 
         expect(decoded, isNotNull, reason: '解码器拒绝了链端合法编码');
         expect(decoded!.action, 'transfer');
-        // remark 出现在 summary 的「，备注：」之后;空串时不带该后缀。
+        // remark 出现在 summary 的「，备注：」之后;空串时不带该后缀。 / Remark appears after the ", note:" of summary; the suffix is not added when the string is empty.
         if (value.isEmpty) {
           expect(decoded.summary.contains('备注'), isFalse,
               reason: '空 remark 不应产生备注后缀');
@@ -4238,22 +4238,22 @@ void _registerScale() {
   });
 
   group('解码器 fail-closed 边界', () {
-    // 真源向量只覆盖合法编码。非法长度前缀必须整笔拒绝,不得截断出一段"看起来正常"
-    // 的 remark —— 那会让用户看到与实际签名内容不符的交易摘要。
+    // 真源向量只覆盖合法编码。非法长度前缀必须整笔拒绝,不得截断出一段"看起来正常" / True source vectors only cover the legal code. Illegal length prefixes must be rejected as a whole, and a paragraph of "looks normal" must not be truncated.
+    // 的 remark —— 那会让用户看到与实际签名内容不符的交易摘要。 / The remark - it will allow users to see the transaction summary that does not match the actual signature content.
     test('声明长度超过剩余字节时整笔拒绝', () {
-      // 声明 200 字节但只给 4 字节内容。
+      // 声明 200 字节但只给 4 字节内容。 / Declare 200 bytes but only give 4 bytes of content.
       final bogus = [..._compactU32(200), 0x61, 0x62, 0x63, 0x64];
       expect(PayloadDecoder.decode(buildTransfer(bogus)), isNull);
     });
 
     test('两字节档前缀被截断时整笔拒绝', () {
-      // 64 字节档的前缀是 2 字节(0x01 0x01),这里只给第一个字节后即结束 remark 段。
+      // 64 字节档的前缀是 2 字节(0x01 0x01),这里只给第一个字节后即结束 remark 段。 / The prefix of the 64-byte file is 2 bytes (0x01 0x01). Here, only the first byte is given to end the remark segment.
       final truncated = [0x01];
       expect(PayloadDecoder.decode(buildTransfer(truncated)), isNull);
     });
 
     test('声明长度 0 但尾部不是合法签名尾时拒绝', () {
-      // remark 段声明 0 字节,随后塞入非签名尾的垃圾字节。
+      // remark 段声明 0 字节,随后塞入非签名尾的垃圾字节。 / The remark segment declares 0 bytes, and then stuffs the non-signature ending junk byte.
       final badTail = [
         ..._transferCallPrefix,
         ...destBytes,

@@ -1,15 +1,15 @@
-// 编解码岗位业务权限、授权主体及投票方案的SCALE数据。
+// 编解码岗位业务权限、授权主体及投票方案的SCALE数据。 / CODE AND DEDCODE THE SCALE DATA OF THE BUSINESS AUTHORITY OF THE POSITION, THE AUTHORIZED SUBJECT AND THE VOTING PLAN.
 
 import 'dart:convert';
 import 'dart:typed_data';
 
-/// 岗位业务权限操作，序号与 runtime SCALE 枚举一致。
+/// 岗位业务权限操作，序号与 runtime SCALE 枚举一致。 / The operation of the position business authority, the serial number is consistent with the runtime SCALE enumeration.
 enum RolePermissionOperation { propose, vote }
 
-/// 业务模块静态指定的投票引擎，序号与 runtime SCALE 枚举一致。
+/// 业务模块静态指定的投票引擎，序号与 runtime SCALE 枚举一致。 / The serial number of the statically specified voting engine of the business module is consistent with the runtime SCALE enumeration.
 enum VotingEngineKind { internal, joint, election, legislation }
 
-/// 完整机构岗位授权主体。
+/// 完整机构岗位授权主体。 / Authorized subject of the complete institutional position.
 class RoleSubject {
   const RoleSubject({required this.cidNumber, required this.roleCode});
 
@@ -17,7 +17,7 @@ class RoleSubject {
   final String roleCode;
 }
 
-/// 业务模块与模块内动作的稳定标识。
+/// 业务模块与模块内动作的稳定标识。 / Stable identification of business modules and actions in the module.
 class BusinessActionId {
   const BusinessActionId({required this.moduleTag, required this.actionCode});
 
@@ -25,7 +25,7 @@ class BusinessActionId {
   final int actionCode;
 }
 
-/// 一条完整岗位业务权限。
+/// 一条完整岗位业务权限。 / A complete position business authority.
 class RoleBusinessPermission {
   const RoleBusinessPermission({
     required this.roleSubject,
@@ -38,7 +38,7 @@ class RoleBusinessPermission {
   final RolePermissionOperation operation;
 }
 
-/// 机构岗位或个人多签授权主体。
+/// 机构岗位或个人多签授权主体。 / Institutional positions or individuals sign more than authorized subjects.
 class AuthorizationSubject {
   const AuthorizationSubject.institution(this.roleSubject)
     : personalAccountHex = null;
@@ -52,7 +52,7 @@ class AuthorizationSubject {
   bool get isInstitution => roleSubject != null;
 }
 
-/// 业务模块在创建提案时绑定的完整投票计划。
+/// 业务模块在创建提案时绑定的完整投票计划。 / The complete voting plan bound by the business module when creating the proposal.
 class VotePlan {
   const VotePlan({
     required this.businessActionId,
@@ -71,10 +71,10 @@ class VotePlan {
   final String businessObjectHash;
 }
 
-/// 岗位权限与 VotePlan 的严格 SCALE 解码器。
+/// 岗位权限与 VotePlan 的严格 SCALE 解码器。 / Post permissions and the strict SCALE decoder of VotePlan.
 ///
-/// 任一未知枚举、畸形 UTF-8、重复主体、机构/个人混用或尾随字节都返回 `null`，
-/// 公民钱包不得猜测或忽略未知载荷。
+/// 任一未知枚举、畸形 UTF-8、重复主体、机构/个人混用或尾随字节都返回 `null`， / Any unknown enumeration, deformed UTF-8, duplicate subject, institutional/individual mixed use or tailing bytes will return `null`,
+/// 公民钱包不得猜测或忽略未知载荷。 / CitizenWallet must not guess or ignore unknown loads.
 class RolePermissionCodec {
   RolePermissionCodec._();
 

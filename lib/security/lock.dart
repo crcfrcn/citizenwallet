@@ -1,4 +1,4 @@
-// 管理PIN派生验证、应用锁状态和防共匪密码触发的持久擦除。
+// 管理PIN派生验证、应用锁状态和防共匪密码触发的持久擦除。 / Manage the persistent erasure of PIN derived verification, application lock status and anti-communist password trigger.
 
 import 'dart:convert';
 import 'dart:io';
@@ -42,18 +42,18 @@ enum AppDataWipeStartupResult {
   preflightBlocked,
 }
 
-/// 应用锁（6 位 PIN）服务。
+/// 应用锁（6 位 PIN）服务。 / Application lock (6-digit PIN) service.
 ///
-/// 普通 PIN 以 10 万次、`duress_mode` PIN 以 1 万次
-/// PBKDF2-HMAC-SHA256(pin, salt) 存储在 SecureStorage 中。
-/// 连续 5 次验证错误锁定 24 小时，累计 3 次锁定则清空全部应用数据。
+/// 普通 PIN 以 10 万次、`duress_mode` PIN 以 1 万次 / Use 100,000 derivation iterations for ordinary PINs and 10,000 for duress_mode PINs,
+/// PBKDF2-HMAC-SHA256(pin, salt) 存储在 SecureStorage 中。 / PBKDF2-HMAC-SHA256(pin, salt) is stored in SecureStorage.
+/// 连续 5 次验证错误锁定 24 小时，累计 3 次锁定则清空全部应用数据。 / Five consecutive incorrect attempts lock the app for 24 hours; after three cumulative lockouts, erase all application data.
 class AppLockService {
-  /// 普通应用锁与公民统一使用 10 万次派生。
+  /// 普通应用锁与公民统一使用 10 万次派生。 / Use 100,000 derivation iterations for the ordinary app lock, matching CitizenApp.
   static const int appLockPinHashIterations = 100000;
 
-  /// 防共匪密码与公民统一使用 1 万次派生。
+  /// 防共匪密码与公民统一使用 1 万次派生。 / Use 10,000 derivation iterations for the duress PIN, matching CitizenApp.
   static const int duressModePinHashIterations = 10000;
-  // 单源加固实例(选项集中在 secure_storage.dart)。
+  // 单源加固实例(选项集中在 security/vault.dart)。 / Use the shared hardened storage instance, with options centralized in security/vault.dart.
   static const _secure = appSecureStorage;
   static const String _keyPinHash = 'pin_hash';
   static const String _keyPinSalt = 'pin_salt';
@@ -101,7 +101,7 @@ class AppLockService {
     _walletHardwareSecretsDeletedInProcess = false;
   }
 
-  // PIN 管理
+  // PIN 管理 / PIN management
   static Future<void> setPin(String pin) async {
     _requireSixDigitPin(pin);
     final salt = _generateSalt();
@@ -131,7 +131,7 @@ class AppLockService {
       return AppPinVerificationResult.rejected;
     }
 
-    // 普通密码是高频路径，一次派生即可进入；未命中时才继续识别防共匪密码。
+    // 普通密码是高频路径，一次派生即可进入；未命中时才继续识别防共匪密码。 / The ordinary password is a high-frequency path, which can be entered once derived; only when it is not hit will it continue to identify the anti-communit bandit password.
     final inputNormalHash = await _hash(
       pin,
       normalSalt,
@@ -147,7 +147,7 @@ class AppLockService {
     return _recordRejectedPin();
   }
 
-  /// 设置页关闭应用锁只验证普通密码，不识别防共匪密码。
+  /// 设置页关闭应用锁只验证普通密码，不识别防共匪密码。 / Turn off the application lock on the setting page to verify the ordinary password and do not recognize the anti-communit password.
   static Future<AppPinVerificationResult> verifyNormalPin(String pin) async {
     if (await isLocked()) return AppPinVerificationResult.locked;
     return _verifyNormalPin(pin);
@@ -270,7 +270,7 @@ class AppLockService {
     return hash != null && hash.isNotEmpty;
   }
 
-  // 锁定状态
+  // 锁定状态 / Pinned status
   static Future<bool> isLocked() async {
     final debugIsLocked = _debugIsLockedForTest;
     if (debugIsLocked != null) {
@@ -296,7 +296,7 @@ class AppLockService {
   static Future<int> getFailCount() async => _readInt(_keyFailCount);
   static Future<int> getLockCount() async => _readInt(_keyLockCount);
 
-  /// 启动时只要发现 pending，就在任何钱包页面构造前继续擦除。
+  /// 启动时只要发现 pending，就在任何钱包页面构造前继续擦除。 / As long as pending is found at startup, continue to erase before any wallet page is constructed.
   static Future<AppDataWipeStartupResult> recoverPersistentWipeAtStartup({
     Future<Directory> Function()? debugDocumentsDirectoryProvider,
     Future<void> Function()? debugDeleteSecureStorage,
@@ -351,7 +351,7 @@ class AppLockService {
     if (!await files.pending.exists()) throw StateError('持久擦除门闩未落盘');
   }
 
-  // 数据清空
+  // 数据清空 / Clear the data
   static Future<void> wipeAllData({
     Future<Directory> Function()? debugDocumentsDirectoryProvider,
     Future<void> Function()? debugDeleteSecureStorage,
@@ -411,7 +411,7 @@ class AppLockService {
       }
     }
 
-    // 先确认硬件密钥删除并保留可重试索引，再清空平台安全存储，避免失败后丢失密钥清理依据。
+    // 先确认硬件密钥删除并保留可重试索引，再清空平台安全存储，避免失败后丢失密钥清理依据。 / First confirm that the hardware key is deleted and the retry index is kept, and then empty the platform security storage to avoid losing the key after failure.
     if (markerReady && walletSecretsDeleted) {
       await _attemptWipe(
         'SecureStorage',
@@ -513,7 +513,7 @@ class AppLockService {
     }
   }
 
-  // 内部工具
+  // 内部工具 / Internal tools
   static String _generateSalt() {
     final random = Random.secure();
     final bytes = Uint8List(16);
@@ -527,7 +527,7 @@ class AppLockService {
     }
   }
 
-  /// 按密码用途执行固定次数的 PBKDF2-HMAC-SHA256，并在辅助 isolate 中派生。
+  /// 按密码用途执行固定次数的 PBKDF2-HMAC-SHA256，并在辅助 isolate 中派生。 / Execute a fixed number of PBKDF2-HMAC-SHA256 according to the password purpose, and derive it in the auxiliary isolate.
   static Future<String> _hash(
     String pin,
     String salt, {
@@ -571,12 +571,12 @@ class AppLockService {
   }
 }
 
-// 桥接原生后台生命周期，协助当前进程完成已触发的数据擦除。
+// 桥接原生后台生命周期，协助当前进程完成已触发的数据擦除。 / Bridge the native background lifecycle to assist the current process to complete the triggered data erasure.
 
-/// 防共匪擦除期间的原生生命周期桥。
+/// 防共匪擦除期间的原生生命周期桥。 / The original lifecycle bridge during the erasure of anti-communist bandits.
 ///
-/// Android 会把任务移到后台但保留 Flutter 引擎；iOS 只申请系统允许的有限后台
-/// 执行时间。平台桥只是提高本进程完成概率，真正的不可逆保证仍由持久门闩提供。
+/// Android 会把任务移到后台但保留 Flutter 引擎；iOS 只申请系统允许的有限后台 / Android will move the task to the background but keep the Flutter engine; iOS only applies for the limited background allowed by the system.
+/// 执行时间。平台桥只是提高本进程完成概率，真正的不可逆保证仍由持久门闩提供。 / Execution time. The platform bridge only improves the probability of completion of this process, and the real irreversible guarantee is still provided by the long-lasting lat.
 final class EmergencyWipePlatform {
   EmergencyWipePlatform._();
 
@@ -592,9 +592,9 @@ final class EmergencyWipePlatform {
     try {
       await _channel.invokeMethod<void>(method);
     } on MissingPluginException {
-      // 测试、桌面端或旧原生壳没有桥时仍必须在当前 isolate 完成擦除。
+      // 测试、桌面端或旧原生壳没有桥时仍必须在当前 isolate 完成擦除。 / When there is no bridge in the test, desktop or old native shell, it must still be erased in the current isolate.
     } on PlatformException {
-      // 门闩已经落盘；平台生命周期加固失败不能取消不可逆擦除。
+      // 门闩已经落盘；平台生命周期加固失败不能取消不可逆擦除。 / The latch has been dropped; the failure of platform lifecycle reinforcement cannot be canceled and irreversible erasure.
     }
   }
 }

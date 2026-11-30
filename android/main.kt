@@ -1,4 +1,4 @@
-// 承载钱包Flutter界面，并实现Android硬件金库和擦除生命周期通道。
+// 承载钱包Flutter界面，并实现Android硬件金库和擦除生命周期通道。 / Carry the wallet Flutter interface, and realize the Android hardware vault and erase the lifecycle channel.
 
 package com.crcfrcn.citizenwallet
 
@@ -36,9 +36,9 @@ import javax.crypto.spec.OAEPParameterSpec
 import javax.crypto.spec.PSource
 import javax.crypto.spec.SecretKeySpec
 
-// 启动 Activity 与硬件金库共用一个源码原件，编译后仍为两个独立类。
+// 启动 Activity 与硬件金库共用一个源码原件，编译后仍为两个独立类。 / Start Activity to share a source code original with the hardware vault, and it is still two independent classes after compilation.
 class MainActivity : FlutterFragmentActivity() {
-    // 内部通道使用产品级稳定名称，不再与 Android applicationId 绑定。
+    // 内部通道使用产品级稳定名称，不再与 Android applicationId 绑定。 / The internal channel uses the product-level stable name and is no longer bound to Android applicationId.
     private var qrImages: QrImageChannel? = null
     private val channelName = "citizenwallet/security"
 
@@ -62,7 +62,7 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(null)
                     }
                     "beginEmergencyWipe" -> {
-                        // 任务退到后台但不销毁 Flutter 引擎，当前进程继续完成不可逆擦除。
+                        // 任务退到后台但不销毁 Flutter 引擎，当前进程继续完成不可逆擦除。 / The task retreats to the background but does not destroy the Flutter engine, and the current process continues to complete irreversible erasure.
                         window.setFlags(
                             WindowManager.LayoutParams.FLAG_SECURE,
                             WindowManager.LayoutParams.FLAG_SECURE
@@ -83,7 +83,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun checkRoot(): Boolean {
-        // 1. 检查常见 su 路径
+        // 1. 检查常见 su 路径 / 1. Check the common su path
         val suPaths = arrayOf(
             "/system/bin/su", "/system/xbin/su", "/sbin/su",
             "/data/local/xbin/su", "/data/local/bin/su",
@@ -95,10 +95,10 @@ class MainActivity : FlutterFragmentActivity() {
         for (path in suPaths) {
             if (File(path).exists()) return true
         }
-        // 2. 检查 build tags
+        // 2. 检查 build tags / 2. Check build tags
         val buildTags = android.os.Build.TAGS
         if (buildTags != null && buildTags.contains("test-keys")) return true
-        // 3. 检查 Magisk
+        // 3. 检查 Magisk / 3. Check Magisk
         if (File("/sbin/.magisk").exists()) return true
         if (File("/data/adb/magisk").exists()) return true
         return false
@@ -106,11 +106,11 @@ class MainActivity : FlutterFragmentActivity() {
 }
 
 /**
- * 公民与公民钱包共用的 Android 硬件严档金库。
+ * 公民与公民钱包共用的 Android 硬件严档金库。 / The Android hardware vault shared by citizens and CitizenWallet.
  *
- * RSA-OAEP KEK 必须实际位于 StrongBox 或 TEE，并设置每次使用强生物识别。写入使用公钥
- * 静默封装随机 AES-256-GCM DEK；读取必须由 BiometricPrompt.CryptoObject 原子授权私钥
- * 解包。AAD 由 Dart 统一构造并交给 AES-GCM，跨产品、钱包、账户或机密类型调换必然失败。
+ * RSA-OAEP KEK 必须实际位于 StrongBox 或 TEE，并设置每次使用强生物识别。写入使用公钥 / RSA-OAEP KEK must actually be located in StrongBox or TEE, and set to use strong biometrics every time. Write and use public key
+ * 静默封装随机 AES-256-GCM DEK；读取必须由 BiometricPrompt.CryptoObject 原子授权私钥 / Silently wrap a random AES-256-GCM DEK; reads require atomic authorization of the private-key operation through BiometricPrompt.CryptoObject
+ * 解包。AAD 由 Dart 统一构造并交给 AES-GCM，跨产品、钱包、账户或机密类型调换必然失败。 / Unpack. AAD is uniformly constructed by Dart and handed over to AES-GCM, and cross-product, wallet, account or confidential type swaps are bound to fail.
  */
 class HardwareSecretvaultPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware {
     companion object {
@@ -498,7 +498,7 @@ class HardwareSecretvaultPlugin : FlutterPlugin, MethodChannel.MethodCallHandler
 }
 
 
-// 官方ZXing-C++只在后台处理本机像素，结果回主线程，不涉及密钥和交易。
+// 官方ZXing-C++只在后台处理本机像素，结果回主线程，不涉及密钥和交易。 / Official ZXing-C++ processes local pixels only in the background and returns results on the main thread, without handling keys or transactions.
 private class QrImageChannel(messenger: io.flutter.plugin.common.BinaryMessenger) {
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val main = android.os.Handler(android.os.Looper.getMainLooper())

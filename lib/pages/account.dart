@@ -1,4 +1,5 @@
-// 展示单个账户的公开信息、账户码和受生物识别保护的私钥。
+import 'package:citizenwallet/wallet/network.dart';
+// 展示单个账户的公开信息、账户码和受生物识别保护的私钥。 / Display the public information, account code and private key protected by biometric identification of a single account.
 
 import 'dart:async';
 
@@ -10,10 +11,10 @@ import 'package:citizenwallet/wallet/manager.dart';
 import 'package:citizenwallet/pages/theme.dart';
 import 'package:citizenwallet/pages/qr.dart';
 
-/// Lv3 账户详情：某钱包(master)下单个账户的 AccountId、CC58、私钥（账户名可点击改名）。
+/// Lv3 账户详情：某钱包(master)下单个账户的 AccountId、CC58、私钥（账户名可点击改名）。 / Lv3 account details: AccountId, CC58, private key of a single account under a wallet (master) (the account name can be changed by clicking).
 ///
-/// model B 全 `//index`：每账户私钥（child mini-secret）独立、单向,导出单账户只
-/// 暴露该账户,不牵连根/兄弟。私钥展示前需生物识别 + 防截屏 + 纯文本不可复制。
+/// model B 全 `//index`：每账户私钥（child mini-secret）独立、单向,导出单账户只 / Model B full `//index`: each account private key (child mini-secret) independent, one-way, export single account only
+/// 暴露该账户,不牵连根/兄弟。私钥展示前需生物识别 + 防截屏 + 纯文本不可复制。 / Expose the account and don't involve root/brother. Before the private key is displayed, biometric identification + anti-screenshot + plain text cannot be copied.
 class AccountDetailPage extends StatefulWidget {
   const AccountDetailPage({
     super.key,
@@ -39,14 +40,20 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
   Future<void>? _screenshotGuardOpening;
   int _securityEpoch = 0;
 
+  void _displayNetworkChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
+    AddressDisplayNetwork.selected.addListener(_displayNetworkChanged);
     super.initState();
     _accountName = widget.account.accountName;
   }
 
   @override
   void dispose() {
+    AddressDisplayNetwork.selected.removeListener(_displayNetworkChanged);
     if (_screenshotGuardActive) {
       unawaited(ScreenshotGuard.disable(_onSecurityEvent));
     }
@@ -122,7 +129,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     if (confirmed != true) return;
     try {
       final epoch = _securityEpoch;
-      // 确认原生保护成功后才进行私钥派生和页面展示。
+      // 确认原生保护成功后才进行私钥派生和页面展示。 / After confirming that the native protection is successful, the private key derivation and page display can be carried out.
       await _enableScreenshotGuard();
       if (!mounted ||
           !_screenshotGuardActive ||
@@ -133,7 +140,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
       final key = await _walletManager.getAccountPrivateKey(
         widget.account.accountId,
       );
-      // 派生期间若保护失效，丢弃这次结果而不是重新显示私钥。
+      // 派生期间若保护失效，丢弃这次结果而不是重新显示私钥。 / If the protection fails during the derivation period, discard the result instead of re-displaying the private key.
       if (!mounted ||
           !_screenshotGuardActive ||
           !ScreenshotGuard.canDisplaySensitiveContent ||
@@ -236,7 +243,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
   }
 
   void _showWalletQr() {
-    // 与钱包详情页账户列表共用同一份弹窗与载荷,禁止各造一份。
+    // 与钱包详情页账户列表共用同一份弹窗与载荷,禁止各造一份。 / Share the same pop-up window and load with the account list on the wallet details page, and it is forbidden to create one for each.
     showWalletQrDialog(
       context,
       accountId: widget.account.accountId,
@@ -253,7 +260,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // 头部
+          // 头部 / Head
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -266,7 +273,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // 账户名可点击改名（编辑图标示意）。
+                      // 账户名可点击改名（编辑图标示意）。 / The account name can be renamed by clicking (edit the icon).
                       Semantics(
                         button: true,
                         label: '重命名账户',
@@ -341,7 +348,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
             ),
           ),
           const SizedBox(height: 20),
-          // 公开信息 + 私钥（默认隐藏，验证后显示该账户 child mini-secret）
+          // 公开信息 + 私钥（默认隐藏，验证后显示该账户 child mini-secret） / Public information + private key (hidden by default, and the account child mini-secret is displayed after verification)
           Container(
             decoration: AppTheme.cardDecoration(radius: AppTheme.radiusLg),
             child: Column(
@@ -385,7 +392,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 fontWeight: FontWeight.w500,
               ),
               children: [
-                // 与账户标识、账户地址的括号副标题使用同一视觉层级。
+                // 与账户标识、账户地址的括号副标题使用同一视觉层级。 / Use the same visual hierarchy as the parenthesis subtitle of the account identification and account address.
                 TextSpan(
                   text: '（只能自己悄悄看）',
                   style: TextStyle(
@@ -445,7 +452,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 borderRadius: BorderRadius.circular(AppTheme.radiusSm),
                 border: Border.all(color: AppTheme.danger.withAlpha(40)),
               ),
-              // 纯 Text（非 SelectableText）→ 不可复制。
+              // 纯 Text（非 SelectableText）→ 不可复制。 / Pure Text (non-SelectableText) → Cannot be copied.
               child: Text(
                 _privateKey ?? '无数据',
                 style: const TextStyle(
@@ -491,7 +498,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 主标签 + 括号副标签:副标签缩小减淡,与主标签形成差异。
+          // 主标签 + 括号副标签:副标签缩小减淡,与主标签形成差异。 / Main label + parenthesis secondary label: The secondary label is reduced and diluted, forming a difference from the main label.
           Text.rich(
             TextSpan(
               text: label,

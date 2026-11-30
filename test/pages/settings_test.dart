@@ -1,6 +1,15 @@
-// 验证手册、安装版本及生物识别文案。
+// 验证手册、安装版本及生物识别文案。 / Verification manual, installation version and biometric copy.
 
 
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:citizenwallet/wallet/network.dart';
+import 'package:citizenwallet/wallet/manager.dart';
+import 'package:citizenwallet/signing/registry.dart';
+import 'package:citizenwallet/protocol/cc58.dart';
 import 'package:citizenwallet/pages/biometric.dart';
 import 'package:citizenwallet/pages/manual.dart';
 import 'package:citizenwallet/pages/settings.dart';
@@ -13,14 +22,15 @@ import 'package:local_auth_darwin/local_auth_darwin.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 void main() {
+  group('network', _registerNetwork);
   group('biometric', _registerBiometric);
   group('manual', _registerManual);
 }
 
-// 验证生物识别弹窗的语言回退及禁用系统密码回退规则。
+// 验证生物识别弹窗的语言回退及禁用系统密码回退规则。 / Verify the language retroll of the biometric pop-up window and disable the system password retroll rules.
 
-/// 生物识别对话框文案口径:默认中文,只有英文手机显示英文,其余语言一律回落中文。
-/// 与 CitizenApp 热端同一条规则(双端一致铁律)。
+/// 生物识别对话框文案口径:默认中文,只有英文手机显示英文,其余语言一律回落中文。 / Biometric dialog box copy caliber: the default is Chinese, only English mobile phones display English, and the rest of the languages are all Chinese.
+/// 与 CitizenApp 热端同一条规则(双端一致铁律)。 / The same rule as the hot end of CitizenApp (two-end consistent iron rule).
 void _registerBiometric() {
   tearDown(() => BiometricAuthText.debugLocale = null);
 
@@ -67,13 +77,13 @@ void _registerBiometric() {
     setLocale('zh');
     final ios =
         BiometricAuthText.messages().whereType<IOSAuthMessages>().single;
-    // localizedFallbackTitle 一旦给值,iOS 会渲染出"使用密码"回退按钮,
-    // 与冷钱包 biometricOnly 契约直接冲突,必须恒为 null。
+    // localizedFallbackTitle 一旦给值,iOS 会渲染出"使用密码"回退按钮, / localizedFallbackTitle Once the value is given, iOS will render the "Use Password" back button,
+    // 与冷钱包 biometricOnly 契约直接冲突,必须恒为 null。 / It directly conflicts with the cold wallet biometricOnly contract and must always be null.
     expect(ios.localizedFallbackTitle, isNull);
   });
 }
 
-// 验证产品手册入口、密钥关系展示及真实安装包版本呈现。
+// 验证产品手册入口、密钥关系展示及真实安装包版本呈现。 / Verify the product manual entrance, key relationship display and real installation package version presentation.
 
 void _registerManual() {
   testWidgets('设置页产品手册入口可以进入手册', (tester) async {
@@ -160,4 +170,92 @@ void _registerManual() {
     expect(find.text('必须\n保密'), findsNWidgets(3));
     expect(find.text('可以\n公开'), findsNWidgets(2));
   });
+}
+
+
+void _registerNetwork() {
+  testWidgets('共享SDK链规提供全部地址编号，轻节点未启用不限制地址展示', (tester) async {
+    await tester.runAsync(ChainRegistry.load);
+    AddressDisplayNetwork.selected.value = CitizenNetwork.china;
+    FlutterSecureStorage.setMockInitialValues({});
+    PackageInfo.setMockInitialValues(appName: '公民钱包',packageName:'com.crcfrcn.citizenwallet',version:'1.0.0',buildNumber:'1',buildSignature:'');
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.darkTheme, home: const SettingsPage()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('选择网络'));await tester.pumpAndSettle();
+    final us = ChainRegistry.byId('citizenchain-us')!;
+    expect(us.cc58Format, 1);
+    expect(tester.widget<ListTile>(find.widgetWithText(ListTile, us.title)).enabled, isTrue);
+    expect(ChainRegistry.networks.every((network) => network.hasAddressFormat), isTrue);
+    expect(ChainRegistry.networks.length, 195);
+    expect(AddressDisplayNetwork.selected.value.id, 'citizenchain-cn');
+  });
+
+  tearDown(() { AddressDisplayNetwork.selected.value = CitizenNetwork.china; });
+  for (final size in [const Size(375, 812), const Size(812, 375), const Size(390, 844)]) {
+    testWidgets('设置网络仅改变地址显示并保存偏好 ${size.width}', (tester) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.runAsync(ChainRegistry.load);
+
+
+      SharedPreferences.setMockInitialValues({});
+      await AddressDisplayNetwork.load();
+      FlutterSecureStorage.setMockInitialValues({});
+      PackageInfo.setMockInitialValues(appName: '公民钱包', packageName: 'com.crcfrcn.citizenwallet',
+        version: '1.0.0',buildNumber: '1',buildSignature: '');
+      var theme = AppTheme.darkTheme;
+      const previewFont = String.fromEnvironment('WALLET_PREVIEW_FONT');
+      if (previewFont.isNotEmpty) {
+        await tester.runAsync(() async {
+          final fontBytes = ByteData.sublistView(await File(previewFont).readAsBytes());
+          await (FontLoader('WalletPreview')..addFont(Future.value(fontBytes))).load();
+          await (FontLoader('Roboto')..addFont(Future.value(fontBytes))).load();
+          const icons = String.fromEnvironment('WALLET_PREVIEW_ICONS');
+          if (icons.isNotEmpty) await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(await File(icons).readAsBytes())))).load();
+        });
+        theme = theme.copyWith(textTheme: theme.textTheme.apply(fontFamily: 'WalletPreview'));
+      }
+      final boundaryKey = GlobalKey();
+      await tester.pumpWidget(RepaintBoundary(key: boundaryKey, child: MaterialApp(debugShowCheckedModeBanner: false, theme: theme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true,
+            textScaler: TextScaler.linear(size.width == 390 ? 3 : size.width < 400 ? 1 : 2)), child: child!),
+        home: const SettingsPage())));
+      await tester.pumpAndSettle();
+      expect(find.text('中国公民链'), findsOneWidget);
+      const account = Account(masterId: 'test',accountIndex: 0,
+        accountId: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', accountName: '账户');
+      final chineseAddress = account.cc58Address;
+      Future<void> screenshot(String name) async {
+        if (!const bool.fromEnvironment('WALLET_NETWORK_SCREENSHOTS') || size.width != 375) return;
+        await tester.runAsync(() async {
+          final boundary = boundaryKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+          final image = await boundary.toImage();
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          final file = File('build/'+name+'.png');await file.parent.create(recursive: true);
+          await file.writeAsBytes(bytes!.buffer.asUint8List());image.dispose();
+        });
+      }
+      await screenshot('network-settings');
+      await tester.tap(find.text('选择网络'));
+      await tester.pumpAndSettle();
+      expect(find.text('美国公民链'), findsOneWidget);
+      expect(ChainRegistry.networks.length, 195);
+      await screenshot('network-picker');
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('美国公民链'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('美国公民链'));
+      await tester.pumpAndSettle();
+      expect(AddressDisplayNetwork.selected.value.id, 'citizenchain-us');
+      expect(find.text('美国公民链'), findsOneWidget);
+      expect(account.cc58Address, encodeCc58Address(List.filled(32, 0xaa), 1));
+      expect(account.cc58Address, isNot(chineseAddress));
+      expect(account.accountId, '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+      AddressDisplayNetwork.selected.value = CitizenNetwork.china;
+      await AddressDisplayNetwork.load();
+      expect(AddressDisplayNetwork.selected.value.id, 'citizenchain-us');
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

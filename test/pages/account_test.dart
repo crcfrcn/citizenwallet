@@ -1,4 +1,4 @@
-// 验证账户信息、私钥保护及账户码。
+// 验证账户信息、私钥保护及账户码。 / Verify account information, private key protection and account code.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,22 +28,22 @@ void main() {
     );
     await tester.pump();
 
-    // 公开信息在(主标签+括号副标签合成一个 Text.rich,按整串纯文本匹配)。
+    // 公开信息在(主标签+括号副标签合成一个 Text.rich,按整串纯文本匹配)。 / The public information is in (main label + parentheses sub-label to synthesize a Text.rich, matched by the whole string of plain text).
     expect(find.text('账户标识（给电脑看的）'), findsOneWidget);
     expect(find.text('账户地址（给人看的）'), findsOneWidget);
 
-    // 需求1:账户详情不再显示派生路径。
+    // 需求1:账户详情不再显示派生路径。 / Requirement 1: The account details no longer show the derived path.
     expect(find.text('派生路径'), findsNothing);
     expect(find.text('//1'), findsNothing);
 
-    // 需求2:账户名展示且可点击改名(编辑图标在场)。
+    // 需求2:账户名展示且可点击改名(编辑图标在场)。 / Requirement 2: The account name is displayed and can be clicked to change the name (the editing icon is present).
     expect(find.text('账户1'), findsOneWidget);
     expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
 
-    // 需求3(model B):私钥区在场,但**默认隐藏**——只显示入口,不显示明文私钥。
+    // 需求3(model B):私钥区在场,但**默认隐藏**——只显示入口,不显示明文私钥。 / Requirement 3 (model B): The private key area is present, but **hid by default** - only the entrance is displayed, not the plaintext private key.
     expect(find.text('私钥（只能自己悄悄看）'), findsOneWidget);
     expect(find.text('点击查看私钥'), findsOneWidget);
-    // 默认态:不得把任何私钥/公钥指纹明文泄露到界面(未点查看)。
+    // 默认态:不得把任何私钥/公钥指纹明文泄露到界面(未点查看)。 / Default state: Do not leak any private key / public key fingerprint plaintext to the interface (view without click).
     expect(find.textContaining(account.masterId.substring(2)), findsNothing);
   });
 
@@ -57,12 +57,12 @@ void main() {
 
     await tester.tap(find.text('点击查看私钥'));
     await tester.pumpAndSettle();
-    // 确认弹窗出现(标题独一份「查看私钥」)。
+    // 确认弹窗出现(标题独一份「查看私钥」)。 / Confirm the appearance of a pop-up window (the title is unique "View private key").
     expect(find.text('查看私钥'), findsOneWidget);
 
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
-    // 取消后弹窗消失,私钥仍隐藏(未展开、未触发 getAccountPrivateKey)。
+    // 取消后弹窗消失,私钥仍隐藏(未展开、未触发 getAccountPrivateKey)。 / After cancellation, the pop-up window disappears, and the private key is still hidden (not expanded, not triggered by getAccountPrivateKey).
     expect(find.text('查看私钥'), findsNothing);
     expect(find.text('点击查看私钥'), findsOneWidget);
   });
@@ -78,14 +78,14 @@ void main() {
     await tester.tap(find.byTooltip('显示账户码'));
     await tester.pumpAndSettle();
 
-    // 弹窗:二维码 + 关闭/复制双按钮;说明文案已删,无任何时效文案。
+    // 弹窗:二维码 + 关闭/复制双按钮;说明文案已删,无任何时效文案。 / Pop-up window: QR code + close/copy double button; indicating that the copy has been deleted and there is no statute of limitations.
     expect(find.byType(QrImageView), findsOneWidget);
     expect(find.text('关闭'), findsOneWidget);
     expect(find.text('复制'), findsOneWidget);
     expect(find.textContaining('扫码登录'), findsNothing);
     expect(find.textContaining('分钟内有效'), findsNothing);
 
-    // 复制账户地址后弹窗保持打开(方便继续展示二维码)。
+    // 复制账户地址后弹窗保持打开(方便继续展示二维码)。 / After copying the account address, the pop-up window remains open (convenient to continue to display the QR code).
     await tester.tap(find.text('复制'));
     await tester.pump();
     expect(find.text('账户地址已复制'), findsOneWidget);
@@ -97,13 +97,13 @@ void main() {
     final envelope = QrEnvelope.parse(qrData);
     final body = envelope.body as AccountIdCodeBody;
     expect(envelope.kind, QrKind.accountIdCode);
-    // 固定码:顶层不得出现 i/e。
+    // 固定码:顶层不得出现 i/e。 / Fixed code: i/e must not appear at the top level.
     expect(envelope.id, isNull);
     expect(envelope.expiresAt, isNull);
     expect(qrData, isNot(contains('"i"')));
     expect(qrData, isNot(contains('"e"')));
     expect(body.accountId, account.accountId);
-    // 不得携带账户名、昵称、CID 或 CC58。
+    // 不得携带账户名、昵称、CID 或 CC58。 / Do not carry the account name, nickname, CID or CC58.
     expect(qrData, isNot(contains('recipient_name')));
     expect(qrData, isNot(contains('display_name')));
     expect(qrData, isNot(contains('cid_number')));

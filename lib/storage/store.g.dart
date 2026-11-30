@@ -1,4 +1,4 @@
-// 定义钱包、账户和已签请求的Isar结构、序列化及查询扩展。
+// 定义钱包、账户和已签请求的Isar结构、序列化及查询扩展。 / Define the Isar structure, serialization and query extension of wallets, accounts and signed requests.
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 

@@ -1,4 +1,4 @@
-// 验证钱包生命周期、账户派生及机密清理。
+// 验证钱包生命周期、账户派生及机密清理。 / Verify the wallet lifecycle, account derivation and confidential cleaning.
 
 import 'dart:io';
 
@@ -20,7 +20,7 @@ const String kDevPhrase =
 const String kOtherPhrase =
     'legal winner thank year wave sausage worth useful legal winner thank yellow';
 
-// 金标（对齐 derivation_golden_test.dart，全 //index）。
+// 金标（对齐 keys_test.dart，全 //index）。 / Golden vectors match keys_test.dart; every account uses //index.
 const String kAccount0Id =
     '0x2afba9278e30ccf6a6ceb3a8b6e336b70068f045c666f2e7f4f9cc5f47db8972';
 const String kAccount0Cc58 =
@@ -48,7 +48,7 @@ String _loginMessage({
   );
 }
 
-/// 测试专用硬件金库：只模拟通道契约、AAD 绑定、密钥删除和认证失败，不模拟密码学。
+/// 测试专用硬件金库：只模拟通道契约、AAD 绑定、密钥删除和认证失败，不模拟密码学。 / Test dedicated hardware vault: only simulate channel contract, AAD binding, key deletion and authentication failure, not simulating cryptography.
 final class _HardwareVaultMock {
   _HardwareVaultMock(this.messenger);
 
@@ -103,8 +103,8 @@ final class _HardwareVaultMock {
               !_sameBytes(record.aad, aad)) {
             throw PlatformException(code: 'authenticationFailed');
           }
-          // 真机 StandardMessageCodec 返回的 TypedData 可能是只读视图；共享层必须
-          // 立即复制为自有可清零缓冲区，禁止直接覆写此借用结果。
+          // 真机 StandardMessageCodec 返回的 TypedData 可能是只读视图；共享层必须 / The TypedData returned by the real StandardMessageCodec may be a read-only view; the shared layer must
+          // 立即复制为自有可清零缓冲区，禁止直接覆写此借用结果。 / Copy it immediately as your own zero buffer, and it is forbidden to directly overwrite this borrowing result.
           return Uint8List.fromList(record.plaintext).asUnmodifiableView();
         case 'deleteKey':
           deleteKeyCalls++;
@@ -219,7 +219,7 @@ void main() {
       );
       expect(await legacyLock.exists(), isFalse);
 
-      // 第二次调用仍应成功，避免升级后每次启动出现残留清理异常。
+      // 第二次调用仍应成功，避免升级后每次启动出现残留清理异常。 / The second call should still be successful to avoid residual cleaning abnormalities every time after upgrading.
       await WalletIsar.instance.cleanupLegacyLockFileForTest(
         directory,
         databaseName,
@@ -256,7 +256,7 @@ void main() {
       isTrue,
     );
 
-    // 删除后按原导入路径恢复，核对同一助记词和密码仍得到原账户0。
+    // 删除后按原导入路径恢复，核对同一助记词和密码仍得到原账户0。 / After deletion, it will be restored according to the original import path, and check that the same mnemonic phrase and password still get the original account 0.
     await manager.deleteWallet(created.wallet.masterId);
     final restored = await manager.importWallet(
       created.mnemonic,
@@ -468,7 +468,7 @@ void main() {
     final verifier = await ReferenceKeyring.sr25519.fromUri('$kDevPhrase//1');
     expect(verifier.verify(payload, sig), isTrue);
 
-    // 账户0(//0) 的公钥不应验通账户1 的签名。
+    // 账户0(//0) 的公钥不应验通账户1 的签名。 / The public key of account 0(//0) should not verify the signature of account 1.
     final wrong = await ReferenceKeyring.sr25519.fromUri('$kDevPhrase//0');
     expect(wrong.verify(payload, sig), isFalse);
   });
@@ -609,7 +609,7 @@ void main() {
     expect(hardwareVault.deleteKeyCalls, 1);
     expect(hardwareVault.containsKeyCalls, greaterThanOrEqualTo(1));
 
-    // master 密文已删除时，显式删钱包只重试残留清理，不再解封不存在的明文。
+    // master 密文已删除时，显式删钱包只重试残留清理，不再解封不存在的明文。 / If the master's ciphertext has already been deleted, explicit wallet deletion retries residual cleanup only, without attempting to unseal nonexistent plaintext.
     hardwareVault.failDeleteKey = false;
     await manager.deleteWallet(kAccount0Id);
     expect(await manager.getWallets(), isEmpty);
@@ -693,10 +693,10 @@ void main() {
     final created = await manager.importWallet(kDevPhrase);
     final a1 = await manager.addAccount(created.wallet.masterId);
     await manager.addAccount(created.wallet.masterId); // //2
-    await manager.deleteAccount(a1.accountId); // 删 //1,留 0,2
+    await manager.deleteAccount(a1.accountId); // 删 //1,留 0,2 / Delete //1, leave 0,2
 
     final a3 = await manager.addAccount(created.wallet.masterId);
-    expect(a3.accountIndex, 3); // max(2)+1,不回填 1
+    expect(a3.accountIndex, 3); // max(2)+1,不回填 1 / Max(2)+1, do not fill back 1
   });
 
   test('renameWallet / reorderWallets', () async {
@@ -725,11 +725,11 @@ void main() {
     );
     expect(seedStored, isNotNull);
     expect(mnStored, isNotNull);
-    // master MiniSecretKey 从未编码成明文 hex；SecureStorage 只有信封密文。
+    // master MiniSecretKey 从未编码成明文 hex；SecureStorage 只有信封密文。 / Master MiniSecretKey has never been encoded into plaintext hex; SecureStorage only has envelope ciphittext.
     expect(RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(seedStored!), isFalse);
-    // 助记词密文里不得含明文助记词。
+    // 助记词密文里不得含明文助记词。 / Mnemonic phrase The secret text must not contain the plain text mnemonic phrase.
     expect(mnStored!.contains(kDevPhrase), isFalse);
-    // getMasterMnemonic 解密取回原文。
+    // getMasterMnemonic 解密取回原文。 / getMasterMnemonic decrypts and retrieves the original text.
     expect(
       await manager.getMasterMnemonic(created.wallet.masterId),
       kDevPhrase,
@@ -783,7 +783,7 @@ void main() {
 
     expect(key0, kAccount0Child);
     expect(key1, kAccount1Child);
-    // 隔离:两账户私钥互不相同,单把泄漏不牵连另一把。
+    // 隔离:两账户私钥互不相同,单把泄漏不牵连另一把。 / Isolation: The private keys of the two accounts are different from each other, and the leakage of one account does not involve the other one.
     expect(key0, isNot(equals(key1)));
   });
 

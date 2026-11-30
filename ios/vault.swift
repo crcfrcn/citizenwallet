@@ -1,15 +1,15 @@
-// 以Secure Enclave和生物识别实现绑定AAD的钱包机密加解密。
+// 以Secure Enclave和生物识别实现绑定AAD的钱包机密加解密。 / Use Secure Enclave and biometrics to realize the wallet secret plus decryption bound to AAD.
 
 import CryptoKit
 import Flutter
 import LocalAuthentication
 import Security
 
-/// 公民与公民钱包共用的 iOS Secure Enclave 严档金库。
+/// 公民与公民钱包共用的 iOS Secure Enclave 严档金库。 / The iOS Secure Enclave vault shared by citizens and CitizenWallet.
 ///
-/// 私钥固定使用 `biometryCurrentSet + privateKeyUsage`，增删生物识别后旧密文永久失效。
-/// ECIES 本身认证完整明文；为绑定外部 AAD，封装前把 SHA-256(AAD) 与长度、机密一起放入
-/// 认证加密明文，解密后逐字节复核摘要和长度。
+/// 私钥固定使用 `biometryCurrentSet + privateKeyUsage`，增删生物识别后旧密文永久失效。 / Private key is fixed to use `biometryCurrentSet + privateKeyUsage`, and the old ciphertext is permanently invalid after adding and deleting biometric.
+/// ECIES 本身认证完整明文；为绑定外部 AAD，封装前把 SHA-256(AAD) 与长度、机密一起放入 / ECIES itself is certified in a complete plain text; in order to bind the external AAD, put SHA-256 (AAD) together with length and confidentiality before packaging.
+/// 认证加密明文，解密后逐字节复核摘要和长度。 / Authenticate the encrypted plaintext, and review the abstract and length by byte by byte after decryption.
 public final class HardwareSecretvaultPlugin: NSObject, FlutterPlugin {
   private static let channelName = "gmb/hardware_secretvault"
   private static let keyPrefix = "org.gmb.hardware-secretvault."
@@ -256,9 +256,9 @@ public final class HardwareSecretvaultPlugin: NSObject, FlutterPlugin {
     guard let error else {
       return VaultFailure(code: "vaultFailure", message: "Secure Enclave 操作失败")
     }
-    // 直接读取 Core Foundation 错误码，避免依赖新版 Swift 才接受的
-    // `CFError as NSError` 桥接；GitHub macOS 15 / Xcode 16 与本机新版 Xcode
-    // 必须编译同一份安全实现。
+    // 直接读取 Core Foundation 错误码，避免依赖新版 Swift 才接受的 / Read the Core Foundation error code directly to avoid relying on the new version of Swift to accept.
+    // `CFError as NSError` 桥接；GitHub macOS 15 / Xcode 16 与本机新版 Xcode / `CFError as NSError` bridging; GitHub macOS 15 / Xcode 16 and the new version of Xcode
+    // 必须编译同一份安全实现。 / The same security implementation must be compiled.
     return map(
       status: OSStatus(CFErrorGetCode(error)),
       missingKeyIsInvalidated: missingKeyIsInvalidated

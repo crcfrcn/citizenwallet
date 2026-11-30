@@ -1,4 +1,4 @@
-// 验证PIN派生、防胁迫擦除及恢复。
+// 验证PIN派生、防胁迫擦除及恢复。 / Verify PIN derivation, anti-coercion erasure and recovery.
 
 import 'dart:convert';
 import 'dart:io';
@@ -18,13 +18,13 @@ void main() {
   group('duress', _registerDuress);
 }
 
-// 以标准向量核对PBKDF2-HMAC-SHA256的迭代和输出长度。
+// 以标准向量核对PBKDF2-HMAC-SHA256的迭代和输出长度。 / Check the iteration and output length of PBKDF2-HMAC-SHA256 with a standard vector.
 
-/// PBKDF2-HMAC-SHA256 标准测试向量验证。
+/// PBKDF2-HMAC-SHA256 标准测试向量验证。 / PBKDF2-HMAC-SHA256 standard test vector verification.
 ///
-/// 与 AppLockService 中的 _pbkdf2HmacSha256 实现逻辑相同，
-/// 此处独立实现以交叉验证正确性。
-/// 测试向量来源：RFC 6070 / NIST SP 800-132。
+/// 与 AppLockService 中的 _pbkdf2HmacSha256 实现逻辑相同， / The implementation logic is the same as that of _pbkdf2HmacSha256 in AppLockService,
+/// 此处独立实现以交叉验证正确性。 / It is implemented independently here to cross-verify the correctness.
+/// 测试向量来源：RFC 6070 / NIST SP 800-132。 / Test vector source: RFC 6070 / NIST SP 800-132.
 void _registerPin() {
   group('PBKDF2-HMAC-SHA256', () {
     test('RFC 6070 向量: password="password", salt="salt", c=1, dkLen=32', () {
@@ -73,7 +73,7 @@ void _registerPin() {
         1,
         32,
       );
-      // 确保不会崩溃，且产出 64 字符 hex
+      // 确保不会崩溃，且产出 64 字符 hex / Make sure that it will not crash and output 64 characters hex
       expect(result.length, 64);
       expect(RegExp(r'^[0-9a-f]{64}$').hasMatch(result), isTrue);
     });
@@ -81,16 +81,16 @@ void _registerPin() {
     test('输出长度可指定', () {
       final r16 = _pbkdf2HmacSha256(utf8.encode('p'), utf8.encode('s'), 1, 16);
       final r64 = _pbkdf2HmacSha256(utf8.encode('p'), utf8.encode('s'), 1, 64);
-      expect(r16.length, 32); // 16 字节 = 32 hex
-      expect(r64.length, 128); // 64 字节 = 128 hex
-      // r16 应是 r64 的前缀（PBKDF2 块拼接特性）
-      // 注意：仅当 dkLen <= 32 时第一块相同，dkLen > 32 时会有第二块
+      expect(r16.length, 32); // 16 字节 = 32 hex / 16 bytes = 32 hex
+      expect(r64.length, 128); // 64 字节 = 128 hex / 64 bytes = 128 hex
+      // r16 应是 r64 的前缀（PBKDF2 块拼接特性） / R16 should be the prefix of r64 (PBKDF2 block splicing feature)
+      // 注意：仅当 dkLen <= 32 时第一块相同，dkLen > 32 时会有第二块 / Note: Only when dkLen <= 32 is the first block is the same, and there will be a second block when dkLen > 32
       expect(r64.startsWith(r16), isTrue);
     });
   });
 }
 
-/// 与 AppLockService._pbkdf2HmacSha256 完全相同的实现。
+/// 与 AppLockService._pbkdf2HmacSha256 完全相同的实现。 / Exactly the same implementation as AppLockService._pbkdf2HmacSha256.
 String _pbkdf2HmacSha256(
   List<int> password,
   List<int> salt,
@@ -124,7 +124,7 @@ String _pbkdf2HmacSha256(
       .join();
 }
 
-// 验证普通PIN与防共匪密码隔离，以及持久擦除和恢复终态。
+// 验证普通PIN与防共匪密码隔离，以及持久擦除和恢复终态。 / Verify the isolation of ordinary PIN and anti-communist password, as well as permanent erasure and restore the final state.
 
 void _registerDuress() {
   setUp(() {
@@ -249,7 +249,7 @@ void _registerDuress() {
     );
     await tester.pump();
     await _enterSixDigitPin(tester, <int>[6, 5, 4, 3, 2, 1]);
-    // 第一个新帧先提交不可返回的中性遮蔽页，随后才开始后台擦除。
+    // 第一个新帧先提交不可返回的中性遮蔽页，随后才开始后台擦除。 / The first new frame first submits a neutral blocking page that cannot be returned, and then begins to erase the background.
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.textContaining('密码错误'), findsNothing);
@@ -338,7 +338,7 @@ void _registerDuress() {
       debugClearSharedPreferences: () async {},
     );
 
-    // 测试库中没有真实硬件钥；恢复完成后当前进程仍只进入擦除终态。
+    // 测试库中没有真实硬件钥；恢复完成后当前进程仍只进入擦除终态。 / There is no real hardware key in the test library; after the recovery is completed, the current process will only enter the erasure end state.
     expect(result, AppDataWipeStartupResult.dataWiped);
   });
 }

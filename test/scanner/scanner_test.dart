@@ -1,4 +1,4 @@
-// 验证扫码门控、图片识别及生命周期。
+// 验证扫码门控、图片识别及生命周期。 / Verify scanning gate control, picture recognition and lifecycle.
 
 
 import 'package:flutter/services.dart';
@@ -19,7 +19,7 @@ void main() {
   test('图片识别复用单次门控并把无二维码映射为统一错误', () async {
     final backend = FakeScannerBackend()..imageValues = ['image-qr'];
     final controller = ScannerController(backend: backend);
-    // 后端夹具不执行文件IO，路径只表达输入身份。
+    // 后端夹具不执行文件IO，路径只表达输入身份。 / Back-end fixtures does not execute file IO, and the path only expresses the input identity.
     expect(await controller.scanImage('/fixture/qr.png'), 'image-qr');
 
     controller.resetDetection();

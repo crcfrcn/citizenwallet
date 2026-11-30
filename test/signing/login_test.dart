@@ -1,4 +1,4 @@
-// 验证登录请求、响应关联及有效期。
+// 验证登录请求、响应关联及有效期。 / Verify the login request, response association and validity period.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizenwallet/protocol/qr.dart';

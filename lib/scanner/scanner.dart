@@ -1,4 +1,4 @@
-// 导出统一二维码设备适配接口，向业务层提供识别原文。
+// 导出统一二维码设备适配接口，向业务层提供识别原文。 / Export the unified QR code device adaptation interface to provide the business layer with the original identification text.
 
 library;
 
@@ -12,7 +12,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 export 'package:citizenwallet/scanner/view.dart' show ScannerView;
 
-/// 原生端调用官方ZXing-C++平台依赖，图像只在本机解码。
+/// 原生端调用官方ZXing-C++平台依赖，图像只在本机解码。 / The native end calls the official ZXing-C++ platform dependency, and the image is only decoded on the local machine.
 final class QrImageReader {
   static const _channel = MethodChannel('citizenwallet/qr/image');
 
@@ -35,7 +35,7 @@ final class QrImageReader {
   }
 }
 
-/// 仅绑定公共UR传输核心；本类不接收账户秘密，也不构造或执行签名。
+/// 仅绑定公共UR传输核心；本类不接收账户秘密，也不构造或执行签名。 / Only bind the public UR transmission core; this class does not receive account secrets, nor does it construct or execute signatures.
 final class NativeQrTransport {
   NativeQrTransport._(this._handle);
   static final _library = NativeSr25519.library;
@@ -138,15 +138,15 @@ final class NativeQrTransport {
   }
 }
 
-// 定义扫码设备的识别回调、生命周期和预览接口。
+// 定义扫码设备的识别回调、生命周期和预览接口。 / Define the identification callback, lifecycle and preview interface of the scanning device.
 
-/// 设备识别结果回调。一次捕获可能包含多个二维码或空值。
+/// 设备识别结果回调。一次捕获可能包含多个二维码或空值。 / The device identification result is callback. A capture may contain multiple QR codes or empty values.
 typedef ScannerCandidatesCallback = void Function(Iterable<String?> values);
 
-/// Flutter 扫码设备后端接口。
+/// Flutter 扫码设备后端接口。 / Flutter scans the back-end interface of the device.
 ///
-/// 正式环境由原始相机采集及统一ZXing-C++图像接口实现；接口公开仅用于包测试和特殊宿主注入，业务页面不得
-/// 借此实现第二套 QR_V1 解析器。
+/// 正式环境由原始相机采集及统一ZXing-C++图像接口实现；接口公开仅用于包测试和特殊宿主注入，业务页面不得 / The formal environment is realized by the original camera collection and the unified ZXing-C++ image interface; the interface is only open for package testing and special host injection, and the business page shall not
+/// 借此实现第二套 QR_V1 解析器。 / This realizes the second set of QR_V1 parser.
 abstract interface class ScannerDeviceBackend {
   Widget buildPreview({required ScannerCandidatesCallback onCandidates});
 
@@ -161,9 +161,9 @@ abstract interface class ScannerDeviceBackend {
   Future<void> dispose();
 }
 
-// 管理扫码设备生命周期、图片识别和单次结果领取。
+// 管理扫码设备生命周期、图片识别和单次结果领取。 / Manage the lifecycle of scanning devices, picture recognition and single result collection.
 
-/// 统一扫码设备生命周期与单次识别门控。
+/// 统一扫码设备生命周期与单次识别门控。 / Unified scanning device lifecycle and single identification gate control.
 final class ScannerController {
   ScannerController({ScannerDeviceBackend? backend})
       : _backend = backend ?? MobileScannerBackend();
@@ -180,7 +180,7 @@ final class ScannerController {
     return _backend.buildPreview(onCandidates: onCandidates);
   }
 
-  /// 从一次捕获中领取第一个非空原文；领取后忽略后续重复帧，直至 [resetDetection]。
+  /// 从一次捕获中领取第一个非空原文；领取后忽略后续重复帧，直至 [resetDetection]。 / Receive the first non-empty original text from a capture; after receiving, ignore the subsequent repeated frames until [resetDetection].
   String? claimFirst(Iterable<String?> values) {
     _ensureActive();
     if (_claimed) return null;
@@ -214,7 +214,7 @@ final class ScannerController {
 
   Future<void> toggleTorch() => _run('切换手电筒', _backend.toggleTorch);
 
-  /// 识别业务页面已经选择的本地图片，只返回二维码原文。
+  /// 识别业务页面已经选择的本地图片，只返回二维码原文。 / Identify the local pictures that have been selected on the business page, and only return the original QR code.
   Future<String> scanImage(String imagePath) async {
     _ensureActive();
     try {
@@ -265,7 +265,7 @@ final class ScannerController {
   }
 }
 
-// 定义扫码设备及生命周期错误的分类和统一异常。
+// 定义扫码设备及生命周期错误的分类和统一异常。 / Define the classification and unified anomalies of scanning devices and lifecycle errors.
 
 enum ScannerFailureKind {
   permissionDenied,
@@ -275,7 +275,7 @@ enum ScannerFailureKind {
   operationFailed,
 }
 
-/// 统一扫码设备错误。
+/// 统一扫码设备错误。 / Unified scanning device error.
 class ScannerFailure implements Exception {
   const ScannerFailure({required this.kind, required this.message, this.cause});
 

@@ -1,4 +1,4 @@
-// 验证链参数、调用索引及中文标签。
+// 验证链参数、调用索引及中文标签。 / Verify chain parameters, call index and Chinese labels.
 
 import 'dart:typed_data';
 
@@ -13,7 +13,7 @@ void main() {
   group('registry', _registerRegistry);
 }
 
-// 验证签名动作和审阅字段的中文标签及账户格式展示。
+// 验证签名动作和审阅字段的中文标签及账户格式展示。 / Verify the signature action and the Chinese label and account format display of the review field.
 
 void _registerLabels() {
   group('action labels', () {
@@ -120,8 +120,8 @@ void _registerLabels() {
     });
 
     test('amount_ 金额字段标签走注册表,无英文兜底', () {
-      // 历史上 `amount_` 前缀规则把 `amount_yuan` 误拆成「yuan金额」；
-      // 现全部走生成表,未登记的 amount_* 一律拒绝,不再泄漏英文 key。
+      // 历史上 `amount_` 前缀规则把 `amount_yuan` 误拆成「yuan金额」； / Historically, the `amount_` prefix rule mistakenly splits `amount_yuan` into "yuan amount";
+      // 现全部走生成表,未登记的 amount_* 一律拒绝,不再泄漏英文 key。 / Now all of them are generated in the form, and the unregistered amount_* will be rejected, and the English key will no longer be leaked.
       expect(fieldLabelText('amount_yuan'), '金额');
       expect(fieldLabelText('amount_raw'), '资产数量(raw)');
       expect(fieldLabelTextOrNull('amount_'), isNull);
@@ -157,14 +157,14 @@ void _registerLabels() {
         ChainConstants.cc58Prefix,
       );
 
-      // `account_id` / `*_account_id` 账户字段一律 CC58 展示。
+      // `account_id` / `*_account_id` 账户字段一律 CC58 展示。 / `account_id` / `*_account_id` account fields are all CC58 display.
       expect(fieldValueText('account_id', hex), expectedCc58);
       expect(fieldValueText('recipient_account_id', hex), expectedCc58);
       expect(fieldValueText('beneficiary_account_id', hex), expectedCc58);
       expect(fieldValueText('institution_account_id', hex), expectedCc58);
       expect(expectedCc58, isNot(startsWith('0x')));
 
-      // 明确标注的公钥、哈希保持 0x hex,不转 CC58。
+      // 明确标注的公钥、哈希保持 0x hex,不转 CC58。 / Clearly marked public key, keep the hash 0x hex, do not transfer CC58.
       expect(fieldValueText('signer_public_key', hex), hex);
       expect(fieldValueText('actor_public_key', hex), hex);
       expect(fieldValueText('reason_hash', hex), hex);
@@ -183,7 +183,7 @@ void _registerLabels() {
   });
 }
 
-// 验证链上pallet与call索引以及现行统一交易入口。
+// 验证链上pallet与call索引以及现行统一交易入口。 / Verify the pallet and call index on the chain and the current unified transaction entrance.
 
 void _registerRegistry() {
   test('公私机构政策采用追加call11且不复用退役10', () {
@@ -192,11 +192,11 @@ void _registerRegistry() {
     expect(QrActions.privateInstitutionPolicy, 0x1f0b);
   });
   group('PalletRegistry', () {
-    // PalletRegistry 只登记 pallet/call 索引,放行由 decoder 两色识别决定。
+    // PalletRegistry 只登记 pallet/call 索引,放行由 decoder 两色识别决定。 / PalletRegistry only registers the pallet/call index, and the release is determined by the two-color identification of the decoder.
 
     test('pallet 索引常量已定义且互不相同', () {
       const pallets = {
-        // 普通转账统一走 Onchain(4).transfer_with_remark(0),不再暴露 Balances 直签入口。
+        // 普通转账统一走 Onchain(4).transfer_with_remark(0),不再暴露 Balances 直签入口。 / Ordinary transfers go to Onchain(4).transfer_with_remark(0), and no longer expose the direct signing entrance of Balances.
         PalletRegistry.onchainPallet,
         PalletRegistry.multisigPallet,
         PalletRegistry.publicEntityPallet,
@@ -214,7 +214,7 @@ void _registerRegistry() {
         PalletRegistry.addressPallet,
         PalletRegistry.squarePallet,
       };
-      // 个人生命周期与成员治理合并为同一个Personal(7)，原29不再登记。
+      // 个人生命周期与成员治理合并为同一个Personal(7)，原29不再登记。 / Personal lifecycle and member governance are merged into the same Personal(7), and the original 29 will no longer be registered.
       expect(pallets.length, 16);
       expect(pallets, contains(7));
       expect(pallets, isNot(contains(29)));
@@ -235,28 +235,28 @@ void _registerRegistry() {
     });
 
     test('业务 pallet 的 vote_X 常量已物理删除 (编译期保证)', () {
-      // 本测试只要能编译通过即视为通过：
+      // 本测试只要能编译通过即视为通过： / As long as this test can be compiled and passed, it is considered to be passed:
       // voteDestroyCall / voteAdminReplacementCall / voteKeyChangeCall /
       // voteCloseCall / voteCreateCall / voteTransferCall /
-      // voteSafetyFundCall / voteSweepCall 等常量必须不存在。
-      // 若回归重新引入,会直接触发编译错误。
+      // voteSafetyFundCall / voteSweepCall 等常量必须不存在。 / Constants such as voteSafetyFundCall / voteSweepCall must not exist.
+      // 若回归重新引入,会直接触发编译错误。 / If regression testing is reintroduced, it will directly trigger a compilation error.
       expect(true, isTrue);
     });
 
     test('业务 pallet 的 propose_X call_index 连续排列', () {
-      // 手动重试统一走 VotingEngine::retry_passed_proposal(9.4),
-      // 业务 pallet 不承载 execute_xxx wrapper。
+      // 手动重试统一走 VotingEngine::retry_passed_proposal(9.4), / Manually retry to unify VotingEngine::retry_passed_proposal(9.4),
+      // 业务 pallet 不承载 execute_xxx wrapper。 / Business pallet does not carry execute_xxx wrapper.
       expect(PalletRegistry.proposeTransferCall, 0);
       expect(PalletRegistry.proposeSafetyFundCall, 1);
       expect(PalletRegistry.proposeSweepCall, 2);
 
-      // 机构管理员由 entity 任职结果管理；只有个人多签保留管理员集合变更调用。
+      // 机构管理员由 entity 任职结果管理；只有个人多签保留管理员集合变更调用。 / The administrator of the institution is managed by the results of the entity; only the individual's multiple signatures keep the administrator's collection change call.
       expect(PalletRegistry.isPersonalAdminSetChangeCall(7, 3), isTrue);
       expect(PalletRegistry.isPersonalAdminSetChangeCall(29, 0), isFalse);
       expect(PalletRegistry.isPersonalAdminSetChangeCall(7, 2), isFalse);
       expect(PalletRegistry.isPersonalAdminSetChangeCall(7, 4), isFalse);
 
-      // PublicEntity(30) / PrivateEntity(31):机构登记管理。
+      // PublicEntity(30) / PrivateEntity(31):机构登记管理。 / PublicEntity(30) / PrivateEntity(31): Institutional registration management.
       expect(PalletRegistry.publicEntityPallet, 30);
       expect(PalletRegistry.privateEntityPallet, 31);
       expect(PalletRegistry.proposeCloseInstitutionCall, 1);
@@ -265,7 +265,7 @@ void _registerRegistry() {
       expect(PalletRegistry.proposeInstitutionGovernanceCall, 8);
       expect(PalletRegistry.registerInstitutionRolesCall, 9);
 
-      // Personal(7):个人生命周期与成员变更；2及原29不复用。
+      // Personal(7):个人生命周期与成员变更；2及原29不复用。 / Personal (7): Personal lifecycle and member changes; 2 and the original 29 are not reused.
       expect(PalletRegistry.personalPallet, 7);
       expect(PalletRegistry.proposeCreatePersonalCall, 0);
       expect(PalletRegistry.proposeClosePersonalCall, 1);
@@ -273,7 +273,7 @@ void _registerRegistry() {
     });
 
     test('Identity(10) 身份注册 + 注册局占号/吊销 call_index', () {
-      // 0..4 为身份登记管理，5 为公民自主首次绑定，6..8 为注册局代办绑定管理。
+      // 0..4 为身份登记管理，5 为公民自主首次绑定，6..8 为注册局代办绑定管理。 / 0..4 for identity registration management, 5 for citizens' independent first binding, 6..8 for binding management on behalf of the registry.
       expect(PalletRegistry.identityPallet, 10);
       expect(PalletRegistry.registerVotingIdentityCall, 0);
       expect(PalletRegistry.upgradeToCandidateIdentityCall, 1);
@@ -287,8 +287,8 @@ void _registerRegistry() {
     });
 
     test('VotingEngine 统一手动重试/取消入口', () {
-      // 业务 pallet 不承载 execute_xxx / cancel_failed_xxx,
-      // 统一收口至 VotingEngine 的 4/5 两个 call_index。
+      // 业务 pallet 不承载 execute_xxx / cancel_failed_xxx, / Business pallet does not carry execute_xxx / cancel_failed_xxx,
+      // 统一收口至 VotingEngine 的 4/5 两个 call_index。 / Unify the two call_indexes of 4/5 of VotingEngine.
       expect(PalletRegistry.retryPassedProposalCall, 4);
       expect(PalletRegistry.cancelPassedProposalCall, 5);
     });

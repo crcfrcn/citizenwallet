@@ -1,4 +1,4 @@
-// 提供六位PIN输入和设置界面，并处理防共匪密码的擦除入口。
+// 提供六位PIN输入和设置界面，并处理防共匪密码的擦除入口。 / Provide a six-digit PIN input and setting interface, and handle the erasure entrance of anti-communit bandit password.
 
 import 'dart:async';
 
@@ -128,7 +128,7 @@ class _DuressModeSetupDialogState extends State<_DuressModeSetupDialog> {
 
 enum PinInputMode { setup, verify, remove }
 
-/// 6 位 PIN 输入页面。
+/// 6 位 PIN 输入页面。 / 6-digit PIN input page.
 class PinInputPage extends StatefulWidget {
   const PinInputPage({super.key, required this.mode});
 
@@ -230,7 +230,7 @@ class _PinInputPageState extends State<PinInputPage> {
       _pin += digit.toString();
       _error = null;
     });
-    // 数字先进入本地状态，触觉平台调用不参与快速输入的关键路径。
+    // 数字先进入本地状态，触觉平台调用不参与快速输入的关键路径。 / The number enters the local state first, and the tactile platform calls the key path that does not participate in the quick input.
     unawaited(HapticFeedback.lightImpact());
     if (_pin.length == pinLength) {
       unawaited(_onPinComplete());
@@ -300,7 +300,7 @@ class _PinInputPageState extends State<PinInputPage> {
       case AppPinVerificationResult.verified:
         Navigator.of(context).pop(true);
       case AppPinVerificationResult.duressMode:
-        // 独立六位防共匪密码单次命中即进入不可逆擦除，不保留内存中间态。
+        // 独立六位防共匪密码单次命中即进入不可逆擦除，不保留内存中间态。 / The independent six-bit anti-communism bandit password enters irreversible erasure after a single hit, and does not retain the intermediate state of memory.
         await _triggerDuressModeWipe();
       case AppPinVerificationResult.dataWiped:
         await _showDataWipedTerminal();
@@ -353,10 +353,10 @@ class _PinInputPageState extends State<PinInputPage> {
       _pin = '';
       _error = null;
     });
-    // 先绘制不可返回的中性页面，再请求 Android 退到后台，避免残留密码输入界面。
+    // 先绘制不可返回的中性页面，再请求 Android 退到后台，避免残留密码输入界面。 / Draw a neutral page that cannot be returned first, and then request Android to go back to the background to avoid the residual password input interface.
     await Future.any<void>(<Future<void>>[
       WidgetsBinding.instance.endOfFrame,
-      // 某些嵌入器在当前帧之后不再回报 endOfFrame；短兜底不能阻塞擦除启动。
+      // 某些嵌入器在当前帧之后不再回报 endOfFrame；短兜底不能阻塞擦除启动。 / Some embedders stop reporting endOfFrame after the current frame; the short fallback wait must not block the start of a wipe.
       Future<void>.delayed(const Duration(milliseconds: 50)),
     ]);
     await EmergencyWipePlatform.beginProtectedExecution();
@@ -367,7 +367,7 @@ class _PinInputPageState extends State<PinInputPage> {
         await SystemNavigator.pop();
         return;
       } catch (_) {
-        // 不可逆状态下不再询问或允许退出；当前进程自动重试，进程被杀后由启动门闩恢复。
+        // 不可逆状态下不再询问或允许退出；当前进程自动重试，进程被杀后由启动门闩恢复。 / In the irreversible state, it is no longer asked or allowed to exit; the current process will automatically retry, and the process will be restored by the startup lat after it is killed.
         await Future<void>.delayed(const Duration(seconds: 1));
       }
     }
@@ -560,7 +560,7 @@ class _PinInputPageState extends State<PinInputPage> {
           ),
         ],
         const SizedBox(height: 36),
-        // PIN 圆点
+        // PIN 圆点 / PIN dot
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: List.generate(pinLength, (i) {
@@ -659,7 +659,7 @@ class _PinInputPageState extends State<PinInputPage> {
           shape: const CircleBorder(),
           clipBehavior: Clip.hardEdge,
           child: InkWell(
-            // 固定键盘在按下时立即登记；读屏点击由外层 Semantics 单独处理。
+            // 固定键盘在按下时立即登记；读屏点击由外层 Semantics 单独处理。 / The fixed keyboard registers immediately when pressed; the screen reading clicks are handled separately by the outer Semantics.
             onTapDown: enabled ? (_) => _onDigit(digit) : null,
             onTap: enabled ? () {} : null,
             customBorder: const CircleBorder(),

@@ -1,4 +1,4 @@
-// 验证密码规范化、边界及风险确认。
+// 验证密码规范化、边界及风险确认。 / Verify password standardization, boundary and risk confirmation.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

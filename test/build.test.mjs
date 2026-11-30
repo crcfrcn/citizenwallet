@@ -1,4 +1,4 @@
-// 验证现行工作流的版本、附件和商店交付，所有外部命令均为本地模拟。
+// 验证现行工作流的版本、附件和商店交付，所有外部命令均为本地模拟。 / Verify the version, attachment and store delivery of the current workflow, and all external commands are local simulations.
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,6 +7,7 @@ import {join,dirname} from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {describeAction,platforms,repository} from '../scripts/config.mjs';
+import {resolveCc58,bundleSdkChains} from '../scripts/build.mjs';
 const root=dirname(import.meta.dirname);
 
 function workflowStep(platform,name){
@@ -31,7 +32,7 @@ test('各平台Workflow独立生成版本和清理，配置只声明数据',()=>
  }
 });
 
-// 本机安装已归控制台；产品公开流程不得恢复安装或下载入口。
+// 本机安装已归控制台；产品公开流程不得恢复安装或下载入口。 / The installation of this machine has returned to the console; the product disclosure process shall not be restored to the installation or download entrance.
 test('产品只声明自动化，拒绝旧的构建、测试和安装动作',()=>{
  assert.throws(()=>describeAction({flow:'test',platform:'android'}),/未声明/u);
  assert.throws(()=>describeAction({flow:'build',platform:'android'}),/未声明/u);
@@ -39,12 +40,14 @@ test('产品只声明自动化，拒绝旧的构建、测试和安装动作',()=
  const declaration=describeAction({flow:'release',platform:'android'});assert.equal(declaration.repository,repository);
 });
 
-// 执行真实工作流的附件回读片段；本仓假GitHub沿用官方文件名及默认分支行为，不访问网络。
+// 执行真实工作流的附件回读片段；本仓假GitHub沿用官方文件名及默认分支行为，不访问网络。 / Execute the attachment backread fragment of the real workflow; this warehouse fake GitHub follows the official file name and default branch behavior, and does not access the network.
 test('两平台准确SHA、ASCII附件及中文label生效，损坏附件和默认分支均失败并撤回候选',async t=>{
  for(const target of ['ios','android'])for(const failure of (target==='android'?['','corrupt','default-target','draft','commit']:['','corrupt','default-target'])){
   const parent=join(root,'build/test');mkdirSync(parent,{recursive:true});const work=mkdtempSync(join(parent,'release-'));t.after(()=>rmSync(work,{recursive:true,force:true}));
   const version='1.2.3',title=`公民钱包·${platforms[target]}·v${version}`,base=`citizenwallet-${target}-v${version}`,output=join(work,'artifact');mkdirSync(output);
   for(const suffix of target==='ios'?['ipa']:['apk','aab'])writeFileSync(join(output,base+'.'+suffix),'synthetic '+suffix);
+  writeFileSync(join(work,'sdk-chains.json'),JSON.stringify({repository:'crcfrcn/citizensdk',commit:'c'.repeat(40),chains_sha256:'d'.repeat(64),country_count:195,local_changes:false}));
+  mkdirSync(join(work,'cc58'));writeFileSync(join(work,'cc58/release.json'),JSON.stringify({repository:'crcfrcn/cc58',tag:'v1.53.0',commit:'a'.repeat(40),crate_sha256:'b'.repeat(64)}));
   const settings={PRODUCT_WORK:work,PRODUCT_VERSION:version,PRODUCT_ARTIFACT:base,GITHUB_RUN_ID:'42',GITHUB_RUN_ATTEMPT:'1',GITHUB_RUN_NUMBER:'42',GITHUB_SHA:'a'.repeat(40)};
   shell(workflowStep(target,'装配并核对正式附件'),settings);
   const names=readdirSync(output).sort(),proof=JSON.parse(readFileSync(join(work,'proof.json')));
@@ -99,7 +102,7 @@ else if(url.pathname.endsWith('/tracks/production')){
  }
 });
 
-// 执行真实上传步骤，Apple工具仅用本仓合成命令模拟，不读取现有凭据或访问Apple。
+// 执行真实上传步骤，Apple工具仅用本仓合成命令模拟，不读取现有凭据或访问Apple。 / Perform the real upload steps. The Apple tool only simulates the synthetic command of this warehouse, and does not read the existing credentials or access Apple.
 test('iOS验收成功后上传同一IPA，上传失败与缺少凭据均失败且私钥现场清理',async t=>{
  const workflow=readFileSync(join(root,'.github/workflows/ios.yml'),'utf8'),start=workflow.indexOf('      - name: 上传正式IPA到App Store Connect'),end=workflow.indexOf('\n      - ',start+1),block=workflow.slice(start,end),marker='        run: |\n';
  assert.ok(start>workflow.indexOf('      - name: 创建正式Tag和Release并逐件回读'));assert.ok(end>start);assert.doesNotMatch(block,/continue-on-error|if: always/u);
@@ -128,7 +131,7 @@ test('iOS验收成功后上传同一IPA，上传失败与缺少凭据均失败�
 test('钱包两平台不再声明独立发布动作或发布文件',()=>{
  for(const platform of ['ios','android'])assert.throws(()=>describeAction({flow:'publish',platform}),/未声明/u);
  assert.equal(existsSync(join(root,'scripts/publish.mjs')),false);
- // 商店凭据由本产品统一五字段声明，按同名共用控制台唯一值。
+ // 商店凭据由本产品统一五字段声明，按同名共用控制台唯一值。 / Store credentials are declared by the unified five fields of this product, according to the unique value of the shared console of the same name.
  const config=readFileSync(join(root,'scripts/config.mjs'),'utf8');assert.match(config,/PLAY_SERVICEACCOUNT/u);assert.doesNotMatch(config,/\bPLAY_KEY\b/u);
  const workflow=readFileSync(join(root,'.github/workflows/android.yml'),'utf8');
  assert.match(workflow,/credentials_json: \$\{\{ secrets\.PLAY_SERVICEACCOUNT \}\}/u);assert.doesNotMatch(workflow,/secrets\.PLAY_KEY\b/u);
@@ -164,4 +167,49 @@ test('设置页只显示设备已安装版本，版本初值只有pubspec一处'
   assert.match(workflow,/status=success/u);assert.match(workflow,/BigInt\(c\)\+1n/u);
   assert.doesNotMatch(workflow,/previous\.json|artifact\.name\.slice/u);
  }
+});
+
+
+test('CC58 仅解析正式Rust发布，不读取网络登记表；拒绝预发布及损坏附件',async()=>{
+ const commit='a'.repeat(40),crate=Buffer.from('synthetic Rust crate');
+ const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+ const manifest=Buffer.from(JSON.stringify({repository:'crcfrcn/cc58',tag:'v1.99.0',version:'1.99.0',source_sha:commit,
+  verification:{run_id:42,head_sha:commit,conclusion:'success'},assets:[{name:'cc58-1.99.0.crate',sha256:hash(crate)}]}));
+ for(const broken of ['', 'prerelease','tag','run','asset']){
+  const calls=[];
+  const fetchImpl=async url=>{
+   calls.push(url);
+   if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v1.99.0',draft:false,prerelease:broken==='prerelease',assets:[
+    {name:'release-manifest.json',url:'https://api.github.com/manifest',digest:'sha256:'+hash(manifest)},
+    {name:'cc58-1.99.0.crate',url:'https://api.github.com/crate',digest:'sha256:'+hash(crate)}]});
+   if(url.includes('/git/ref/tags/'))return Response.json({object:{type:'commit',sha:broken==='tag'?'c'.repeat(40):commit}});
+   if(url.endsWith('/manifest'))return new Response(manifest);
+   if(url.endsWith('/crate'))return new Response(broken==='asset'?Buffer.from('corrupt'):crate);
+   if(url.includes('/actions/runs/'))return Response.json({head_sha:commit,status:'completed',conclusion:broken==='run'?'failure':'success'});
+   throw Error('Unexpected API '+url);
+  };
+  if(broken)await assert.rejects(resolveCc58({fetchImpl}));
+  else{const resolved=await resolveCc58({fetchImpl});assert.equal(resolved.commit,commit);assert.equal(resolved.tag,'v1.99.0');assert.equal(resolved.crate_sha256,hash(crate));assert.equal(calls.filter(url=>url.endsWith('/releases/latest')).length,1);}
+ }
+});
+
+
+test('钱包直接引用SDK链规，安装包资源与SDK逐字节一致且不创建钱包chains目录',()=>{
+ const source=join(root,'../citizensdk/chains');
+ const original=readFileSync(join(root,'pubspec.yaml'),'utf8');
+ assert.match(original,/    - \.\.\/citizensdk\/chains\//u);
+ assert.equal(existsSync(join(root,'chains')),false);
+ const parent=join(root,'build/test');mkdirSync(parent,{recursive:true});
+ const project=mkdtempSync(join(parent,'sdk-assets-'));
+ try{
+  writeFileSync(join(project,'pubspec.yaml'),original);
+  bundleSdkChains(project,source);
+  const files=readdirSync(source).filter(file=>file.endsWith('.json')).sort();
+  assert.equal(files.length,195);
+  assert.deepEqual(readdirSync(join(project,'assets/citizensdk/chains')).sort(),files);
+  for(const file of files)assert.deepEqual(readFileSync(join(project,'assets/citizensdk/chains',file)),readFileSync(join(source,file)));
+  assert.match(readFileSync(join(project,'pubspec.yaml'),'utf8'),/    - assets\/citizensdk\/chains\//u);
+  assert.equal(existsSync(join(project,'chains')),false);
+  assert.equal(readFileSync(join(root,'pubspec.yaml'),'utf8'),original);
+ }finally{rmSync(project,{recursive:true,force:true});}
 });

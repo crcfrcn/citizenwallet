@@ -1,4 +1,4 @@
-// 验证二维码签名原文及业务签名域。
+// 验证二维码签名原文及业务签名域。 / Verify the original text of the QR code signature and the business signature domain.
 
 import 'dart:convert';
 import 'dart:io';
@@ -60,7 +60,7 @@ void main() {
   group('domain', _registerDomain);
 }
 
-// 验证二维码签名原文、业务签名域及跨端固定向量。
+// 验证二维码签名原文、业务签名域及跨端固定向量。 / Verify the original text of the QR code signature, the business signature domain and the cross-end fixed vector.
 
 String _hexBytes(List<int> bytes) =>
     bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
@@ -461,7 +461,7 @@ void _registerQr() {
 
   group('QrSigner.signingBytesFor', () {
     test('节点部署使用独立链下签名域，不与生产发布互认', () {
-      // 共享协议格式2公开金标，与Rust及Swift使用相同目标、包和挑战。
+      // 共享协议格式2公开金标，与Rust及Swift使用相同目标、包和挑战。 / Shared protocol format 2 open golden fixtures, using the same goals, packages and challenges as Rust and Swift.
       final payload = <int>[
         2,
         ...'citizenchain'.codeUnits,
@@ -532,7 +532,7 @@ void _registerQr() {
       final account = List<int>.filled(32, 0xab);
       final body = SignRequestBody.fromHex(
         action: QrActions.citizenOccupy,
-        signerPublicKeyHex: testSignerPublicKeyHex, // 占号下 b.u 被忽略
+        signerPublicKeyHex: testSignerPublicKeyHex, // 占号下 b.u 被忽略 / Under the occupied number, b.u is ignored
         payloadHex: '0x${_hexBytes(template)}',
       );
       final exactAuthorization = List<int>.from(template)
@@ -694,14 +694,14 @@ void _registerQr() {
   _onchinaConfirmSigningDomain();
 }
 
-/// 链上中国治理动作签名域(op_tag 0x20)与链端金标逐字节对拍。
+/// 链上中国治理动作签名域(op_tag 0x20)与链端金标逐字节对拍。 / The on-chain China governance action signature domain (op_tag 0x20) and the chain-end golden fixtures are byte-by-byte.
 ///
-/// 该域此前对**裸 JSON 文本直签**(无 GMB 前缀、无 op_tag、不进 SIGN_OP_TAGS),
-/// 2026-08-06 审计后收敛到统一哈希域。金标真源:
+/// 该域此前对**裸 JSON 文本直签**(无 GMB 前缀、无 op_tag、不进 SIGN_OP_TAGS), / This domain previously signed **naked JSON text directly** (no GMB prefix, no op_tag, no SIGN_OP_TAGS),
+/// 2026-08-06 审计后收敛到统一哈希域。金标真源: / 2026-08-06 After the audit, it converged to the unified hash domain. Golden fixtures true source:
 /// `citizenchain/runtime/primitives/tests/fixtures/domain.json`
 void _onchinaConfirmSigningDomain() {
   test('onchina 治理动作签 signing_message(0x20),与链端金标逐字节相同', () {
-    // 金标向量:op_tag=0x20, scale_payload=0102030405060708
+    // 金标向量:op_tag=0x20, scale_payload=0102030405060708 / Golden fixtures vector:op_tag=0x20, scale_payload=0102030405060708
     final payload = Uint8List.fromList([1, 2, 3, 4, 5, 6, 7, 8]);
     final body = SignRequestBody(
       action: QrActions.onchinaConfirm,
@@ -721,27 +721,27 @@ void _onchinaConfirmSigningDomain() {
   });
 }
 
-// 用链端黄金向量核对公民各业务操作的签名域摘要。
+// 用链端黄金向量核对公民各业务操作的签名域摘要。 / Use the chain gold vector to check the signature domain summary of citizens' various business operations.
 
-// 冷钱包哈希域金标锁(citizenwallet ⇔ citizenchain)。
+// 冷钱包哈希域金标锁(citizenwallet ⇔ citizenchain)。 / Cold wallet hash domain golden fixtures lock (citizenwallet ⇔ citizenchain).
 //
-// 本测试读取本仓镜像；镜像更新必须与公民链公开真源一致。
+// 本测试读取本仓镜像；镜像更新必须与公民链公开真源一致。 / This test reads the mirror image of this warehouse; the mirror image update must be consistent with the original source of CitizenChain.
 //
-// 为什么必须有这个文件:qr_signer_test.dart 里三处签名域断言都是**自证**——
-// 测试自己用 Blake2bDigest 算一遍当 expected,再与实现比。那只证明了「实现调用了
-// pointycastle」,没证明「结果与链端一致」。若 pointycastle 的 Blake2b 与 Rust 的
-// blake2_256 在任何参数上有差异,或两处同时用错,测试照样全绿,而冷钱包是**真正
-// 拿私钥出签的那一端**,签出链端不认的签名要到线上才暴露。
+// 仅将本地哈希计算当作期望值只能形成自证—— / Using only a locally computed hash as the expected value would merely test self-consistency:
+// 测试自己用 Blake2bDigest 算一遍当 expected,再与实现比。那只证明了「实现调用了 / Test yourself to use Blake2bDigest to calculate as expected, and then compare with the implementation. That only proves that "the realization call
+// pointycastle」,没证明「结果与链端一致」。若 pointycastle 的 Blake2b 与 Rust 的 / Pointycastle", which did not prove that "the result is consistent with the chain end". If pointycastle's Blake2b and Rust's
+// blake2_256 在任何参数上有差异,或两处同时用错,测试照样全绿,而冷钱包是**真正 / blake2_256 has a difference in any parameter, or the two are wrong at the same time. The test is still all green, and the cold wallet is ** real
+// 拿私钥出签的那一端**,签出链端不认的签名要到线上才暴露。 / Take the end of the private key to sign **, and the signature that is not recognized at the sign-out chain end will be exposed online.
 //
-// 本文件的期望值一律来自真源(Rust 生成),自证由此变他证。
+// 本文件的期望值一律来自真源(Rust 生成),自证由此变他证。 / The expected values of this document all come from the true source (Rust generation), and self-proverity becomes other proof from this.
 //
-// 真源:citizenchain/runtime/primitives/tests/fixtures/domain.json
-// 规范实现:citizenchain/runtime/primitives/src/sign.rs::signing_message
-// 契约:被签消息 = blake2_256( GMB(3B) || op_tag(1B) || payload )
+// 真源:citizenchain/runtime/primitives/tests/fixtures/domain.json / True source: citizenchain/runtime/primitives/tests/fixtures/domain.json
+// 规范实现:citizenchain/runtime/primitives/src/sign.rs::signing_message / Specification implementation: citizenchain/runtime/primitives/src/sign.rs::signing_message
+// 契约:被签消息 = blake2_256( GMB(3B) || op_tag(1B) || payload ) / Contract: Signed message = blake2_256( GMB(3B) || op_tag(1B) || payload )
 
 const String _vectorsPath = 'test/signing/domain.json';
 
-/// 测试签名公钥占位:哈希域摘要不含 b.u,取值不影响被签字节。
+/// 测试签名公钥占位:哈希域摘要不含 b.u,取值不影响被签字节。 / Test signature public key placehold: the hash domain abstract does not contain b.u, and the value does not affect the signature section.
 const String _testSignerPublicKeyHex =
     '0x8eaf04151687736326c9fea17e25fc5287613693c912909cb226aa4794f26a48';
 
@@ -757,10 +757,10 @@ Uint8List _hexToBytes(String hex) {
 String _bytesToHex(List<int> bytes) =>
     bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
-/// 与 `QrSigner._gmbSigningMessage` 同构的独立实现。
+/// 与 `QrSigner._gmbSigningMessage` 同构的独立实现。 / Independent implementation of isomorphism with `QrSigner._gmbSigningMessage`.
 ///
-/// 此处**只做摘要**,期望值来自真源而非本函数,故不构成自证:本函数算错,
-/// 与真源比对立即失败。
+/// 此处**只做摘要**,期望值来自真源而非本函数,故不构成自证:本函数算错, / Here ** only the summary **, the expected value comes from the true source, not the function, so it does not constitute self-efence: the function is miscalculated,
+/// 与真源比对立即失败。 / The comparison with the true source failed immediately.
 Uint8List _blake2Digest(List<int> input) {
   final digest = Blake2bDigest(digestSize: 32)
     ..update(Uint8List.fromList(input), 0, input.length);
@@ -782,7 +782,7 @@ void _registerDomain() {
 
   group('哈希域摘要原语与已验真链端镜像一致', () {
     test('真源可读、域为 GMB 且向量非空', () {
-      // 读成空数组时下面的循环一条用例都不生成而整体显示通过,这条挡住金标静默失效。
+      // 读成空数组时下面的循环一条用例都不生成而整体显示通过,这条挡住金标静默失效。 / When read as an empty array, none of the following loop use cases is generated and the whole is displayed as a pass, which blocks the golden fixtures silent invalidation.
       expect(
         file.existsSync(),
         isTrue,
@@ -792,8 +792,8 @@ void _registerDomain() {
       expect(vectors, isNotEmpty);
     });
 
-    // 覆盖真源全部 op_tag。冷钱包只签其中三个域,但摘要原语是共用的:
-    // 一旦 pointycastle 与 Rust 的 blake2_256 有任何差异,这里会全线飘红。
+    // 覆盖真源全部 op_tag。冷钱包只签其中三个域,但摘要原语是共用的: / Cover all the true source op_tag. Cold wallet only signs three of the domains, but the abstract original language is shared:
+    // 一旦 pointycastle 与 Rust 的 blake2_256 有任何差异,这里会全线飘红。 / Once there is any difference between pointycastle and Rust's blake2_256, it will be red all the way.
     for (final vector in vectors) {
       final name = vector['name'] as String;
       final opTag = int.parse(vector['op_tag'] as String);
@@ -808,14 +808,14 @@ void _registerDomain() {
   });
 
   group('冷钱包公开出签路径与链端一致', () {
-    // 摘要原语对了,不代表 QrSigner 拼装对。这里走真实出签入口 signingBytesFor,
-    // 端到端验证「冷钱包实际签的字节」== 链端金标。
+    // 摘要原语对了,不代表 QrSigner 拼装对。这里走真实出签入口 signingBytesFor, / The abstract original language is correct, which does not mean that QrSigner assembly is correct. Here is the real exit entrance signingBytesFor,
+    // 端到端验证「冷钱包实际签的字节」== 链端金标。 / End-to-end verification of "bytes actually signed by cold wallet" == chain-end golden fixtures.
     //
-    // 可直接覆盖 OP_SIGN_CITIZEN_IDENTITY 与默认账户切换；另两个域
+    // 可直接覆盖 OP_SIGN_CITIZEN_IDENTITY 与默认账户切换；另两个域 / OP_SIGN_CITIZEN_IDENTITY can be directly overwritten and switched to the default account; the other two domains
     // (cid_occupy / cid_registrar_rebind)
-    // 要求 payload 是结构化的 Authorization 模板并原位替换账户槽,真源向量的
-    // 任意字节 payload 套不进该结构。这两个域的槽位与 op_tag 组装由
-    // qr_signer_test.dart 覆盖,其摘要正确性已由上一组独立锁住。
+    // 要求 payload 是结构化的 Authorization 模板并原位替换账户槽,真源向量的 / It is required that the payload is a structured Authorization template and replace the account slot in place, the true source vector
+    // 任意字节 payload 套不进该结构。这两个域的槽位与 op_tag 组装由 / Any byte payload cannot be set into the structure. The slots of these two domains and op_tag are assembled by
+    // 本文件 _registerQr 用例 覆盖,其摘要正确性已由上一组独立锁住。 / The _registerQr tests in this file cover these cases; the preceding group independently verifies their digests.
     Map<String, dynamic>? vectorNamed(String name) {
       for (final vector in vectors) {
         if (vector['name'] == name) return vector;
@@ -839,7 +839,7 @@ void _registerDomain() {
         _bytesToHex(actual),
         (vector['message_hex'] as String).toLowerCase(),
       );
-      // 顺带钉死「签的是摘要不是原文」——回归成透传即被抓住。
+      // 顺带钉死「签的是摘要不是原文」——回归成透传即被抓住。 / By the way, "the signature is the abstract, not the original text" - regression testing will be caught if it is passed through.
       expect(actual.toList(), isNot(body.payloadBytes.toList()));
     });
 
@@ -910,8 +910,8 @@ void _registerDomain() {
     });
 
     test('冷钱包现行哈希域完整登记，已撤销域单列且不恢复', () {
-      // 冷钱包私有常量 _opSignCitizenIdentity/_opSignCidOccupy/_opSignCidAdminRebind
-      // 测试访问不到,改为断言真源侧登记值,任一端重排域编号都会在此暴露。
+      // 冷钱包私有常量 _opSignCitizenIdentity/_opSignCidOccupy/_opSignCidAdminRebind / Cold wallet private constant _opSignCitizenIdentity/_opSignCidOccupy/_opSignCidAdminRebind
+      // 测试访问不到,改为断言真源侧登记值,任一端重排域编号都会在此暴露。 / If the test cannot be accessed, change it to assertions true source-side registration value, and the re-ranking domain number at any end will be exposed here.
       expect(vectorNamed('OP_SIGN_CITIZEN_IDENTITY')?['op_tag'], '0x10');
       expect(vectorNamed('cid_occupy')?['op_tag'], '0x12');
       expect(vectorNamed('cid_registrar_rebind')?['op_tag'], '0x1f');

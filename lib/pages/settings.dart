@@ -1,4 +1,4 @@
-// 管理钱包应用锁、安全设置、产品手册及当前安装包信息。
+// 管理钱包应用锁、安全设置、产品手册及当前安装包信息。 / Manage wallet application lock, security settings, product manual and current installation package information.
 
 import 'package:flutter/material.dart';
 import 'package:local_auth/local_auth.dart';
@@ -10,8 +10,10 @@ import 'package:citizenwallet/pages/pin.dart';
 import 'package:citizenwallet/security/vault.dart';
 import 'package:citizenwallet/pages/theme.dart';
 import 'package:citizenwallet/pages/manual.dart';
+import 'package:citizenwallet/signing/registry.dart';
+import 'package:citizenwallet/wallet/network.dart';
 
-/// 冷钱包设置页。
+/// 冷钱包设置页。 / Cold wallet setting page.
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
 
@@ -21,7 +23,7 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   static const String _deviceLockKey = 'device_lock_enabled';
-  // 单源加固实例(选项集中在 security/secure_storage.dart)。
+  // 单源加固实例(选项集中在 security/vault.dart)。 / Use the shared hardened storage instance, with options centralized in security/vault.dart.
   static const _secure = appSecureStorage;
   final LocalAuthentication _localAuth = LocalAuthentication();
   late final Future<String> _installedVersion;
@@ -37,7 +39,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _loadSettings();
   }
 
-  // 关于页只展示当前安装包的原生版本；无效回执不得伪装成某次正式发布。
+  // 关于页只展示当前安装包的原生版本；无效回执不得伪装成某次正式发布。 / The page only shows the native version of the current installation package; invalid receipts must not be disguised as an official release.
   Future<String> _readInstalledVersion() async {
     try {
       final version = (await PackageInfo.fromPlatform()).version;
@@ -64,7 +66,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _toggleDeviceLock(bool value) async {
     if (value) {
-      // 强制生物识别:未录入指纹/面容一律不给开设备锁(禁密码/图案回退)。
+      // 强制生物识别:未录入指纹/面容一律不给开设备锁(禁密码/图案回退)。 / Forced biometric identification: If the fingerprint/face is not entered, the device will not be locked (password/pattern back is prohibited).
       final available = await _localAuth.getAvailableBiometrics();
       if (available.isEmpty) {
         if (!mounted) return;
@@ -138,6 +140,54 @@ class _SettingsPageState extends State<SettingsPage> {
     if (saved && mounted) setState(() => _duressModeEnabled = true);
   }
 
+  Future<void> _chooseNetwork() async {
+    final chosen = await showModalBottomSheet<CitizenNetwork>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * 0.7,
+          child: Column(children: [
+            const Padding(
+                padding: EdgeInsets.all(20),
+                child: Text('选择网络',
+                    style:
+                        TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
+            Expanded(
+                child: ListView.builder(
+              itemCount: ChainRegistry.networks.length,
+              itemBuilder: (_, index) {
+                final network = ChainRegistry.networks[index];
+                final selected =
+                    network.id == AddressDisplayNetwork.selected.value.id;
+                return ListTile(
+                  title: Text(network.title),
+                  subtitle: Text(network.hasAddressFormat
+                      ? '${network.countryCode} · CC58 ${network.cc58Format}'
+                      : '${network.countryCode} · 待完善：链规缺少 CC58 编号'),
+                  selected: selected,
+                  trailing: selected ? const Icon(Icons.check_rounded) : null,
+                  enabled: network.hasAddressFormat,
+                  onTap: network.hasAddressFormat
+                      ? () => Navigator.of(sheetContext).pop(network)
+                      : null,
+                );
+              },
+            )),
+          ]),
+        ),
+      ),
+    );
+    if (chosen == null) return;
+    try {
+      await AddressDisplayNetwork.select(chosen);
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('网络选择保存失败，请重试')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -155,7 +205,29 @@ class _SettingsPageState extends State<SettingsPage> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                // 安全区标题
+                Container(
+                  decoration:
+                      AppTheme.cardDecoration(radius: AppTheme.radiusLg),
+                  child: ValueListenableBuilder<CitizenNetwork>(
+                    valueListenable: AddressDisplayNetwork.selected,
+                    builder: (context, network, child) => ListTile(
+                      minTileHeight: 72,
+                      leading: const Icon(Icons.public_rounded),
+                      title: const Text('选择网络'),
+                      subtitle: const Text('仅影响账户地址显示，不影响签名'),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 120),
+                            child: Text(network.title,
+                                overflow: TextOverflow.ellipsis)),
+                        const Icon(Icons.chevron_right_rounded),
+                      ]),
+                      onTap: _chooseNetwork,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                // 安全区标题 / Title of the safe zone
                 const Padding(
                   padding: EdgeInsets.only(left: 4, bottom: 12),
                   child: Row(
@@ -249,7 +321,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                // 关于区
+                // 关于区 / About the district
                 const Padding(
                   padding: EdgeInsets.only(left: 4, bottom: 12),
                   child: Row(

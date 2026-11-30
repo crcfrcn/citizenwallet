@@ -1,4 +1,5 @@
-// 展示钱包账户列表，管理账户并受保护地查看助记词备份。
+import 'package:citizenwallet/wallet/network.dart';
+// 展示钱包账户列表，管理账户并受保护地查看助记词备份。 / Display the list of wallet accounts, manage accounts and view mnemonic phrase backups in a protected manne.
 
 import 'dart:async';
 
@@ -13,10 +14,10 @@ import 'package:citizenwallet/pages/theme.dart';
 import 'package:citizenwallet/pages/scan.dart';
 import 'package:citizenwallet/pages/qr.dart';
 
-/// Lv2 钱包详情：钱包(master)名 + 助记词备份 + 账户列表 + 添加账户。
+/// Lv2 钱包详情：钱包(master)名 + 助记词备份 + 账户列表 + 添加账户。 / Lv2 wallet details: wallet (master) name + mnemonic phrase backup + account list + add account.
 ///
-/// 冷钱包按钱包存种子/助记词;助记词是钱包级根备份,在身份卡内展示(隐藏→确认→
-/// 生物识别→显示,防截屏、不可复制)。账户按 `//index` 派生,点账户进 Lv3。
+/// 冷钱包按钱包存种子/助记词;助记词是钱包级根备份,在身份卡内展示(隐藏→确认→ / Cold wallet deposit seed by wallet/ mnemonic phrase; mnemonic phrase is a wallet-level root backup, which is displayed in the identity card (hide → confirm →
+/// 生物识别→显示,防截屏、不可复制)。账户按 `//index` 派生,点账户进 Lv3。 / Biometric identification → display, anti-screenshot, non-copying). The account is derived according to `//index`, and click the account to enter Lv3.
 class WalletDetailPage extends StatefulWidget {
   const WalletDetailPage({super.key, required this.wallet});
 
@@ -39,14 +40,20 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
   Future<void>? _screenshotGuardOpening;
   int _securityEpoch = 0;
 
+  void _displayNetworkChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
+    AddressDisplayNetwork.selected.addListener(_displayNetworkChanged);
     super.initState();
     _load();
   }
 
   @override
   void dispose() {
+    AddressDisplayNetwork.selected.removeListener(_displayNetworkChanged);
     if (_screenshotGuardActive) {
       unawaited(ScreenshotGuard.disable(_onSecurityEvent));
     }
@@ -131,7 +138,7 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
     if (confirmed != true) return;
     try {
       final epoch = _securityEpoch;
-      // 在解封钱包助记词之前，等待原生保护确实启用。
+      // 在解封钱包助记词之前，等待原生保护确实启用。 / Before unblocking the wallet mnemonic phrase, wait for the native protection to be enabled.
       await _enableScreenshotGuard();
       if (!mounted ||
           !_screenshotGuardActive ||
@@ -142,7 +149,7 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
       final mnemonic = await _walletManager.getMasterMnemonic(
         widget.wallet.masterId,
       );
-      // 解密期间若发生截屏、录屏或保护故障，不能把旧操作的结果重新展示。
+      // 解密期间若发生截屏、录屏或保护故障，不能把旧操作的结果重新展示。 / If screenshots, screen recordings or protection failures occur during decryption, the results of the old operation cannot be displayed again.
       if (!mounted ||
           !_screenshotGuardActive ||
           !ScreenshotGuard.canDisplaySensitiveContent ||
@@ -161,7 +168,7 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
     }
   }
 
-  /// 添加账户底部菜单：经典和量子各提供下一个、指定序号两个入口。
+  /// 添加账户底部菜单：经典和量子各提供下一个、指定序号两个入口。 / Add the menu at the bottom of the account: Classic and Quantum provide two entrances for the next one and the specified serial number.
   void _showAddAccountSheet() {
     if (_addingAccount) return;
     showModalBottomSheet(
@@ -412,7 +419,7 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 上排：钱包图标 + 名称。
+          // 上排：钱包图标 + 名称。 / Top row: wallet icon + name.
           Row(
             children: [
               const Icon(
@@ -435,7 +442,7 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
             ],
           ),
           const SizedBox(height: 16),
-          // 下方：助记词区（隐藏→确认→生物识别→显示，样式同账户私钥区）。
+          // 下方：助记词区（隐藏→确认→生物识别→显示，样式同账户私钥区）。 / Below: mnemonic phrase area (hide → confirm → biometric → display, the style is the same as the private key area of the account).
           _buildMnemonicArea(),
         ],
       ),
@@ -502,7 +509,7 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
               borderRadius: BorderRadius.circular(AppTheme.radiusSm),
               border: Border.all(color: AppTheme.danger.withAlpha(40)),
             ),
-            // 纯 Text（非 SelectableText）→ 不可复制。
+            // 纯 Text（非 SelectableText）→ 不可复制。 / Pure Text (non-SelectableText) → Cannot be copied.
             child: Text(
               _mnemonic ?? '无数据',
               style: const TextStyle(
@@ -579,8 +586,8 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
     );
   }
 
-  /// 序号徽章:两位数以内 `#xx` 单行居中;三位数起 `#` 缩小减淡挪到方框左上角,
-  /// 数字另起一行居中并按位数自动缩小(序号上限 //19890604,整串单行会撑满方框)。
+  /// 序号徽章:两位数以内 `#xx` 单行居中;三位数起 `#` 缩小减淡挪到方框左上角, / Serial number badge: within two digits `#xx` single line in the middle; from three digits `#` shrink and move to the upper left corner of the box,
+  /// 数字另起一行居中并按位数自动缩小(序号上限 //19890604,整串单行会撑满方框)。 / The number starts with another line and automatically shrinks by digits (the upper limit of the serial number //19890604, the whole string of single lines will fill the box).
   Widget _buildIndexBadge(int index) {
     const numberStyle = TextStyle(
       fontSize: 13,
@@ -667,8 +674,8 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
                   ],
                 ),
               ),
-              // 二维码入口：不进账户详情就能出示该账户的账户码。
-              // 独立热区，点它不触发整行的 onTap。
+              // 二维码入口：不进账户详情就能出示该账户的账户码。 / QR code entrance: You can show the account code of the account without entering the account details.
+              // 独立热区，点它不触发整行的 onTap。 / Independent hot zone, click it does not trigger the whole line of onTap.
               Semantics(
                 button: true,
                 label: '显示账户码',

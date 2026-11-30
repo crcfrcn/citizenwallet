@@ -1,4 +1,4 @@
-// 通过FFI调用共享ML-DSA密码学核心，并管理字节缓冲区。
+// 通过FFI调用共享ML-DSA密码学核心，并管理字节缓冲区。 / Share the ML-DSA cryptography core through FFI calls and manage the byte buffer.
 
 import 'dart:ffi';
 import 'dart:typed_data';
@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:citizenwallet/wallet/sr25519.dart';
 
-/// 算法和哈希复用 runtime/transaction/mldsa；传输归公共协议。
+/// 算法和哈希复用 runtime/transaction/mldsa；传输归公共协议。 / Algorithm and hash reuse runtime/transaction/mldsa; transmission belongs to the public protocol.
 final class NativeMldsa {
   NativeMldsa._();
   static const publicBytes = 1952, signatureBytes = 3309;
@@ -138,7 +138,7 @@ final class NativeMldsa {
     }
   }
 
-  /// 此处仅分配 FFI 缓冲区，信封格式与编解码规则由统一 Rust 核心处理。
+  /// 此处仅分配 FFI 缓冲区，信封格式与编解码规则由统一 Rust 核心处理。 / Only the FFI buffer is assigned here, and the envelope format and codec rules are handled by the unified Rust core.
   static Uint8List encodeSignature(List<int> public, List<int> signature) {
     if (public.length != publicBytes || signature.length != signatureBytes) {
       throw ArgumentError('签名接口输入长度无效');

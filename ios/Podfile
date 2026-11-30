@@ -1,5 +1,5 @@
 platform :ios, '16.0'
-# 官方选项关闭不准确的脚本输入输出清单，不手写Pods生成文件。
+# 官方选项关闭不准确的脚本输入输出清单，不手写Pods生成文件。 / The official option turns off the inaccurate script input and output list, and does not handwrite the Pods generated file.
 install! 'cocoapods', :disable_input_output_paths => true
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
@@ -31,11 +31,11 @@ flutter_ios_podfile_setup
 target 'Runner' do
   use_frameworks!
 
-  # 账户签名静态库。本机编译与 GitHub 自动化
-  # 各自生成本轮库；sr 使用钱包实现，PQ 复用公民链 mldsa。
+  # 账户签名静态库。本机编译与 GitHub 自动化 / Account signature static library. Local compilation and GitHub automation
+  # 各自生成本轮库；sr 使用钱包实现，PQ 复用公民链 mldsa。 / Each company has a cost-round library; sr uses wallets to realize, and PQ reuses CitizenChain mldsa.
   pod 'citizenwallet_signer', :path => 'signer'
 
-  # 源码外工程的 Podfile 可能是链接；插件清单必须从当前工程而非源码根读取。
+  # 源码外工程的 Podfile 可能是链接；插件清单必须从当前工程而非源码根读取。 / The Podfile of the off-source project may be a link; the plug-in list must be read from the current project, not the source code root.
   flutter_install_all_ios_pods File.dirname(__FILE__)
 end
 
@@ -43,7 +43,7 @@ post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
     target.build_configurations.each do |config|
-      # 两个 iOS 产品统一以 16.0 为唯一最低版本，禁止 Pods 保留旧目标。
+      # 两个 iOS 产品统一以 16.0 为唯一最低版本，禁止 Pods 保留旧目标。 / The two iOS products uniformly use 16.0 as the only minimum version, prohibiting Pods from keeping the old target.
       config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'
     end
   end

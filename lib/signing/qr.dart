@@ -1,4 +1,4 @@
-// 播放签名响应的二维码传输帧，分帧编解码交由原生核心。
+// 播放签名响应的二维码传输帧，分帧编解码交由原生核心。 / Play the QR code transmission frame of the signature response, and the frame-by-frame coding and decoding are handed over to the native kernel.
 
 import 'dart:async';
 import 'dart:convert';
@@ -16,7 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:pointycastle/digests/blake2b.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-/// 此处仅播放公共UR核心的连续帧，参数及完整性校验只归协议包。
+/// 此处仅播放公共UR核心的连续帧，参数及完整性校验只归协议包。 / Only the continuous frames of the public UR core are played here, and the parameter and integrity check only belong to the protocol package.
 class AnimatedSigningQr extends StatefulWidget {
   const AnimatedSigningQr({super.key, required this.data, this.size = 360});
   final String data;
@@ -105,7 +105,7 @@ class _AnimatedSigningQrState extends State<AnimatedSigningQr> {
     if (_error != null || _history.isEmpty) return const Text('二维码生成失败，请重新打开');
     final data = _history[_index];
     QrCode? selected;
-    // UR已统一大写，必须显式用字母数字模式；默认addData会退成更密的字节模式。
+    // UR已统一大写，必须显式用字母数字模式；默认addData会退成更密的字节模式。 / UR has been capitalized and must be explicitly used in alphanumeric mode; the default addData will be regressed to a more dense byte mode.
     for (
       var version = _animated ? NativeQrTransport.maxVersion : 1;
       version <= NativeQrTransport.maxVersion;
@@ -114,7 +114,7 @@ class _AnimatedSigningQrState extends State<AnimatedSigningQr> {
       try {
         final candidate = QrCode(version, QrErrorCorrectLevel.M)
           ..addAlphaNumeric(data);
-        QrImage(candidate); // 用上游公开矩阵构造器验证容量。
+        QrImage(candidate); // 用上游公开矩阵构造器验证容量。 / Use the upstream public matrix constructor to verify the capacity.
         selected = candidate;
         break;
       } on InputTooLongException {
@@ -189,7 +189,7 @@ class _AnimatedSigningQrState extends State<AnimatedSigningQr> {
   }
 }
 
-// 构造各业务签名原文、请求标识和二维码响应，并调用账户签名。
+// 构造各业务签名原文、请求标识和二维码响应，并调用账户签名。 / Construct the original text of each business signature, request identification and QR code response, and call the account signature.
 
 enum QrSignErrorCode {
   invalidFormat,
@@ -224,23 +224,23 @@ class QrSigner {
   static const int _opSignCidRebind = 0x11;
   static const int _opSignCidAdminRebind = 0x1F;
 
-  /// 链上中国岗位人员确认动作;与 primitives::sign::OP_SIGN_ONCHINA_CONFIRM 同值。
+  /// 链上中国岗位人员确认动作;与 primitives::sign::OP_SIGN_ONCHINA_CONFIRM 同值。 / The confirmation action of Chinese positions on the chain; the same value as primitives::sign::OP_SIGN_ONCHINA_CONFIRM.
   static const int _opSignOnchinaConfirm = 0x20;
 
-  /// 本机默认账户切换；与 primitives::sign::OP_SIGN_SWITCH_DEFAULT_ACCOUNT 同值。
+  /// 本机默认账户切换；与 primitives::sign::OP_SIGN_SWITCH_DEFAULT_ACCOUNT 同值。 / The default account switching of this machine; the same value as primitives::sign::OP_SIGN_SWITCH_DEFAULT_ACCOUNT.
   static const int _opSignSwitchDefaultAccount = 0x21;
 
-  /// 同一MLS公钥登记；与primitives的OP_SIGN_MLS_DEVICE_BIND=0x1C一致。
+  /// 同一MLS公钥登记；与primitives的OP_SIGN_MLS_DEVICE_BIND=0x1C一致。 / The same MLS public key registration; consistent with OP_SIGN_MLS_DEVICE_BIND=0x1C of primitives.
   static const int _opSignMlsDeviceBind = 0x1c;
 
-  /// 广场账户敏感动作；与 primitives::sign::OP_SIGN_SQUARE_ACTION 同值。
+  /// 广场账户敏感动作；与 primitives::sign::OP_SIGN_SQUARE_ACTION 同值。 / Square account sensitive action; same value as primitives::sign::OP_SIGN_SQUARE_ACTION.
   static const int _opSignSquareAction = 0x1d;
 
-  /// 产品正式发布授权；对齐 primitives::sign::OP_SIGN_PUBLISH。
+  /// 产品正式发布授权；对齐 primitives::sign::OP_SIGN_PUBLISH。 / The product is officially released for authorization; align primitives::sign::OP_SIGN_PUBLISH.
   static const int _opSignPublish = 0x24;
   static final RegExp _idPattern = RegExp(r'^[A-Za-z0-9_-]{16,128}$');
 
-  /// 请求 ID 合法性(共享单源:登录/离线签名同一规则,防两处漂移)。
+  /// 请求 ID 合法性(共享单源:登录/离线签名同一规则,防两处漂移)。 / Request ID legality (shared single source: login/offline signature with the same rule, to prevent drifting in two places).
   static bool isValidRequestId(String id) => _idPattern.hasMatch(id);
 
   static String generateRequestId({String prefix = ''}) {
@@ -251,7 +251,7 @@ class QrSigner {
     return id.length > 128 ? id.substring(0, 128) : id;
   }
 
-  /// 解析 sign_request envelope(CitizenWallet 公民钱包从 CitizenApp 扫到的内容)。
+  /// 解析 sign_request envelope(CitizenWallet 公民钱包从 CitizenApp 扫到的内容)。 / Parse sign_request envelope (CitizenWallet CitizenWallet scans from CitizenApp).
   SignRequestEnvelope parseRequest(String raw) {
     if (raw.isEmpty || raw.length > maxPayloadChars) {
       throw const QrSignException(
@@ -259,7 +259,7 @@ class QrSigner {
         '扫码数据格式错误:内容为空或超出长度限制',
       );
     }
-    // JSON 只解码一次；仍先核对 kind，再解析完整 body，保留非签名码的明确错误。
+    // JSON 只解码一次；仍先核对 kind，再解析完整 body，保留非签名码的明确错误。 / JSON only decodes once; still check the kind first, and then parse the complete body, and keep the clear error of the non-signed code.
     QrEnvelope<QrBody> env;
     try {
       final decoded = jsonDecode(raw);
@@ -292,7 +292,7 @@ class QrSigner {
     );
   }
 
-  /// 构造 sign_response envelope(CitizenWallet 公民钱包签名完成后生成)。
+  /// 构造 sign_response envelope(CitizenWallet 公民钱包签名完成后生成)。 / Construct sign_response envelope (Generated after the CitizenWallet signature is completed).
   SignResponseEnvelope buildResponse({
     required SignRequestEnvelope request,
     required String signatureHex,
@@ -301,7 +301,7 @@ class QrSigner {
   }) {
     final requestBody = request.body;
     _validateHexField(signatureHex, 'signature');
-    // 占号/换绑:请求 b.u 留空,响应 b.u 用钱包自选账户(override)带回,供 OnChina 取 account_id。
+    // 占号/换绑:请求 b.u 留空,响应 b.u 用钱包自选账户(override)带回,供 OnChina 取 account_id。 / Account number/change binding: request b.u to leave it blank, and respond to b.u to bring it back with the wallet's self-selected account (override) for OnChina to get account_id.
     final responseSignerPublicKeyHex =
         signerPublicKeyHexOverride ?? requestBody.signerPublicKeyHex;
     return QrEnvelope<SignResponseBody>(
@@ -329,8 +329,8 @@ class QrSigner {
     required String signatureHex,
     required Uint8List message,
   }) {
-    // 本端 sr25519 唯一实现是原生 schnorrkel（[NativeSr25519]）。
-    // 长度非法、公钥或签名格式错、验签不过一律 false（fail-closed）。
+    // 本端 sr25519 唯一实现是原生 schnorrkel（[NativeSr25519]）。 / The only implementation of this terminal sr25519 is native schnorrkel ([NativeSr25519]).
+    // 长度非法、公钥或签名格式错、验签不过一律 false（fail-closed）。 / The length is illegal, the public key or the signature format is wrong, and the signature verification is all false (fail-closed).
     try {
       return NativeSr25519.verify(
         _hexToBytes(signerPublicKeyHex),
@@ -342,28 +342,28 @@ class QrSigner {
     }
   }
 
-  /// 保留业务签名域；普通链交易由账户签名端将完整审阅材料转换为 V5 摘要。
-  /// Runtime 升级的 hash-only 请求已携带最终摘要，不再次转换。
+  /// 保留业务签名域；普通链交易由账户签名端将完整审阅材料转换为 V5 摘要。 / Keep the business signature domain; for ordinary chain transactions, the account signature terminal converts the complete review materials into V5 abstracts.
+  /// Runtime 升级的 hash-only 请求已携带最终摘要，不再次转换。 / The hash-only request of the Runtime upgrade has carried the final summary and will not be converted again.
   static Uint8List signingBytesFor(
     SignRequestBody body, {
     Uint8List? selfAccountId,
   }) {
     final payload = body.payloadBytes;
-    // 充值使用完整业务原文，热/冷两端均不预hash，不套用链交易>256B转换。
+    // 充值使用完整业务原文，热/冷两端均不预hash，不套用链交易>256B转换。 / Recharge use the original text of the complete service, and the hot/cold ends do not pre-hash, and do not apply the chain transaction >256B conversion.
     if (body.action == QrActions.topup) return payload;
     if (body.action == QrActions.citizenIdentity) {
       return _gmbSigningMessage(_opSignCitizenIdentity, payload);
     }
     if (body.action == QrActions.cidRebind) {
-      // 原账户自助换绑只签完整授权的0x11摘要，不填零槽、不使用注册局0x1f域。
+      // 原账户自助换绑只签完整授权的0x11摘要，不填零槽、不使用注册局0x1f域。 / The original account self-service binding only signs the fully authorized 0x11 summary, does not fill in the zero slot, and does not use the registration office 0x1f domain.
       return _gmbSigningMessage(_opSignCidRebind, payload);
     }
     if (QrActions.isSelfAccountDomainAction(body.action)) {
       if (selfAccountId == null || selfAccountId.length != 32) {
         return Uint8List(0);
       }
-      // 两种授权结构的账户槽位置不同，必须严格解析模板并原位替换；
-      // 禁止恢复旧版 `payload ++ account_id` 拼接。
+      // 两种授权结构的账户槽位置不同，必须严格解析模板并原位替换； / The account slot positions of the two authorization structures are different, and the template must be strictly parsed and replaced in place;
+      // 禁止恢复旧版 `payload ++ account_id` 拼接。 / It is forbidden to restore the old version of `payload ++ account_id` splicing.
       final authorization = body.action == QrActions.citizenOccupy
           ? PayloadDecoder.readCidOccupyAuthorizationTemplate(payload)
           : PayloadDecoder.readCidRebindAuthorizationTemplate(payload);
@@ -374,7 +374,7 @@ class QrSigner {
           : _opSignCidAdminRebind;
       return _gmbSigningMessage(opTag, exactPayload);
     }
-    // 链上中国治理动作:走统一哈希域,不再对裸 JSON 文本直签。
+    // 链上中国治理动作:走统一哈希域,不再对裸 JSON 文本直签。 / China's governance action on the chain: unify the hash area and no longer sign the naked JSON text directly.
     if (body.action == QrActions.onchinaConfirm) {
       return _gmbSigningMessage(_opSignOnchinaConfirm, payload);
     }
@@ -392,7 +392,7 @@ class QrSigner {
       return _gmbSigningMessage(_opSignPublish, payload);
     }
     if (body.action == QrActions.nodeDeploy) {
-      // 节点部署只在链下使用共享 QR 协议域，不能与发布或链交易签名互认。
+      // 节点部署只在链下使用共享 QR 协议域，不能与发布或链交易签名互认。 / The node deployment only uses the shared QR protocol domain under the chain, and cannot be mutually recognized with the release or chain transaction signature.
       final prefix = utf8.encode('GMB\u0000TATA_NODE_DEPLOY_V1\u0000');
       final digest = Blake2bDigest(digestSize: 32)
         ..update(
@@ -423,7 +423,7 @@ class QrSigner {
   }
 
   void _validateHexField(String value, String field) {
-    // 机读字段统一使用小写 0x hex，拒绝裸 hex、大写和混合大小写。
+    // 机读字段统一使用小写 0x hex，拒绝裸 hex、大写和混合大小写。 / Machine-read fields use lowercase 0x hex uniformly, and reject naked hex, uppercase and mixed case.
     if (!value.startsWith('0x')) {
       throw QrSignException(QrSignErrorCode.invalidField, '$field 必须以小写 0x 开头');
     }

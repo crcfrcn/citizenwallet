@@ -1,4 +1,4 @@
-// 展示钱包列表并提供创建、导入及限定钱包范围的扫码入口。
+// 展示钱包列表并提供创建、导入及限定钱包范围的扫码入口。 / Display the list of wallets and provide a scanning entrance to create, import and limit the scope of the wallet.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -12,7 +12,7 @@ import 'package:citizenwallet/pages/scan.dart';
 import 'package:citizenwallet/pages/settings.dart';
 import 'package:citizenwallet/pages/wallet.dart';
 
-/// Lv1 钱包列表首页：只显示钱包名。点钱包进 Lv2 详情；扫码入口在每张钱包卡片(只扫本钱包)。
+/// Lv1 钱包列表首页：只显示钱包名。点钱包进 Lv2 详情；扫码入口在每张钱包卡片(只扫本钱包)。 / Lv1 Wallet List Home Page: Only the wallet name is displayed. Click the wallet to enter Lv2 details; scan the code entrance on each wallet card (only scan this wallet).
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -77,7 +77,7 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  /// 本钱包扫码签名：只匹配该钱包名下账户,跨钱包签名请求拒绝。
+  /// 本钱包扫码签名：只匹配该钱包名下账户,跨钱包签名请求拒绝。 / Scan the code signature of this wallet: only matches the account under the wallet's name, and the cross-wallet signature request is rejected.
   Future<void> _openWalletScan(Wallet wallet) async {
     await Navigator.of(
       context,
@@ -370,7 +370,7 @@ class _HomePageState extends State<HomePage> {
       top: false,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          // 用非对称上下留白整体上移内容；小屏时允许滚动，避免固定偏移造成溢出。
+          // 用非对称上下留白整体上移内容；小屏时允许滚动，避免固定偏移造成溢出。 / Move the content up as a whole with asymmetrical up and down white white; scrolling is allowed when the screen is small to avoid overflow caused by fixed offset.
           const verticalPadding = 112.0;
           final minContentHeight = constraints.maxHeight > verticalPadding
               ? constraints.maxHeight - verticalPadding
@@ -380,7 +380,7 @@ class _HomePageState extends State<HomePage> {
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(32, 20, 32, 92),
             child: ConstrainedBox(
-              // 强制内容占满扣除左右边距后的宽度，所有首屏元素严格水平居中。
+              // 强制内容占满扣除左右边距后的宽度，所有首屏元素严格水平居中。 / The mandatory content occupies the width after deducting the left and right margins, and all the elements of the first screen are strictly horizontally centered.
               constraints: BoxConstraints(
                 minWidth: minContentWidth,
                 minHeight: minContentHeight,
@@ -452,8 +452,8 @@ class _HomePageState extends State<HomePage> {
     return ReorderableListView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       itemCount: wallets.length,
-      // Flutter 3.44 的新回调已经把向下拖动目标按移除后的列表修正；两款
-      // 移动产品统一直接消费该索引，禁止再执行旧版 `newIndex -= 1`。
+      // Flutter 3.44 的新回调已经把向下拖动目标按移除后的列表修正；两款 / The new callback of Flutter 3.44 has corrected the drag-down target to the removed list; two
+      // 移动产品统一直接消费该索引，禁止再执行旧版 `newIndex -= 1`。 / Mobile products consume the index directly, and it is forbidden to execute the old version of `newIndex -= 1`.
       onReorderItem: (oldIndex, newIndex) =>
           _onReorderWallet(wallets, oldIndex, newIndex),
       proxyDecorator: (child, index, animation) => AnimatedBuilder(
@@ -495,7 +495,7 @@ class _HomePageState extends State<HomePage> {
         _wallets.where((w) => displayedIndexes.contains(w.walletIndex)).length;
     if (displayedSlotCount != reorderedDisplayed.length) return;
 
-    // 乐观更新前先快照,写库失败可回滚,避免"UI 已排好、库没保存、冷启动跳回"的静默失败。
+    // 乐观更新前先快照,写库失败可回滚,避免"UI 已排好、库没保存、冷启动跳回"的静默失败。 / Take a snapshot before the optimistic update, and the failure of the write library can be rolled back to avoid the silent failure of "UI has been arranged, the library has not been saved, and the cold start jumps back".
     final previous = _wallets;
     var cursor = 0;
     final next = _wallets.map((w) {
@@ -554,7 +554,7 @@ class _HomePageState extends State<HomePage> {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                // 本钱包扫码签名(只扫本钱包账户)。
+                // 本钱包扫码签名(只扫本钱包账户)。 / Scan the code of this wallet to sign (only scan the account of this wallet).
                 IconButton(
                   icon: SvgPicture.asset(
                     'icons/scan-line.svg',

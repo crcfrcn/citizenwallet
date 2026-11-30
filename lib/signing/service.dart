@@ -1,4 +1,4 @@
-// 核验离线请求与解码动作，决定是否允许签名并组织确认结果。
+// 核验离线请求与解码动作，决定是否允许签名并组织确认结果。 / Verify offline requests and decoding actions, decide whether to allow signatures and organize confirmation results.
 
 import 'dart:typed_data';
 import 'dart:convert';
@@ -32,30 +32,32 @@ class OfflineSignException implements Exception {
   String toString() => message;
 }
 
-/// 离线签名验证结果。
+/// 离线签名验证结果。 / Offline signature verification results.
 class OfflineSignVerification {
   const OfflineSignVerification({
     required this.decoded,
     required this.status,
     required this.actionLabel,
     this.rejectReason,
+    this.network,
   });
 
   final DecodedPayload? decoded;
   final SignDecisionStatus status;
   final String? actionLabel;
   final String? rejectReason;
+  final CitizenNetwork? network;
 
   bool get canSign => status == SignDecisionStatus.normal;
 }
 
-/// 公民钱包扫码签名只允许两种终态。
+/// 公民钱包扫码签名只允许两种终态。 / CitizenWallet scan signature only allows two final states.
 ///
-/// normal = 绿色,允许签名；reject = 红色,禁止签名。
-/// 不再保留“动作不匹配/解码失败”等独立状态,原因统一放入 rejectReason。
+/// normal = 绿色,允许签名；reject = 红色,禁止签名。 / Normal = green, signature allowed; reject = red, signature is prohibited.
+/// 不再保留“动作不匹配/解码失败”等独立状态,原因统一放入 rejectReason。 / Independent states such as "action mismatch/decoding failure" are no longer retained, and the reason is uniformly put into rejectReason.
 enum SignDecisionStatus { normal, reject }
 
-/// 离线签名执行服务。
+/// 离线签名执行服务。 / Offline signature execution service.
 class OfflineSignService {
   OfflineSignService({WalletManager? walletManager, QrSigner? signer})
       : _walletManager = walletManager ?? WalletManager(),
@@ -80,7 +82,7 @@ class OfflineSignService {
       );
     }
 
-    // Runtime 升级只在 QR 中携带 32B 待签摘要,原始 WASM call_data 留在生成端 session。
+    // Runtime 升级只在 QR 中携带 32B 待签摘要,原始 WASM call_data 留在生成端 session。 / The Runtime upgrade only carries the 32B to-sign summary in the QR, and the original WASM call_data is left in the generation session.
     if (QrActions.isRuntimeHashOnly(body.action)) {
       if (body.payloadBytes.length == 32) {
         return OfflineSignVerification(
@@ -97,8 +99,8 @@ class OfflineSignService {
       );
     }
 
-    // 注册局首次绑定/换绑域签名：严格解析完整授权模板，外层 e 必须等于模板
-    // expires_at；账户槽只能由当前所选账户原位替换。
+    // 注册局首次绑定/换绑域签名：严格解析完整授权模板，外层 e 必须等于模板 / The first binding/rebinding domain signature of the registry: strictly parse the complete authorization template, and the outer layer e must be equal to the template.
+    // expires_at；账户槽只能由当前所选账户原位替换。 / expires_at; the account slot can only be replaced by the currently selected account in place.
     if (QrActions.isSelfAccountDomainAction(body.action)) {
       final isOccupy = body.action == QrActions.citizenOccupy;
       final authorization = isOccupy
@@ -114,12 +116,12 @@ class OfflineSignService {
           rejectReason: '占号/换绑签名载荷无法解码，已拒绝签名',
         );
       }
-      if (authorization.genesisHash != ChainConstants.genesisHash) {
+      if (!ChainRegistry.isGenesisHash(authorization.genesisHash)) {
         return OfflineSignVerification(
           decoded: null,
           status: SignDecisionStatus.reject,
           actionLabel: qrActionLabel,
-          rejectReason: '签名载荷不属于正式创世链，已拒绝签名',
+          rejectReason: '签名载荷创世哈希格式无效，已拒绝签名',
         );
       }
       if (request.expiresAt != authorization.expiresAt) {
@@ -161,13 +163,28 @@ class OfflineSignService {
         decoded: decodedDomain,
         status: SignDecisionStatus.normal,
         actionLabel: qrActionLabel,
+        network: ChainRegistry.byGenesis(authorization.genesisHash),
       );
     }
 
-    var decoded = PayloadDecoder.decode(
-      body.payloadHex,
-      expectedAction: QrActions.actionKeyForCode(body.action),
-    );
+    // 目标链来自请求本身；绝不从账户地址显示设置推断。 / Resolve from request, never display preference.
+    final payloadContext = QrActions.isChainAction(body.action)
+        ? PayloadDecoder.readSigningPayloadContext(body.payloadBytes)
+        : null;
+    CitizenNetwork? network =
+        ChainRegistry.byGenesis(payloadContext?.genesisHash);
+    var decoded = PayloadDecoder.decode(body.payloadHex,
+        expectedAction: QrActions.actionKeyForCode(body.action),
+        network: network);
+    final domainGenesis = decoded?.fields['genesis_hash'] ??
+        decoded?.fields['chain_genesis_hash'];
+    if (network == null && domainGenesis != null) {
+      network = ChainRegistry.byGenesis(domainGenesis);
+      if (network != null)
+        decoded = PayloadDecoder.decode(body.payloadHex,
+            expectedAction: QrActions.actionKeyForCode(body.action),
+            network: network);
+    }
 
     if (body.action == QrActions.topup &&
         decoded != null &&
@@ -179,10 +196,16 @@ class OfflineSignService {
         rejectReason: '充值目标账户与签名账户不一致，已拒绝签名',
       );
     }
-    if (decoded != null && decoded.fields.containsKey('recipient_account_ids')) {
-      final accounts = jsonDecode(decoded.fields['recipient_account_ids']!) as List;
+    if (decoded != null &&
+        decoded.fields.containsKey('recipient_account_ids')) {
+      final accounts =
+          jsonDecode(decoded.fields['recipient_account_ids']!) as List;
       if (accounts.contains(body.signerPublicKeyHex)) {
-        return OfflineSignVerification(decoded: decoded, status: SignDecisionStatus.reject, actionLabel: qrActionLabel, rejectReason: '收款账户不能与付款账户相同，已拒绝签名');
+        return OfflineSignVerification(
+            decoded: decoded,
+            status: SignDecisionStatus.reject,
+            actionLabel: qrActionLabel,
+            rejectReason: '收款账户不能与付款账户相同，已拒绝签名');
       }
     }
     if (decoded == null) {
@@ -208,7 +231,7 @@ class OfflineSignService {
           rejectReason: '二维码已过期，已拒绝签名');
     }
 
-    // 自助换绑不携带链上期限；二维码会话仍由parseRequest与签名前复核到期时间。
+    // 自助换绑不携带链上期限；二维码会话仍由parseRequest与签名前复核到期时间。 / Self-service binding does not carry an on-chain period; the QR code session is still reviewed by parseRequest and the expiration time before signing.
     if (body.action == QrActions.cidRebind &&
         decoded.fields['current_account_id'] != body.signerPublicKeyHex) {
       return OfflineSignVerification(
@@ -231,12 +254,12 @@ class OfflineSignService {
           rejectReason: '链上交易必须携带完整 SigningPayload，已拒绝裸 call data',
         );
       }
-      if (signingContext.genesisHash != ChainConstants.genesisHash) {
+      if (!ChainRegistry.isGenesisHash(signingContext.genesisHash)) {
         return OfflineSignVerification(
           decoded: decoded,
           status: SignDecisionStatus.reject,
           actionLabel: qrActionLabel,
-          rejectReason: '交易不属于正式创世链，已拒绝签名',
+          rejectReason: '交易创世哈希格式无效，已拒绝签名',
         );
       }
       if (!ChainConstants.supportsTransactionVersion(
@@ -250,13 +273,14 @@ class OfflineSignService {
         );
       }
       final contextFields = <String, String>{
-        // 自助占号的 RuntimeCall 不含账户参数；外层请求指定实际签名/绑定账户。
-        // signParsedRequest 仍须逐字比较用户所选账户，展示不能代替该校验。
-        if (const {'transfer', 'batch', 'batch_all', 'force_batch'}.contains(decoded.action))
+        // 自助占号的 RuntimeCall 不含账户参数；外层请求指定实际签名/绑定账户。 / RuntimeCall of self-occupying number does not include account parameters; the outer request specifies the actual signature/binding account.
+        // signParsedRequest 仍须逐字比较用户所选账户，展示不能代替该校验。 / signParsedRequest still needs to compare the user's selected account word by word, and the display cannot replace the verification.
+        if (const {'transfer', 'batch', 'batch_all', 'force_batch'}
+            .contains(decoded.action))
           'account_id': body.signerPublicKeyHex,
         if (decoded.action == 'self_occupy_cid')
           'account_id': body.signerPublicKeyHex,
-        // call9的新账户来自交易origin，不能伪造为call参数或展示旧账户。
+        // call9的新账户来自交易origin，不能伪造为call参数或展示旧账户。 / The new account of call9 comes from the transaction origin and cannot be forged as a call parameter or display the old account.
         if (decoded.action == 'self_rebind_cid_account_id')
           'new_account_id': body.signerPublicKeyHex,
         'genesis_hash': signingContext.genesisHash,
@@ -273,15 +297,15 @@ class OfflineSignService {
         },
       );
     } else {
-      // 自定义签名域只要携带 genesis_hash，也必须与同一正式创世锚点严格相等。
+      // 自定义签名域保留原请求创世哈希，不套用中国链或地址显示网络。 / Preserve the request genesis.
       final payloadGenesisHash = decoded.fields['genesis_hash'];
       if (payloadGenesisHash != null &&
-          payloadGenesisHash != ChainConstants.genesisHash) {
+          !ChainRegistry.isGenesisHash(payloadGenesisHash)) {
         return OfflineSignVerification(
           decoded: decoded,
           status: SignDecisionStatus.reject,
           actionLabel: qrActionLabel,
-          rejectReason: '签名载荷不属于正式创世链，已拒绝签名',
+          rejectReason: '签名载荷创世哈希格式无效，已拒绝签名',
         );
       }
     }
@@ -418,6 +442,7 @@ class OfflineSignService {
       decoded: decoded,
       status: SignDecisionStatus.normal,
       actionLabel: decodedActionLabel,
+      network: network,
     );
   }
 
@@ -429,14 +454,14 @@ class OfflineSignService {
     return signParsedRequest(accountId: accountId, request: request);
   }
 
-  /// 按账户签名。签名主体是账户（accountId），QR 请求里的
-  /// `signerPublicKeyHex` 即指定该由哪个账户签，故此处只需按账户定位并逐字比对。
+  /// 按账户签名。签名主体是账户（accountId），QR 请求里的 / Sign by account. The main body of the signature is the account (accountId), and the QR request
+  /// `signerPublicKeyHex` 即指定该由哪个账户签，故此处只需按账户定位并逐字比对。 / `signerPublicKeyHex` specifies which account to sign, so here you only need to locate by account and compare word by word.
   Future<SignResponseEnvelope> signParsedRequest({
     required String accountId,
     required SignRequestEnvelope request,
   }) async {
     final body = request.body;
-    // 签名时再次校验过期
+    // 签名时再次校验过期 / Check the expiration again when signing.
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     if ((request.expiresAt ?? 0) <= now) {
       throw const OfflineSignException(
@@ -453,8 +478,8 @@ class OfflineSignService {
       );
     }
 
-    // 首次绑定/换绑:b.u 留空,账户由用户自选并填入授权模板的零槽,跳过 b.u 相等校验。
-    // 其余动作逐字核对所选 AccountId 与兼容字段 u，不把 PQ 账户哈希当作公钥。
+    // 首次绑定/换绑:b.u 留空,账户由用户自选并填入授权模板的零槽,跳过 b.u 相等校验。 / First binding/rebinding: b.u leave blank, the account is selected by the user and filled in the zero slot of the authorization template, skipping b.u equal check.
+    // 其余动作逐字核对所选 AccountId 与兼容字段 u，不把 PQ 账户哈希当作公钥。 / The rest of the actions check the selected AccountId word by word with the compatible field u, and do not treat the PQ account hash as a public key.
     if (!QrActions.isSelfAccountDomainAction(body.action) &&
         account.accountId != body.signerPublicKeyHex) {
       throw const OfflineSignException(
@@ -464,7 +489,7 @@ class OfflineSignService {
     }
 
     final verification = verifyPayload(request);
-    // 两色识别模型:只有 normal 绿色态才允许签名;reject 红色态绝不签名。
+    // 两色识别模型:只有 normal 绿色态才允许签名;reject 红色态绝不签名。 / Two-color identification model: only the normal green state is allowed to sign; the reject red state is never allowed to sign.
     switch (verification.status) {
       case SignDecisionStatus.normal:
         break;
@@ -525,7 +550,7 @@ class OfflineSignService {
     return _signer.buildResponse(
       request: request,
       signatureHex: '0x${_toHex(signature)}',
-      // 占号/换绑:请求 b.u 空,响应 b.u 用钱包自选账户带回,供 OnChina 取 account_id。
+      // 占号/换绑:请求 b.u 空,响应 b.u 用钱包自选账户带回,供 OnChina 取 account_id。 / Account number/change binding: request b.u empty, respond b.u to bring back with the wallet's self-selected account, for OnChina to take account_id.
       signerPublicKeyHexOverride:
           QrActions.isSelfAccountDomainAction(body.action)
               ? account.accountId
@@ -533,7 +558,7 @@ class OfflineSignService {
     );
   }
 
-  /// 把规范 AccountId 文本(0x + 64 hex)转成 32 字节,供授权模板原位填槽。
+  /// 把规范 AccountId 文本(0x + 64 hex)转成 32 字节,供授权模板原位填槽。 / Convert the standard AccountId text (0x + 64 hex) into 32 bytes for the authorization template to fill in the slot in place.
   Uint8List _accountIdBytes(String accountIdHex) {
     final hex = accountIdHex.startsWith('0x')
         ? accountIdHex.substring(2)

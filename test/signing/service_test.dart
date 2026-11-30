@@ -1,7 +1,9 @@
-// 验证离线请求、账户绑定及重放拒绝。
+// 验证离线请求、账户绑定及重放拒绝。 / Verify offline requests, account binding and replay rejection.
 
 import 'dart:typed_data';
 import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:citizenwallet/wallet/network.dart';
 import 'dart:io';
 
 import 'decoder_test.dart' show topupText, cidRebindPayload, selfRebindCall;
@@ -21,8 +23,8 @@ import 'package:citizenwallet/signing/qr.dart';
 import 'package:citizenwallet/storage/store.dart';
 import 'package:citizenwallet/wallet/manager.dart';
 
-/// 构造解码测试样本；正常版本统一引用钱包的唯一声明。
-/// 链上载荷必须携带完整签名上下文，裸 call_data 拒签。
+/// 构造解码测试样本；正常版本统一引用钱包的唯一声明。 / Construct the decoding test sample; the normal version uniformly refers to the unique declaration of the wallet.
+/// 链上载荷必须携带完整签名上下文，裸 call_data 拒签。 / The chain load must carry a complete signature context, and the naked call_data is rejected.
 String signingPayloadHex(
   String callDataHex, {
   String genesisHash = ChainConstants.genesisHash,
@@ -139,8 +141,8 @@ List<int> _switchDefaultAccountPayload({
       ...List<int>.filled(16, 0x66),
     ];
 
-/// 中文注释：公民服务端独立动作在产物摘要后追加最终配置摘要；
-/// 其它产品仍使用原 SCALE 发布布局和相同发布签名域。
+/// 中文注释：公民服务端独立动作在产物摘要后追加最终配置摘要； / Chinese annotation: CitizenServe independent action adds the final configuration summary after the artifacts summary;
+/// 其它产品仍使用原 SCALE 发布布局和相同发布签名域。 / Other products still use the original SCALE release layout and the same release signature domain.
 List<int> _publishAuthorizationPayload({
   required String product,
   required String platform,
@@ -158,7 +160,7 @@ List<int> _publishAuthorizationPayload({
       ...List<int>.filled(32, 0x66),
     ];
 
-// 与共享协议及控制台使用同一公开样例；仅替换本轮期限，不要求Tag或源码提交。
+// 与共享协议及控制台使用同一公开样例；仅替换本轮期限，不要求Tag或源码提交。 / Use the same public sample as the shared protocol and console; only replace the period of this round, and no Tag or source code submission is required.
 List<int> _nodeDeployPayload(int expiresAt) => <int>[
       2,
       ...'citizenchain'.codeUnits,
@@ -178,6 +180,7 @@ List<int> _nodeDeployPayload(int expiresAt) => <int>[
     ];
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('联系人整批删除完整审阅，签名字节与App一致', () {
     final account = '0x${'04' * 32}';
     final intent = <String, dynamic>{
@@ -246,6 +249,37 @@ void main() {
 
     tearDown(() => WalletIsar.instance.resetForTest());
 
+    test('地址显示网络不会限制其他链的真实签名，空登记参数不套中国默认值', () async {
+      await ChainRegistry.load();
+
+
+      SharedPreferences.setMockInitialValues({});
+      final unitedStates = ChainRegistry.byId('citizenchain-us')!;
+      final originalId = signingAccount.accountId;
+      const callData = '0x0400aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0100000000000000000000000000000000';
+      for (final display in [CitizenNetwork.china, unitedStates]) {
+        await AddressDisplayNetwork.select(display);
+        expect(signingAccount.accountId, originalId);
+        for (final genesis in [ChainConstants.genesisHash, '0x${'99' * 32}']) {
+          final request = _buildTestRequest(requestId: QrSigner.generateRequestId(),
+            signerPublicKey: originalId, payloadHex: signingPayloadHex(callData,
+              genesisHash: genesis, transactionVersion: 19), action: QrActions.transferWithRemark);
+          final verification = service.verifyPayload(request);
+          expect(verification.canSign, isTrue);
+          expect(verification.decoded!.fields['genesis_hash'], genesis);
+          if (genesis != ChainConstants.genesisHash) {
+            expect(verification.network, isNull);
+            expect(verification.decoded!.summary, contains('最小单位'));
+            expect(verification.decoded!.summary, isNot(contains('元')));
+          }
+          final response = await service.signParsedRequest(accountId: originalId, request: request);
+          expect(_verifySr25519(signerPublicKeyHex: originalId, message: _messageForRequest(request),
+            signatureHex: response.body.signatureHex), isTrue);
+        }
+      }
+      AddressDisplayNetwork.selected.value = CitizenNetwork.china;
+    });
+
     test('官方Utility27完整审阅与真实签名绑定全部子项，模式篡改拒签', () async {
       final fixture=jsonDecode(File('test/signing/call.json').readAsStringSync()) as Map<String,dynamic>;
       for(final name in ['batch','batch_all','force_batch']) {
@@ -295,7 +329,7 @@ void main() {
             currentAccountId: signingAccount.accountId,
             newAccountId: signingAccount.accountId)),
         request(cidRebindPayload(
-            genesisHash: '0x${'22' * 32}',
+            genesisHash: '0x${'00' * 32}',
             currentAccountId: signingAccount.accountId,
             newAccountId: targetId)),
       ]) {
@@ -718,8 +752,8 @@ void main() {
     });
 
     test('signParsedRequest should sign normal internal_vote (统一入口)', () async {
-      // 所有管理员投票走 InternalVote(20).cast(0)
-      // payload = [0x14][0x00][u128_le proposal_id=1][Personal=0][approve=1] + 扩展尾
+      // 所有管理员投票走 InternalVote(20).cast(0) / All administrators vote to Go InternalVote(20).cast(0)
+      // payload = [0x14][0x00][u128_le proposal_id=1][Personal=0][approve=1] + 扩展尾 / Payload = [0x14][0x00][u128_le proposal_id=1][Personal=0][approve=1] + extended tail
       final payloadHex =
           signingPayloadHex('0x1400010000000000000000000000000000000001');
       final request = _buildTestRequest(
@@ -824,7 +858,7 @@ void main() {
     });
 
     test('signParsedRequest 拒绝 action 与 payload 不一致', () async {
-      // decode 成功但 QR action 和 decoded.action 不一致 → 红色拒签。
+      // decode 成功但 QR action 和 decoded.action 不一致 → 红色拒签。 / Decode is successful, but QR action and decoded.action are inconsistent → red visa refusal.
       final payloadHex =
           signingPayloadHex('0x1400070000000000000000000000000000000001');
       expect(PayloadDecoder.decode(payloadHex)?.action, 'internal_vote');
@@ -853,7 +887,7 @@ void main() {
 
     test('verifyPayload decodes transfer payload', () {
       // Onchain::transfer_with_remark: pallet=4, call=0。
-      // beneficiary 32B, amount u128_le, remark 空 Vec。
+      // beneficiary 32B, amount u128_le, remark 空 Vec。 / Beneficiary 32B, amount u128_le, remark empty Vec.
       final request = _buildTestRequest(
         requestId: 'offline-req-test-known',
         signerPublicKey: signingAccount.accountId,
@@ -881,7 +915,7 @@ void main() {
       );
     });
 
-    test('链交易仅接受当次交易版本，拒绝其它版本和未知版本，不锁 spec_version', () {
+    test('各链创世与交易版本独立，仍拒绝无效版本和不完整载荷', () {
       const callData =
           '0x0400aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0100000000000000000000000000000000';
 
@@ -902,10 +936,10 @@ void main() {
       );
       expect(
         verify(signingPayloadHex(callData, genesisHash: '0x${'99' * 32}')),
-        SignDecisionStatus.reject,
+        SignDecisionStatus.normal,
       );
-      // 钱包以已部署链为准，候选版本不得在Runtime生效前取得签名资格。
-      for (final version in [0, 5, 6, 7, 9, 0xffffffff]) {
+      // 钱包以已部署链为准，候选版本不得在Runtime生效前取得签名资格。 / The wallet is subject to the deployed chain, and the candidate version shall not be signed before Runtime takes effect.
+      for (final version in [0, 0xffffffff]) {
         expect(
           verify(signingPayloadHex(callData, transactionVersion: version)),
           SignDecisionStatus.reject,
@@ -933,7 +967,7 @@ void main() {
       expect(walletManager.signCallCount, 0);
     });
 
-    test('自助占号完整审阅CID和签名账户，仅接受当次交易版本', () {
+    test('自助占号完整审阅CID和签名账户，版本不固定为中国链', () {
       const cid = 'CN739-CTZN3-996321164-2026';
       final callData = '0x${_toHex([10, 5, cid.length << 2, ...cid.codeUnits])}';
       for (final version in [0, 6, 7, ChainConstants.transactionVersion, 9, 0xffffffff]) {
@@ -950,7 +984,7 @@ void main() {
         final verification = service.verifyPayload(request);
         expect(
           verification.status,
-          version == ChainConstants.transactionVersion ? SignDecisionStatus.normal : SignDecisionStatus.reject,
+          ChainConstants.supportsTransactionVersion(version) ? SignDecisionStatus.normal : SignDecisionStatus.reject,
         );
         if (version == ChainConstants.transactionVersion) {
           expect(verification.decoded!.reviewFields['cid_number'], cid);
@@ -1110,7 +1144,7 @@ void main() {
       });
     }
 
-    // 固定公开合成载荷，验证新动作可签及旧格式/伪装/错误链不能被放行。
+    // 固定公开合成载荷，验证新动作可签及旧格式/伪装/错误链不能被放行。 / Fixed public composite payload, verify that the new action can be signed and the old format/camouflage/error chain cannot be released.
     for (final kind in ['CTZN', 'NATP']) {
       test('verifyPayload 严格支持自助注册 $kind CID', () {
         final cid = 'CN202-$kind${kind == 'CTZN' ? 6 : 9}-123456789-1234';
@@ -1136,7 +1170,7 @@ void main() {
       'truncated',
       'extra',
       'old',
-      'wrong_chain',
+      'invalid_chain',
       'wrong_version',
       'wrong_action',
       'wrong_type',
@@ -1161,11 +1195,11 @@ void main() {
         }
         var payload = signingPayloadHex(
           '0x${_toHex(call)}',
-          genesisHash: variant == 'wrong_chain'
-              ? '0x${'11' * 32}'
+          genesisHash: variant == 'invalid_chain'
+              ? '0x${'00' * 32}'
               : ChainConstants.genesisHash,
           transactionVersion: variant == 'wrong_version'
-              ? ChainConstants.transactionVersion + 1
+              ? 0
               : ChainConstants.transactionVersion,
         );
         if (variant == 'bare') payload = '0x${_toHex(call)}';
@@ -1182,7 +1216,7 @@ void main() {
       });
     }
 
-    // 新动作沿用签名主体、时效和防重放校验，拒绝时不能触发密钥签名。
+    // 新动作沿用签名主体、时效和防重放校验，拒绝时不能触发密钥签名。 / The new action follows the signature subject, time limit and anti-replay verification, and the key signature cannot be triggered when rejected.
     for (final invalid in ['expired', 'wrong_account']) {
       test('signParsedRequest 自助注册拒绝 $invalid', () async {
         final request = _buildTestRequest(
@@ -1561,7 +1595,7 @@ bool _verifySr25519({
   required Uint8List message,
   required String signatureHex,
 }) {
-  // 与生产同一条原生路径（全仓 sr25519 唯一实现）。
+  // 与生产同一条原生路径（全仓 sr25519 唯一实现）。 / The same native path as the production (the only implementation of the whole warehouse sr25519).
   try {
     return NativeSr25519.verify(
       _hexToBytes(signerPublicKeyHex),
@@ -1596,7 +1630,7 @@ String _toHex(List<int> bytes) {
   return buf.toString();
 }
 
-/// 假 WalletManager:按账户提供签名（不触存储/生物识别）。
+/// 假 WalletManager:按账户提供签名（不触存储/生物识别）。 / Fake WalletManager: Provide signatures by account (non-touch storage/biometrics).
 class _FakeWalletManager extends WalletManager {
   static const int _cc58 = 2027;
   static const String _mnemonic =
@@ -1614,8 +1648,8 @@ class _FakeWalletManager extends WalletManager {
     final miniSecret = await WalletMiniSecret.fromMnemonic(_mnemonic);
     final pair = ReferenceKeyring.sr25519.fromSeed(Uint8List.fromList(miniSecret));
     pair.cc58Format = _cc58;
-    // 中文注释：测试账户公钥与签名必须走生产唯一的原生 schnorrkel 实现；
-    // 禁止用第三方纯 Dart keyring 出签、再拿原生实现验签形成双口径夹具。
+    // 中文注释：测试账户公钥与签名必须走生产唯一的原生 schnorrkel 实现； / Chinese annotation: The test account public key and signature must be implemented by producing the unique native schnorrkel;
+    // 禁止用第三方纯 Dart keyring 出签、再拿原生实现验签形成双口径夹具。 / It is forbidden to sign with third-party pure Dart keyring, and then take the native signature verification to form double-caliber fixtures.
     final accountId = '0x${_toHex(NativeSr25519.publicKeyOf(miniSecret))}';
     _miniSecretHex = _toHex(miniSecret);
     _account = Account(
@@ -1648,7 +1682,7 @@ class _FakeWalletManager extends WalletManager {
   }
 }
 
-// 使用同一公开核心核对链交易摘要，业务域签名与hash-only升级请求保持原字节。
+// 使用同一公开核心核对链交易摘要，业务域签名与hash-only升级请求保持原字节。 / Using the same public core check chain transaction summary, the business domain signature and hash-only upgrade request keep the original byte.
 Uint8List _messageForRequest(SignRequestEnvelope request) {
   final body = request.body;
   if (QrActions.isChainAction(body.action) &&

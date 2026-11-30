@@ -1,4 +1,4 @@
-# 执行公民钱包iOS回归与构建，交付正式产物并维护本平台记录。
+# 执行公民钱包iOS回归与构建，交付正式产物并维护本平台记录。 / Perform CitizenWallet iOS regression testing and build, deliver release artifacts and maintain the records of this platform.
 
 name: 公民钱包·iOS
 run-name: 公民钱包·iOS·${{ github.run_number }}
@@ -67,6 +67,10 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 25.2.1
+      - name: 自动选择正式 CC58 最新版
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/build.mjs resolve-cc58 ios
       - name: 恢复官方缓存
         id: cache
         uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809
@@ -75,7 +79,7 @@ jobs:
         with:
           path: |
             build/cache/ios
-          key: citizenwallet-ios-official-25.2.1-1.97.1-3.47.2-${{ hashFiles('pubspec.lock', 'Podfile.lock', 'signing/Cargo.lock', 'package-lock.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: citizenwallet-ios-official-25.2.1-1.97.1-3.47.2-${{ hashFiles('pubspec.lock', 'Podfile.lock', 'signing/Cargo.lock', 'package-lock.json') }}-${{ env.CITIZENWALLET_CC58_COMMIT }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: citizenwallet-ios-official-25.2.1-1.97.1-3.47.2-${{ hashFiles('pubspec.lock', 'Podfile.lock', 'signing/Cargo.lock', 'package-lock.json') }}-
       - name: 核对官方Xcode
         run: |
@@ -94,8 +98,8 @@ jobs:
           set -euo pipefail
           node scripts/build.mjs prepare ios
           for fixture in test/signing/*.json; do cmp "$fixture" "../citizenchain/runtime/primitives/tests/fixtures/${fixture##*/}"; done
-          cargo test --locked --manifest-path signing/Cargo.toml
-          cargo build --locked --release --manifest-path signing/Cargo.toml
+          cargo test --locked --config "$CITIZENWALLET_CC58_CONFIG" --manifest-path "$CITIZENWALLET_SIGNER_MANIFEST"
+          cargo build --locked --release --config "$CITIZENWALLET_CC58_CONFIG" --manifest-path "$CITIZENWALLET_SIGNER_MANIFEST"
           cd "$PRODUCT_WORK/project"
           flutter analyze --fatal-infos --fatal-warnings --no-pub
           flutter test --no-pub --concurrency=1 --fail-fast
@@ -198,7 +202,7 @@ jobs:
           const {PRODUCT_WORK:work,PRODUCT_ARTIFACT:name,PRODUCT_VERSION:version,GITHUB_RUN_ID,GITHUB_RUN_ATTEMPT,GITHUB_SHA}=process.env;
           const dir=work+'/artifact/';
           const assets=['ipa'].map(ext=>{const file=name+'.'+ext, bytes=readFileSync(dir+file);return {name:file,label:'公民钱包·iOS·v'+version+'.'+ext,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};});
-          const proof=JSON.stringify({schema:1,product_id:'citizenwallet',platform:'ios',version,run_id:Number(GITHUB_RUN_ID),run_attempt:Number(GITHUB_RUN_ATTEMPT),source_sha:GITHUB_SHA,assets});
+          const proof=JSON.stringify({schema:1,product_id:'citizenwallet',platform:'ios',version,run_id:Number(GITHUB_RUN_ID),run_attempt:Number(GITHUB_RUN_ATTEMPT),source_sha:GITHUB_SHA,cc58:JSON.parse(readFileSync(work+'/cc58/release.json','utf8')),chains:JSON.parse(readFileSync(work+'/sdk-chains.json','utf8')),assets});
           writeFileSync(work+'/proof.json',proof);writeFileSync(dir+name+'.json',proof+'\n');
           JS
           cd "$PRODUCT_WORK/artifact"
@@ -239,7 +243,7 @@ jobs:
           gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$name" -f "sha=$GITHUB_SHA" > "$PRODUCT_WORK/tag.json"
           created_tag=1
           assets=("$PRODUCT_WORK"/artifact/*)
-          # 官方file#label语法保留中文显示名，实际附件文件名不触发GitHub重命名。
+          # 官方file#label语法保留中文显示名，实际附件文件名不触发GitHub重命名。 / The official file#label syntax retains the Chinese display name, and the actual attached file name does not trigger GitHub renaming.
           uploads=()
           for file in "${assets[@]}"; do uploads+=("$file#$name.${file##*.}"); done
           gh release create "$name" "${uploads[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --verify-tag --draft --title "$name" --notes-file "$PRODUCT_WORK/notes.md"
@@ -262,7 +266,7 @@ jobs:
           : "${APPSTORE_KEYID:?缺少APPSTORE_KEYID}"
           : "${APPSTORE_ISSUERID:?缺少APPSTORE_ISSUERID}"
           : "${APPSTORE_PRIVATEKEY:?缺少APPSTORE_PRIVATEKEY}"
-          # 私钥只写本轮签名现场，不进入正式附件；上传成败均立即删除。
+          # 私钥只写本轮签名现场，不进入正式附件；上传成败均立即删除。 / The private key should only be written in the signing workspace for this round, and not entered into the release attachments; both successful and unsuccessful uploads will be immediately deleted.
           export API_PRIVATE_KEYS_DIR="$PRODUCT_WORK/signing/appstore"
           mkdir "$API_PRIVATE_KEYS_DIR"
           trap 'rm -rf "$API_PRIVATE_KEYS_DIR"' EXIT

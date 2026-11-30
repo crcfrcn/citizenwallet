@@ -1,5 +1,5 @@
-# 独立 workspace 边界：本 crate 只服务 CitizenWallet 冷端，不并入 citizenchain
-# 链端 workspace（避免继承其 SDK 依赖与 lint 配置，也避免链端构建牵连冷钱包）。
+# 独立 workspace 边界：本 crate 只服务 CitizenWallet 冷端，不并入 citizenchain / Independent workspace boundary: This crate only serves the cold end of CitizenWallet, and is not included in the citizenchain.
+# 链端 workspace（避免继承其 SDK 依赖与 lint 配置，也避免链端构建牵连冷钱包）。 / Chain-end workspace (avoid inheriting its SDK dependencies and lint configuration, and also avoid chain-end construction involving cold wallets).
 [workspace]
 
 [package]
@@ -13,7 +13,7 @@ description = "CitizenWallet 冷钱包 sr25519 与 ML-DSA-65 离线签名库"
 
 [lib]
 path = "lib.rs"
-# 冷钱包永久离线，仅链接账户签名能力，不链接节点或轻客户端。
+# 冷钱包永久离线，仅链接账户签名能力，不链接节点或轻客户端。 / The cold wallet is permanently offline, only linking the account signature ability, not linking nodes or light clients.
 crate-type = ["cdylib", "staticlib"]
 name = "citizenwallet_signer"
 
@@ -27,18 +27,16 @@ zeroize = "=1.9.0"
 operation = ["mldsa/pq-only"]
 
 [profile.release]
-opt-level = "z"        # 冷钱包体积优先
+opt-level = "z"        # 冷钱包体积优先 / Cold wallet volume priority
 lto = true
 codegen-units = 1
-# 必须 unwind：citizen-signer 的 4 个 FFI 入口靠 `catch_unwind` 把内部 panic 兜成
-# 错误码；`panic = "abort"` 下 catch_unwind 形同虚设，panic 直接 abort 掉 App，
-# 「绝不 abort」的安全承诺就是假的。体积略增，换真实的 panic 兜底。
+# 必须 unwind：citizen-signer 的 4 个 FFI 入口靠 `catch_unwind` 把内部 panic 兜成 / Must unwind: The 4 FFI entrances of citizen-signer rely on `catch_unwind` to make the internal panic into
+# 错误码；`panic = "abort"` 下 catch_unwind 形同虚设，panic 直接 abort 掉 App， / Error code; catch_unwind under `panic = "abort"` is the same as virtual setting, panic directly abort the App,
+# 「绝不 abort」的安全承诺就是假的。体积略增，换真实的 panic 兜底。 / the promise never to abort would be false. Accept a slight size increase in exchange for actual panic containment.
 panic = "unwind"
-# 磁盘产物保留符号+行号，原生崩溃栈才能反解到 Rust 源码行（留档即符号服务器）。
-# APK/IPA 侧由各自打包配置分档剥离，策略与 CitizenApp 一致。
+# 磁盘产物保留符号+行号，原生崩溃栈才能反解到 Rust 源码行（留档即符号服务器）。 / Disk artifacts retain the symbol + line number, and the native crash stack can be reversed to the Rust source code line (the file is the symbol server).
+# APK/IPA 侧由各自打包配置分档剥离，策略与 CitizenApp 一致。 / The APK/IPA side is stripped by their respective packaging configurations, and the strategy is consistent with CitizenApp.
 strip = false
 debug = 1
 
-[patch.crates-io]
-# CC58 中国链地址注册表：固定组织维护的源码，保持 2027 与既有地址字节兼容。
-cc58 = { git = "https://github.com/crcfrcn/cc58.git", rev = "20e1bc040416442663e528ce4294dd0f23e15356" }
+# CC58 由 scripts/build.mjs 自动选择正式 Release，并在本轮构建配置中固定提交。

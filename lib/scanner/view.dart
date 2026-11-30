@@ -1,4 +1,4 @@
-// 展示摄像头预览，并向调用方交付一次二维码原始字符串。
+// 展示摄像头预览，并向调用方交付一次二维码原始字符串。 / Display the camera preview and deliver the original string of the QR code to the caller.
 
 import 'dart:async';
 import 'dart:io';
@@ -9,7 +9,7 @@ import 'package:citizenwallet/scanner/scanner.dart';
 import 'package:flutter/widgets.dart';
 import 'package:camera/camera.dart';
 
-/// 统一摄像头预览组件，只向调用方交付一次二维码原始字符串。
+/// 统一摄像头预览组件，只向调用方交付一次二维码原始字符串。 / The unified camera preview component only delivers the original string of the QR code to the caller once.
 class ScannerView extends StatefulWidget {
   const ScannerView({
     super.key,
@@ -86,7 +86,7 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
   }
 }
 
-// 相机包只负责采集和预览；相机帧与相册都交给同一ZXing-C++图像接口。
+// 相机包只负责采集和预览；相机帧与相册都交给同一ZXing-C++图像接口。 / The camera bag is only responsible for collection and preview; the camera frame and album are handed over to the same ZXing-C++ image interface.
 final class MobileScannerBackend implements ScannerDeviceBackend {
   final _preview = ValueNotifier<CameraController?>(null);
   ScannerCandidatesCallback? _onCandidates;
@@ -194,7 +194,7 @@ final class MobileScannerBackend implements ScannerDeviceBackend {
       final values = await QrImageReader.decode(luminance, width, height);
       if (!_disposed && _preview.value == owner) _onCandidates?.call(values);
     } on Object {
-      // 单帧读取失败继续采集，不切换其它识别引擎。
+      // 单帧读取失败继续采集，不切换其它识别引擎。 / If the single-frame reading fails, continue to collect without switching to other recognition engines.
     } finally {
       _decoding = false;
     }
