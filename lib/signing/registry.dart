@@ -126,8 +126,9 @@ class ChainRegistry {
       if (left.id == right.id) return 0;
       if (left.id == CitizenNetwork.china.id) return -1;
       if (right.id == CitizenNetwork.china.id) return 1;
-      if (left.hasAddressFormat && right.hasAddressFormat)
+      if (left.hasAddressFormat && right.hasAddressFormat) {
         return left.cc58Format!.compareTo(right.cc58Format!);
+      }
       if (left.hasAddressFormat) return -1;
       if (right.hasAddressFormat) return 1;
       return left.countryCode.compareTo(right.countryCode);

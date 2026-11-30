@@ -1108,7 +1108,9 @@ class PayloadDecoder {
                     ? 2
                     : count < 1073741824
                         ? 4
-                        : 5)) return null;
+                        : 5)) {
+      return null;
+    }
     offset += size;
     if (count > (bytes.length - offset) ~/ 51) return null;
     var total = BigInt.zero, fees = BigInt.zero;
@@ -1117,8 +1119,9 @@ class PayloadDecoder {
     for (var i = 0; i < count; i++) {
       if (offset + 51 > bytes.length ||
           bytes[offset] != PalletRegistry.onchainPallet ||
-          bytes[offset + 1] != PalletRegistry.transferWithRemarkCall)
+          bytes[offset + 1] != PalletRegistry.transferWithRemarkCall) {
         return null;
+      }
       offset += 2;
       final account = bytes.sublist(offset, offset + 32);
       offset += 32;
@@ -1126,8 +1129,9 @@ class PayloadDecoder {
       offset += 16;
       if (amount <= BigInt.zero) return null;
       final (length, lengthSize) = _decodeCompactU32(bytes, offset);
-      if (lengthSize == 0 || length > 99 || lengthSize != (length < 64 ? 1 : 2))
+      if (lengthSize == 0 || length > 99 || lengthSize != (length < 64 ? 1 : 2)) {
         return null;
+      }
       offset += lengthSize;
       if (offset + length > bytes.length) return null;
       final remark = utf8.decode(bytes.sublist(offset, offset + length),
@@ -1140,14 +1144,14 @@ class PayloadDecoder {
       accounts.add(_bytesToLowerHex(account));
       final cc58 = _address(account.toList());
       lines.add(
-          '第${i + 1}笔\n收款地址：$cc58\n金额：${_fenToYuan(amount)} ${_unit}\n备注：${remark.isEmpty ? "无" : remark}\n成功时手续费：${_fenToYuan(fee)} ${_unit}');
+          '第${i + 1}笔\n收款地址：$cc58\n金额：${_fenToYuan(amount)} $_unit\n备注：${remark.isEmpty ? "无" : remark}\n成功时手续费：${_fenToYuan(fee)} $_unit');
     }
     if (!_hasValidSigningTail(bytes, offset)) return null;
     final review = <String, String>{
       'transfers': lines.join('\n\n'),
       'transfer_count': count.toString(),
-      'amount_yuan': '${_fenToYuan(total)} ${_unit}',
-      'fee_yuan': '${_fenToYuan(fees)} ${_unit}（全部成功）',
+      'amount_yuan': '${_fenToYuan(total)} $_unit',
+      'fee_yuan': '${_fenToYuan(fees)} $_unit（全部成功）',
       'fee_policy': action == 'batch_all'
           ? '全部成功逐笔收费；任一笔失败，整批本金、手续费及分账回滚。'
           : action == 'force_batch'
@@ -1156,7 +1160,7 @@ class PayloadDecoder {
     };
     return DecodedPayload(
         action: action,
-        summary: '$count笔转账，本金${_fenToYuan(total)}${_unit}',
+        summary: '$count笔转账，本金${_fenToYuan(total)}$_unit',
         fields: {...review, 'recipient_account_ids': jsonEncode(accounts)},
         reviewFields: review);
   }
@@ -1181,8 +1185,9 @@ class PayloadDecoder {
 
     // remark: BoundedVec<u8>
     final (remarkLen, remarkLenSize) = _decodeCompactU32(bytes, offset);
-    if (remarkLenSize == 0 || remarkLen > 99 || amountFen <= BigInt.zero)
+    if (remarkLenSize == 0 || remarkLen > 99 || amountFen <= BigInt.zero) {
       return null;
+    }
     offset += remarkLenSize;
     if (offset + remarkLen > bytes.length) return null;
     if (!_hasValidSigningTail(bytes, offset + remarkLen)) return null;
@@ -1199,13 +1204,13 @@ class PayloadDecoder {
     return DecodedPayload(
       action: 'transfer',
       summary:
-          '转账 $amountYuan ${_unit} 给 ${_truncateAddress(toAddress)}$remarkSuffix',
+          '转账 $amountYuan $_unit 给 ${_truncateAddress(toAddress)}$remarkSuffix',
       fields: {
         'recipient_account_id': _bytesToLowerHex(toAccountId),
-        'amount_yuan': '$amountYuan ${_unit}',
+        'amount_yuan': '$amountYuan $_unit',
         'remark': remark,
         'fee_yuan':
-            '${_fenToYuan(_transferFee(amountFen, remarkLen > 0))} ${_unit}',
+            '${_fenToYuan(_transferFee(amountFen, remarkLen > 0))} $_unit',
         'fee_policy': '仅转账成功收费，失败本金、手续费及分账一起回滚。',
       },
     );
@@ -1262,7 +1267,7 @@ class PayloadDecoder {
     return DecodedPayload(
       action: 'propose_transfer',
       summary:
-          '${actorCidNumber == null ? '个人多签' : '机构 $actorCidNumber'}提案转账 $amountYuan ${_unit} 给 ${_truncateAddress(beneficiary)}',
+          '${actorCidNumber == null ? '个人多签' : '机构 $actorCidNumber'}提案转账 $amountYuan $_unit 给 ${_truncateAddress(beneficiary)}',
       fields: <String, String>{
         if (actorCidNumber != null) 'actor_cid_number': actorCidNumber,
         if (proposerRoleCode != null) 'proposer_role_code': proposerRoleCode,
@@ -1279,7 +1284,7 @@ class PayloadDecoder {
                 'actor_cid_number': actorCidNumber,
               }),
         'beneficiary_account_id': beneficiary,
-        'amount_yuan': '$amountYuan ${_unit}',
+        'amount_yuan': '$amountYuan $_unit',
         'remark': remark,
       },
     );
@@ -1891,12 +1896,12 @@ class PayloadDecoder {
 
     return DecodedPayload(
       action: 'propose_issuance',
-      summary: '决议发行 $amountYuan ${_unit}（$allocLen 项分配）',
+      summary: '决议发行 $amountYuan $_unit（$allocLen 项分配）',
       fields: {
         'actor_cid_number': actorCidNumber,
         'proposer_role_code': roleRead.$1,
         'reason': reason,
-        'amount_yuan': '$amountYuan ${_unit}',
+        'amount_yuan': '$amountYuan $_unit',
         'allocation_count': allocLen.toString(),
       },
     );
@@ -2283,14 +2288,14 @@ class PayloadDecoder {
     return DecodedPayload(
       action: 'propose_create_personal',
       summary:
-          '创建个人多签「$accountName」（$adminsLen 管理员，普通阈值 $regularThreshold，注册全员同意，入金 $amountYuan ${_unit}）',
+          '创建个人多签「$accountName」（$adminsLen 管理员，普通阈值 $regularThreshold，注册全员同意，入金 $amountYuan $_unit）',
       fields: {
         'account_name': accountName,
         'admins': _adminMachineValue(admins),
         'admins_len': adminsLen.toString(),
         'regular_threshold': '$regularThreshold/$adminsLen',
         'create_threshold': '$adminsLen/$adminsLen',
-        'amount_yuan': '$amountYuan ${_unit}',
+        'amount_yuan': '$amountYuan $_unit',
       },
       reviewFields: {
         'account_name': accountName,
@@ -2298,7 +2303,7 @@ class PayloadDecoder {
         'admins_len': adminsLen.toString(),
         'regular_threshold': '$regularThreshold/$adminsLen',
         'create_threshold': '$adminsLen/$adminsLen',
-        'amount_yuan': '$amountYuan ${_unit}',
+        'amount_yuan': '$amountYuan $_unit',
       },
     );
   }
@@ -2394,7 +2399,7 @@ class PayloadDecoder {
     }
     return DecodedPayload(
       action: 'propose_safety_fund_transfer',
-      summary: '安全基金转账 $amountYuan ${_unit} 给 ${_truncateAddress(beneficiary)}',
+      summary: '安全基金转账 $amountYuan $_unit 给 ${_truncateAddress(beneficiary)}',
       fields: {
         'actor_cid_number': actorRead.$1,
         'proposer_role_code': roleRead.$1,
@@ -2410,7 +2415,7 @@ class PayloadDecoder {
           {'actor_cid_number': actorRead.$1},
         ),
         'beneficiary_account_id': beneficiary,
-        'amount_yuan': '$amountYuan ${_unit}',
+        'amount_yuan': '$amountYuan $_unit',
         'remark': remark,
       },
     );
@@ -2439,7 +2444,7 @@ class PayloadDecoder {
     final amountYuan = _fenToYuan(amountFen);
     return DecodedPayload(
       action: 'propose_sweep_to_main',
-      summary: '机构 ${actorRead.$1} 费用账户划转 $amountYuan ${_unit}',
+      summary: '机构 ${actorRead.$1} 费用账户划转 $amountYuan $_unit',
       fields: {
         'actor_cid_number': actorRead.$1,
         'proposer_role_code': roleRead.$1,
@@ -2452,7 +2457,7 @@ class PayloadDecoder {
           'execution_fee_payer_description',
           {'actor_cid_number': actorRead.$1},
         ),
-        'amount_yuan': '$amountYuan ${_unit}',
+        'amount_yuan': '$amountYuan $_unit',
       },
     );
   }
@@ -2480,7 +2485,7 @@ class PayloadDecoder {
     final amountYuan = _fenToYuan(amountFen);
     return DecodedPayload(
       action: 'propose_destroy',
-      summary: '机构 ${actorRead.$1} 决议销毁 $amountYuan ${_unit}',
+      summary: '机构 ${actorRead.$1} 决议销毁 $amountYuan $_unit',
       fields: {
         'actor_cid_number': actorRead.$1,
         'proposer_role_code': roleRead.$1,
@@ -2493,7 +2498,7 @@ class PayloadDecoder {
           'execution_fee_payer_description',
           {'actor_cid_number': actorRead.$1},
         ),
-        'amount_yuan': '$amountYuan ${_unit}',
+        'amount_yuan': '$amountYuan $_unit',
       },
     );
   }
@@ -2642,8 +2647,9 @@ class PayloadDecoder {
     final tag = bytes[offset];
     offset += 1;
     if (tag == 0) return offset; // None
-    if (tag != 1)
+    if (tag != 1) {
       return -1; // 非法 Option tag → 红色拒签 / Illegal Option tag → Red visa refusal
+    }
     return _skipBoundedBytes(bytes, offset);
   }
 
@@ -3335,7 +3341,7 @@ class PayloadDecoder {
     );
   }
 
-  /// call9 = CID + revision:u64 + Vec<原账户签名>，后接完整交易签名尾。 / Call9 = CID + revision:u64 + Vec<original account signature>, followed by the complete transaction signature end.
+  /// call9 = CID + revision:u64 + `Vec<原账户签名>`，后接完整交易签名尾。 / Call9 = CID + revision:u64 + `Vec<original account signature>`, followed by the complete transaction signature end.
   static DecodedPayload? _decodeSelfRebindCidAccountId(Uint8List bytes) {
     if (bytes.length < 3 || (bytes[2] & 3) != 0) return null;
     final cid = _readCidNumber(bytes, 2);
@@ -3726,8 +3732,8 @@ class PayloadDecoder {
     final amountYuan = _fenToYuan(amountFen);
     return DecodedPayload(
       action: action,
-      summary: '$summaryPrefix $amountYuan ${_unit}',
-      fields: {'amount_yuan': '$amountYuan ${_unit}'},
+      summary: '$summaryPrefix $amountYuan $_unit',
+      fields: {'amount_yuan': '$amountYuan $_unit'},
     );
   }
 
@@ -4029,7 +4035,7 @@ class PayloadDecoder {
       return null;
     }
     final priceText =
-        '${_fenToYuan(expectedPriceFen)} ${_unit}（$expectedPriceFen 分）';
+        '${_fenToYuan(expectedPriceFen)} $_unit（$expectedPriceFen 分）';
     fields['expected_price_fen'] = priceText;
     return DecodedPayload(
       action: action,
@@ -4094,7 +4100,7 @@ class PayloadDecoder {
         final priceFen = _readU128Le(bytes, offset);
         offset += 16;
         if (priceFen <= BigInt.zero) return null;
-        priceTexts.add('$period ${_fenToYuan(priceFen)} ${_unit}（$priceFen 分）');
+        priceTexts.add('$period ${_fenToYuan(priceFen)} $_unit（$priceFen 分）');
       }
       tierLines.add('${tierRead.$1} / ${nameRead.$1}：${priceTexts.join('、')}');
     }
@@ -4167,7 +4173,7 @@ class PayloadDecoder {
     if (newPriceFen <= BigInt.zero || !_hasCallDataEnd(bytes, offset)) {
       return null;
     }
-    final priceText = '${_fenToYuan(newPriceFen)} ${_unit}（$newPriceFen 分）';
+    final priceText = '${_fenToYuan(newPriceFen)} $_unit（$newPriceFen 分）';
     return DecodedPayload(
       action: 'propose_set_platform_price',
       summary: '由 ${actorRead.$1} 发起$membershipLabel调价提案：$priceText',
@@ -4237,7 +4243,9 @@ class PayloadDecoder {
                     ? 2
                     : nonceValue < (BigInt.one << 30)
                         ? 4
-                        : 5)) return false;
+                        : 5)) {
+      return false;
+    }
     offset += nonceSize;
     // ChargeTransactionPayment: Compact<u128> tip
     final (tipValue, tipSize) = _decodeCompactBigInt(bytes, offset);

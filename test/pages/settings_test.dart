@@ -232,12 +232,21 @@ void _registerNetwork() {
           final boundary = boundaryKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
           final image = await boundary.toImage();
           final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-          final file = File('build/'+name+'.png');await file.parent.create(recursive: true);
+          final file = File('build/$name.png');await file.parent.create(recursive: true);
           await file.writeAsBytes(bytes!.buffer.asUint8List());image.dispose();
         });
       }
       await screenshot('network-settings');
       await tester.tap(find.text('选择网络'));
+      await tester.pumpAndSettle();
+      expect(find.text('请输入国家或编号搜索'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '不存在的国家');
+      await tester.pumpAndSettle();
+      expect(find.text('未找到匹配网络'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '1');
+      await tester.pumpAndSettle();
+      expect(find.text('美国公民链'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '美国');
       await tester.pumpAndSettle();
       expect(find.text('美国公民链'), findsOneWidget);
       expect(ChainRegistry.networks.length, 195);

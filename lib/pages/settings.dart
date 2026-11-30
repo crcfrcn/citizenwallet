@@ -141,50 +141,87 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _chooseNetwork() async {
+    var query = '';
     final chosen = await showModalBottomSheet<CitizenNetwork>(
       context: context,
       isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.sizeOf(sheetContext).height * 0.7,
-          child: Column(children: [
-            const Padding(
-                padding: EdgeInsets.all(20),
-                child: Text('选择网络',
-                    style:
-                        TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
-            Expanded(
-                child: ListView.builder(
-              itemCount: ChainRegistry.networks.length,
-              itemBuilder: (_, index) {
-                final network = ChainRegistry.networks[index];
-                final selected =
-                    network.id == AddressDisplayNetwork.selected.value.id;
-                return ListTile(
-                  title: Text(network.title),
-                  subtitle: Text(network.hasAddressFormat
-                      ? '${network.countryCode} · CC58 ${network.cc58Format}'
-                      : '${network.countryCode} · 待完善：链规缺少 CC58 编号'),
-                  selected: selected,
-                  trailing: selected ? const Icon(Icons.check_rounded) : null,
-                  enabled: network.hasAddressFormat,
-                  onTap: network.hasAddressFormat
-                      ? () => Navigator.of(sheetContext).pop(network)
-                      : null,
-                );
-              },
-            )),
-          ]),
-        ),
-      ),
+      builder: (sheetContext) =>
+          StatefulBuilder(builder: (context, updateSearch) {
+        final networks = ChainRegistry.networks
+            .where((network) =>
+                query.isEmpty ||
+                network.title.toLowerCase().contains(query) ||
+                network.name.toLowerCase().contains(query) ||
+                network.countryCode.toLowerCase().contains(query) ||
+                (network.cc58Format?.toString().contains(query) ?? false))
+            .toList();
+        return SafeArea(
+          child: SizedBox(
+            height: (MediaQuery.sizeOf(sheetContext).height * 0.7 + 72)
+                .clamp(0.0, MediaQuery.sizeOf(sheetContext).height * 0.95),
+            child: Column(children: [
+              const SizedBox(height: 10),
+              Center(
+                  child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                          color: AppTheme.textTertiary,
+                          borderRadius: BorderRadius.circular(2)))),
+              const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Text('选择网络',
+                      style: TextStyle(
+                          fontSize: 18, fontWeight: FontWeight.w600))),
+              Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: TextField(
+                    decoration: const InputDecoration(
+                        hintText: '请输入国家或编号搜索',
+                        prefixIcon: Icon(Icons.search_rounded),
+                        border: OutlineInputBorder()),
+                    onChanged: (value) => updateSearch(() {
+                      query = value.trim().toLowerCase();
+                    }),
+                  )),
+              if (networks.isEmpty)
+                const Expanded(child: Center(child: Text('未找到匹配网络')))
+              else
+                Expanded(
+                    child: ListView.builder(
+                  itemCount: networks.length,
+                  itemBuilder: (_, index) {
+                    final network = networks[index];
+                    final selected =
+                        network.id == AddressDisplayNetwork.selected.value.id;
+                    return ListTile(
+                      title: Text(network.title),
+                      subtitle: Text(network.hasAddressFormat
+                          ? '${network.countryCode} · CC58 ${network.cc58Format}'
+                          : '${network.countryCode} · 待完善：链规缺少 CC58 编号'),
+                      selected: selected,
+                      trailing:
+                          selected ? const Icon(Icons.check_rounded) : null,
+                      enabled: network.hasAddressFormat,
+                      onTap: network.hasAddressFormat
+                          ? () => Navigator.of(sheetContext).pop(network)
+                          : null,
+                    );
+                  },
+                )),
+            ]),
+          ),
+        );
+      }),
     );
     if (chosen == null) return;
     try {
       await AddressDisplayNetwork.select(chosen);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('网络选择保存失败，请重试')));
+      }
     }
   }
 
@@ -212,9 +249,24 @@ class _SettingsPageState extends State<SettingsPage> {
                     valueListenable: AddressDisplayNetwork.selected,
                     builder: (context, network, child) => ListTile(
                       minTileHeight: 72,
-                      leading: const Icon(Icons.public_rounded),
-                      title: const Text('选择网络'),
-                      subtitle: const Text('仅影响账户地址显示，不影响签名'),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 14),
+                      leading: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                              color: AppTheme.primary.withAlpha(20),
+                              borderRadius: BorderRadius.circular(8)),
+                          child: const Icon(Icons.public_rounded,
+                              size: 20, color: AppTheme.primaryLight)),
+                      title: const Text('选择网络',
+                          style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                              color: AppTheme.textPrimary)),
+                      subtitle: const Text('仅影响账户地址显示，不影响签名',
+                          style: TextStyle(
+                              fontSize: 12, color: AppTheme.textTertiary)),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                         ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 120),

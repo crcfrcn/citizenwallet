@@ -180,10 +180,11 @@ class OfflineSignService {
         decoded?.fields['chain_genesis_hash'];
     if (network == null && domainGenesis != null) {
       network = ChainRegistry.byGenesis(domainGenesis);
-      if (network != null)
+      if (network != null) {
         decoded = PayloadDecoder.decode(body.payloadHex,
             expectedAction: QrActions.actionKeyForCode(body.action),
             network: network);
+      }
     }
 
     if (body.action == QrActions.topup &&

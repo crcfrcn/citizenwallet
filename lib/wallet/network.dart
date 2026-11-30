@@ -19,8 +19,9 @@ class AddressDisplayNetwork {
 
   static Future<void> select(CitizenNetwork network) async {
     final registered = ChainRegistry.byId(network.id);
-    if (registered == null || !registered.hasAddressFormat)
+    if (registered == null || !registered.hasAddressFormat) {
       throw const FormatException('链规尚未配置 CC58 编号');
+    }
     final preferences = await SharedPreferences.getInstance();
     if (!await preferences.setString(preferenceKey, registered.id)) {
       throw StateError('网络选择保存失败');
