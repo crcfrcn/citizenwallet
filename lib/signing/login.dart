@@ -1,6 +1,7 @@
 // 解析登录签名请求，构造对应签名原文和响应二维码。 / Parse the login signature request and construct the corresponding original signature text and the response QR code.
 
 import 'dart:convert';
+import 'package:citizen_protocol/review.dart' as protocol;
 
 import 'package:citizenwallet/protocol/qr.dart';
 import 'package:citizenwallet/protocol/envelope.dart';
@@ -88,15 +89,15 @@ LoginSignRequestEnvelope parseLoginSignRequest(String raw) {
 }
 
 /// 构建用户签名消息(CitizenWallet 钱包用自己的私钥签这串)。 / Build a user signature message (CitizenWallet wallet uses its own private key to sign this string).
-String buildSignMessage(LoginSignRequestEnvelope c, String signerPublicKey) {
-  return buildSignatureMessage(
-    kind: QrKind.signResponse,
-    id: c.id!,
-    system: _loginSystem(c),
-    expiresAt: c.expiresAt,
-    principal: signerPublicKey,
-  );
-}
+String buildSignMessage(LoginSignRequestEnvelope c, String signerPublicKey) =>
+    utf8.decode(protocol.qrSigningBytes(
+        protocol.SignReviewRequest(
+            action: c.body.action,
+            payloadBytes: c.body.payloadBytes,
+            signerAccountId: c.body.signerPublicKeyHex,
+            expiresAt: c.expiresAt,
+            requestId: c.id),
+        accountId: signerPublicKey));
 
 /// 从签名结果构建 QR_V1 k=2 登录签名响应 envelope。 / Build QR_V1 k=2 login signature response envelope from the signature result.
 LoginSignResponseEnvelope buildLoginSignResponse({

@@ -1,13 +1,14 @@
 // 编解码并校验QR_V1信封，限制码型及临时请求有效期。 / Code and verify the QR_V1 envelope, limit the code type and the validity of the temporary request.
 
 import 'dart:convert';
+import 'package:citizen_protocol/review.dart' show maxQrRequestLifetimeSeconds;
+export 'package:citizen_protocol/review.dart' show maxQrRequestLifetimeSeconds;
 import 'package:citizenwallet/protocol/identity.dart';
 import 'package:citizenwallet/protocol/qr_bodies.g.dart';
 import 'package:citizenwallet/protocol/qr.dart';
 import 'package:citizenwallet/protocol/sign.dart';
 
 /// 临时签名请求统一使用300秒上限，供登录、离线签名和MLS绑定共用。 / Temporary signature requests use a unified upper limit of 300 seconds for login, offline signature and MLS binding.
-const int maxQrRequestLifetimeSeconds = 300;
 
 bool isQrRequestExpiryValid(int expiresAt, int nowSeconds) =>
     expiresAt > nowSeconds &&

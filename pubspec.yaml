@@ -7,6 +7,8 @@ environment:
   sdk: ">=3.3.0 <4.0.0"
 
 dependencies:
+  citizen_protocol:
+    path: ../citizenchain/crates/protocol
   flutter:
     sdk: flutter
   # 密钥派生 + 签名 / Key derivation + signature

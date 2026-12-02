@@ -169,6 +169,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.0.4"
+  citizen_protocol:
+    dependency: "direct main"
+    description:
+      path: "../citizenchain/crates/protocol"
+      relative: true
+    source: path
+    version: "1.0.0"
   clock:
     dependency: transitive
     description:

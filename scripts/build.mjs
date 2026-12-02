@@ -108,6 +108,16 @@ function prepare(platform){
  run(flutterBin,['create','--no-pub','--platforms='+platform,'--project-name=citizenwallet','--org=com.crcfrcn','.'],process.env,project);
  for(const name of ['pubspec.yaml','pubspec.lock'])copy(join(root,name),join(project,name));
  bundleChains(project,chainSource);
+ const declared=/  citizen_protocol:\n    path: ([^\n]+)/u.exec(readFileSync(join(root,'pubspec.yaml'),'utf8'))?.[1];
+ if(!declared)throw Error('钱包缺少公共Dart协议声明');
+ const protocol=resolve(root,declared);
+ for(const name of ['pubspec.yaml','lib'])copy(join(protocol,name),join(project,'protocol',name));
+ const pub=join(project,'pubspec.yaml');writeFileSync(pub,readFileSync(pub,'utf8').replace(/(  citizen_protocol:\n    path:) [^\n]+/u,'$1 protocol'));
+ const lock=join(project,'pubspec.lock'),original=readFileSync(lock,'utf8');
+ const records=value=>value.replace(/^  citizen_protocol:\n(?: {4}.*\n)*/m,'').split(/\r?\n/).filter(v=>v.trim()).join('\n');
+ run(flutterBin,['pub','get',...(ci?[]:['--offline'])],process.env,project);
+ if(records(original)!==records(readFileSync(lock,'utf8')))throw Error('公共协议装配改变其它钱包锁定依赖');
+
  const files=JSON.parse(readFileSync(join(root,platform,'inputs.json'),'utf8')).files;
  for(const [name,value] of Object.entries(files)){
   let dest=name;

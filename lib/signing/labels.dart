@@ -3,7 +3,7 @@
 import 'dart:typed_data';
 import 'package:citizenwallet/helpers/format.dart';
 import 'package:citizenwallet/protocol/qr_action_registry.g.dart';
-import 'package:citizenwallet/signing/registry.dart';
+import 'package:citizen_protocol/review.dart' show ReviewNetwork;
 import 'package:citizenwallet/protocol/cc58.dart';
 
 /// 交易 action 英文标识 → 中文显示名映射。 / Transaction action English logo → Chinese display name mapping.
@@ -38,7 +38,7 @@ String? actionLabelForQrAction(int actionCode) {
 ///   AccountId在登记前缀可用时转成CC58；资料不足则保留hex，不猜国家。 / Format AccountId as CC58 only with a registered prefix; otherwise retain hex without guessing a country.
 ///   公钥字段(`*_public_key`)、哈希字段(`*_hash`)按明确标注保持 0x hex 不转。 / The public key field (`*_public_key`) and the hash field (`*_hash`) keep 0x hex without turning according to the explicit annotation.
 /// 调用方按字段选择网络；跨链接收地址不能误套发送链前缀。 / Callers select the field network; cross-chain recipients must not inherit the sending prefix.
-String fieldValueText(String key, String value, {CitizenNetwork? network}) {
+String fieldValueText(String key, String value, {ReviewNetwork? network}) {
   if (key == 'approve') return value == 'true' ? '赞成' : '反对';
   if (_isAccountIdKey(key) && network?.cc58Format != null) {
     final cc58 = _accountHexToCc58OrNull(value, network!.cc58Format!);
