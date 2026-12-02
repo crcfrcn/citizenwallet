@@ -7,7 +7,7 @@ import {join,dirname} from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {describeAction,platforms,repository} from '../scripts/config.mjs';
-import {resolveCc58,bundleSdkChains} from '../scripts/build.mjs';
+import {resolveCc58,bundleChains} from '../scripts/build.mjs';
 const root=dirname(import.meta.dirname);
 
 function workflowStep(platform,name){
@@ -46,7 +46,7 @@ test('两平台准确SHA、ASCII附件及中文label生效，损坏附件和默�
   const parent=join(root,'build/test');mkdirSync(parent,{recursive:true});const work=mkdtempSync(join(parent,'release-'));t.after(()=>rmSync(work,{recursive:true,force:true}));
   const version='1.2.3',title=`公民钱包·${platforms[target]}·v${version}`,base=`citizenwallet-${target}-v${version}`,output=join(work,'artifact');mkdirSync(output);
   for(const suffix of target==='ios'?['ipa']:['apk','aab'])writeFileSync(join(output,base+'.'+suffix),'synthetic '+suffix);
-  writeFileSync(join(work,'sdk-chains.json'),JSON.stringify({repository:'crcfrcn/citizensdk',commit:'c'.repeat(40),chains_sha256:'d'.repeat(64),country_count:195,local_changes:false}));
+  writeFileSync(join(work,'chains.json'),JSON.stringify({repository:'crcfrcn/citizenchain',commit:'c'.repeat(40),chains_sha256:'d'.repeat(64),country_count:195,local_changes:false}));
   mkdirSync(join(work,'cc58'));writeFileSync(join(work,'cc58/release.json'),JSON.stringify({repository:'crcfrcn/cc58',tag:'v1.53.0',commit:'a'.repeat(40),crate_sha256:'b'.repeat(64)}));
   const settings={PRODUCT_WORK:work,PRODUCT_VERSION:version,PRODUCT_ARTIFACT:base,GITHUB_RUN_ID:'42',GITHUB_RUN_ATTEMPT:'1',GITHUB_RUN_NUMBER:'42',GITHUB_SHA:'a'.repeat(40)};
   shell(workflowStep(target,'装配并核对正式附件'),settings);
@@ -172,6 +172,7 @@ test('设置页只显示设备已安装版本，版本初值只有pubspec一处'
 
 test('CC58 仅解析正式Rust发布，不读取网络登记表；拒绝预发布及损坏附件',async()=>{
  const commit='a'.repeat(40),crate=Buffer.from('synthetic Rust crate');
+ const read=file=>String(file).endsWith('Cargo.lock') ? `[[package]]\nname = "cc58"\nversion = "1.99.0"\nsource = "git+https://github.com/crcfrcn/cc58.git?rev=${commit}#${commit}"\n` : `cc58 = { git = "https://github.com/crcfrcn/cc58.git", rev = "${commit}" }`;
  const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
  const manifest=Buffer.from(JSON.stringify({repository:'crcfrcn/cc58',tag:'v1.99.0',version:'1.99.0',source_sha:commit,
   verification:{run_id:42,head_sha:commit,conclusion:'success'},assets:[{name:'cc58-1.99.0.crate',sha256:hash(crate)}]}));
@@ -179,7 +180,7 @@ test('CC58 仅解析正式Rust发布，不读取网络登记表；拒绝预发�
   const calls=[];
   const fetchImpl=async url=>{
    calls.push(url);
-   if(url.endsWith('/releases/latest'))return Response.json({tag_name:'v1.99.0',draft:false,prerelease:broken==='prerelease',assets:[
+   if(url.endsWith('/releases/tags/v1.99.0'))return Response.json({tag_name:'v1.99.0',draft:false,prerelease:broken==='prerelease',assets:[
     {name:'release-manifest.json',url:'https://api.github.com/manifest',digest:'sha256:'+hash(manifest)},
     {name:'cc58-1.99.0.crate',url:'https://api.github.com/crate',digest:'sha256:'+hash(crate)}]});
    if(url.includes('/git/ref/tags/'))return Response.json({object:{type:'commit',sha:broken==='tag'?'c'.repeat(40):commit}});
@@ -188,28 +189,30 @@ test('CC58 仅解析正式Rust发布，不读取网络登记表；拒绝预发�
    if(url.includes('/actions/runs/'))return Response.json({head_sha:commit,status:'completed',conclusion:broken==='run'?'failure':'success'});
    throw Error('Unexpected API '+url);
   };
-  if(broken)await assert.rejects(resolveCc58({fetchImpl}));
-  else{const resolved=await resolveCc58({fetchImpl});assert.equal(resolved.commit,commit);assert.equal(resolved.tag,'v1.99.0');assert.equal(resolved.crate_sha256,hash(crate));assert.equal(calls.filter(url=>url.endsWith('/releases/latest')).length,1);}
+  if(broken)await assert.rejects(resolveCc58({fetchImpl,read}));
+  else{const resolved=await resolveCc58({fetchImpl,read});assert.equal(resolved.commit,commit);assert.equal(resolved.tag,'v1.99.0');assert.equal(resolved.crate_sha256,hash(crate));assert.equal(calls.filter(url=>url.endsWith('/releases/tags/v1.99.0')).length,1);}
  }
+ await assert.rejects(resolveCc58({read:()=>'',fetchImpl:()=>assert.fail('锁缺失时不得请求网络')}),/声明与锁不一致/);
 });
 
 
-test('钱包直接引用SDK链规，安装包资源与SDK逐字节一致且不创建钱包chains目录',()=>{
- const source=join(root,'../citizensdk/chains');
+test('钱包原样交付公民链唯一完整链规且不维护源副本',()=>{
+ const source=join(root,'../citizenchain/chains');
  const original=readFileSync(join(root,'pubspec.yaml'),'utf8');
- assert.match(original,/    - \.\.\/citizensdk\/chains\//u);
+ assert.match(original,/    - assets\/chains\//u);
  assert.equal(existsSync(join(root,'chains')),false);
  const parent=join(root,'build/test');mkdirSync(parent,{recursive:true});
- const project=mkdtempSync(join(parent,'sdk-assets-'));
+ const project=mkdtempSync(join(parent,'chain-assets-'));
  try{
   writeFileSync(join(project,'pubspec.yaml'),original);
-  bundleSdkChains(project,source);
+  bundleChains(project,source);
   const files=readdirSync(source).filter(file=>file.endsWith('.json')).sort();
   assert.equal(files.length,195);
-  assert.deepEqual(readdirSync(join(project,'assets/citizensdk/chains')).sort(),files);
-  for(const file of files)assert.deepEqual(readFileSync(join(project,'assets/citizensdk/chains',file)),readFileSync(join(source,file)));
-  assert.match(readFileSync(join(project,'pubspec.yaml'),'utf8'),/    - assets\/citizensdk\/chains\//u);
+  assert.deepEqual(readdirSync(join(project,'assets/chains')).sort(),files);
+  for(const file of files)assert.deepEqual(readFileSync(join(project,'assets/chains',file)),readFileSync(join(source,file)));
+  assert.match(readFileSync(join(project,'pubspec.yaml'),'utf8'),/    - assets\/chains\//u);
   assert.equal(existsSync(join(project,'chains')),false);
+  assert.equal(existsSync(join(project,'lib/wallet/country.dart')),false);
   assert.equal(readFileSync(join(root,'pubspec.yaml'),'utf8'),original);
  }finally{rmSync(project,{recursive:true,force:true});}
 });

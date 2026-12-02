@@ -40,6 +40,7 @@ class OfflineSignVerification {
     required this.actionLabel,
     this.rejectReason,
     this.network,
+    this.recipientNetwork,
   });
 
   final DecodedPayload? decoded;
@@ -47,6 +48,9 @@ class OfflineSignVerification {
   final String? actionLabel;
   final String? rejectReason;
   final CitizenNetwork? network;
+
+  /// 跨链接收地址按目标链资料显示；未知时保留账户hex。 / Cross-chain receivers use destination metadata, retaining account hex when unknown.
+  final CitizenNetwork? recipientNetwork;
 
   bool get canSign => status == SignDecisionStatus.normal;
 }
@@ -70,8 +74,19 @@ class OfflineSignService {
     return _signer.parseRequest(raw);
   }
 
-  OfflineSignVerification verifyPayload(SignRequestEnvelope request) {
+  OfflineSignVerification verifyPayload(SignRequestEnvelope request,
+      {String? accountId}) {
     final body = request.body;
+    // 审阅页也核对所选账户，避免直到确认签名才发现错账户。 / Check the selected account during review, before confirmation.
+    if (accountId != null &&
+        !QrActions.isSelfAccountDomainAction(body.action) &&
+        accountId != body.signerPublicKeyHex) {
+      return const OfflineSignVerification(
+          decoded: null,
+          status: SignDecisionStatus.reject,
+          actionLabel: null,
+          rejectReason: '签名请求指定的账户与所选账户不一致，已拒绝签名');
+    }
     final qrActionLabel = actionLabelForQrAction(body.action);
     if (qrActionLabel == null) {
       return const OfflineSignVerification(
@@ -221,6 +236,16 @@ class OfflineSignService {
       );
     }
 
+    // 同钱包兑换到账不能转给别人；跨链同账户转账属于不同账本，允许。 / Same-wallet swaps cannot redirect proceeds; identical accounts across different ledgers are allowed.
+    if (const {'swap_exact_in', 'swap_exact_out'}.contains(decoded.action) &&
+        decoded.fields['recipient_account_id'] != body.signerPublicKeyHex) {
+      return OfflineSignVerification(
+          decoded: decoded,
+          status: SignDecisionStatus.reject,
+          actionLabel: qrActionLabel,
+          rejectReason: '兑换收款账户必须是当前签名账户');
+    }
+
     if ((body.action == QrActions.cidRebind ||
             body.action == QrActions.selfRebindCidAccountId) &&
         (request.expiresAt ?? 0) <=
@@ -276,8 +301,16 @@ class OfflineSignService {
       final contextFields = <String, String>{
         // 自助占号的 RuntimeCall 不含账户参数；外层请求指定实际签名/绑定账户。 / RuntimeCall of self-occupying number does not include account parameters; the outer request specifies the actual signature/binding account.
         // signParsedRequest 仍须逐字比较用户所选账户，展示不能代替该校验。 / signParsedRequest still needs to compare the user's selected account word by word, and the display cannot replace the verification.
-        if (const {'transfer', 'batch', 'batch_all', 'force_batch'}
-            .contains(decoded.action))
+        if (const {
+          'transfer',
+          'batch',
+          'batch_all',
+          'force_batch',
+          'crosschain_send',
+          'transfer_foreign',
+          'swap_exact_in',
+          'swap_exact_out'
+        }.contains(decoded.action))
           'account_id': body.signerPublicKeyHex,
         if (decoded.action == 'self_occupy_cid')
           'account_id': body.signerPublicKeyHex,
@@ -444,6 +477,9 @@ class OfflineSignService {
       status: SignDecisionStatus.normal,
       actionLabel: decodedActionLabel,
       network: network,
+      recipientNetwork: decoded.action == 'crosschain_send'
+          ? ChainRegistry.byGenesis(decoded.fields['destination_genesis_hash'])
+          : network,
     );
   }
 

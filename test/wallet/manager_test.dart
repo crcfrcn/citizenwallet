@@ -1,3 +1,4 @@
+import 'package:citizenwallet/signing/registry.dart';
 // 验证钱包生命周期、账户派生及机密清理。 / Verify the wallet lifecycle, account derivation and confidential cleaning.
 
 import 'dart:io';
@@ -160,6 +161,7 @@ final class _VaultRecord {
 }
 
 void main() {
+  setUpAll(ChainRegistry.load);
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   final hardwareVault = _HardwareVaultMock(binding.defaultBinaryMessenger);
   final manager = WalletManager();
@@ -408,8 +410,12 @@ void main() {
     final created = await manager.importWallet(kDevPhrase);
     final accountId = created.primaryAccount.accountId;
     final review = Uint8List.fromList(List<int>.filled(400, 0x55));
-    final signature = await manager.signForAccount(accountId, review, transactionReview: review);
-    final public = Uint8List.fromList(List<int>.generate(32, (i) => int.parse(accountId.substring(2 + i * 2, 4 + i * 2), radix: 16)));
+    final signature = await manager.signForAccount(accountId, review,
+        transactionReview: review);
+    final public = Uint8List.fromList(List<int>.generate(
+        32,
+        (i) =>
+            int.parse(accountId.substring(2 + i * 2, 4 + i * 2), radix: 16)));
     final message = NativeMldsa.reviewMessage(public, review);
     expect(NativeSr25519.verify(public, signature, message), isTrue);
     expect(NativeSr25519.verify(public, signature, review), isFalse);
@@ -693,7 +699,8 @@ void main() {
     final created = await manager.importWallet(kDevPhrase);
     final a1 = await manager.addAccount(created.wallet.masterId);
     await manager.addAccount(created.wallet.masterId); // //2
-    await manager.deleteAccount(a1.accountId); // 删 //1,留 0,2 / Delete //1, leave 0,2
+    await manager
+        .deleteAccount(a1.accountId); // 删 //1,留 0,2 / Delete //1, leave 0,2
 
     final a3 = await manager.addAccount(created.wallet.masterId);
     expect(a3.accountIndex, 3); // max(2)+1,不回填 1 / Max(2)+1, do not fill back 1
@@ -865,7 +872,8 @@ void main() {
       19890603,
       19890604,
     ]);
-    final reference = await ReferenceKeyring.sr25519.fromUri('$kDevPhrase//19890604');
+    final reference =
+        await ReferenceKeyring.sr25519.fromUri('$kDevPhrase//19890604');
     final refId =
         '0x${reference.bytes().map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
     expect(top.accountId, refId);

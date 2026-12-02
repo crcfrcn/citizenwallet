@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {appendFileSync,cpSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,lstatSync,rmSync,writeFileSync} from 'node:fs';
 import {dirname,join,resolve,sep} from 'node:path';
 import {homedir,tmpdir} from 'node:os';
-import {tools,cc58Repository,sdkRepository} from './config.mjs';
+import {tools,cc58Repository,chainRepository} from './config.mjs';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 
@@ -16,19 +16,25 @@ const flutterBin='flutter';
 let work,cc58,chainSource;
 
 // 只解析已经正式发布的完整Release；所有消费者复用同一个准确提交。 / Only a published full release is resolved. All consumers reuse this exact commit.
-export async function resolveCc58({fetchImpl=fetch}={}) {
+export async function resolveCc58({fetchImpl=fetch,read=readFileSync}={}) {
+ const declared=read(join(root,'signing/Cargo.toml'),'utf8').match(/^cc58\s*=\s*\{[^\n]+\}/mu)?.[0];
+ const expected=declared?.match(/rev\s*=\s*"([a-f0-9]{40})"/u)?.[1];
+ const entry=read(join(root,'signing/Cargo.lock'),'utf8').split('[[package]]').find(block=>/^\s*name = "cc58"/u.test(block));
+ const version=entry?.match(/^version = "((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))"/mu)?.[1];
+ if(!expected||!declared.includes(`git = "https://github.com/${cc58Repository}.git"`)||!version||
+   !entry.includes(`source = "git+https://github.com/${cc58Repository}.git?rev=${expected}#${expected}"`))throw Error('CC58正式依赖声明与锁不一致');
  const headers={Accept:'application/vnd.github+json',...(process.env.GH_TOKEN?{Authorization:'Bearer '+process.env.GH_TOKEN}:{})};
  const get=async path=>{
   const response=await fetchImpl('https://api.github.com/'+path,{headers,signal:AbortSignal.timeout(30000)});
   if(!response.ok)throw Error('CC58 正式版读取失败：'+response.status);
   return response.json();
  };
- const release=await get('repos/'+cc58Repository+'/releases/latest');
- if(release.draft!==false||release.prerelease!==false||!/^v\d+\.\d+\.\d+$/u.test(release.tag_name))throw Error('CC58 不是正式版本');
+ const release=await get('repos/'+cc58Repository+'/releases/tags/v'+version);
+ if(release.draft!==false||release.prerelease!==false||release.tag_name!=='v'+version)throw Error('CC58 不是指定的正式版本');
  const tag=release.tag_name;
  let object=(await get('repos/'+cc58Repository+'/git/ref/tags/'+encodeURIComponent(tag))).object;
  for(let i=0;object?.type==='tag'&&i<5;i++)object=(await get('repos/'+cc58Repository+'/git/tags/'+object.sha)).object;
- if(object?.type!=='commit'||!/^[a-f0-9]{40}$/u.test(object.sha))throw Error('CC58 Tag 未指向固定提交');
+ if(object?.type!=='commit'||object.sha!==expected)throw Error('CC58 Tag 未指向声明的固定提交');
  const commit=object.sha;
  const download=async name=>{
   const asset=release.assets?.find(asset=>asset.name===name);
@@ -51,26 +57,12 @@ export async function resolveCc58({fetchImpl=fetch}={}) {
  return {repository:cc58Repository,tag,commit,crate_sha256:digest};
 }
 
-// 显示标签来自CitizenSDK国家码；网络参数仍由SDK维护。 / Labels come from CitizenSDK country codes; network parameters stay in the SDK.
-export function chainLabels(directory=resolve(root,'../citizensdk/chains')){
- const labels={},names=new Intl.DisplayNames(['zh'],{type:'region'});
- for(const file of readdirSync(directory).filter(file=>file.endsWith('.json')).sort()){
-  const row=JSON.parse(readFileSync(join(directory,file),'utf8'));
-  const code=row.properties?.countryCode;
-  if(!/^[A-Z]{2}$/u.test(code??''))throw Error('链规缺少国家码：'+file);
-  labels[code]=names.of(code);
- }
- return '// 由公民 SDK chains/ 国家码生成的界面译名，不包含链参数。 / Country labels only.\nconst Map<String,String> countryNames = '+JSON.stringify(labels,null,2)+';\n';
-}
-
-export function bundleSdkChains(project,directory){
- // 打包只改变资源键；链配置文件始终来自CitizenSDK。 / Packaging changes the resource key only; chain files always come from CitizenSDK.
- copy(directory,join(project,'assets/citizensdk/chains'));
+export function bundleChains(project,directory){
+ // 原样交付公民链唯一完整JSON。 / Deliver the chain owner's complete original JSON.
+ copy(directory,join(project,'assets/chains'));
  const manifest=join(project,'pubspec.yaml');
  const declaration=readFileSync(manifest,'utf8');
- if(!declaration.includes('    - ../citizensdk/chains/'))throw Error('钱包必须直接声明公民 SDK 链规来源');
- put(manifest,declaration.replace('    - ../citizensdk/chains/','    - assets/citizensdk/chains/'));
- put(join(project,'lib/wallet/country.dart'),chainLabels(directory));
+ if(!declaration.includes('    - assets/chains/'))throw Error('钱包必须声明唯一完整链规资源');
 }
 
 function writeCc58(value){
@@ -87,31 +79,23 @@ export function prepareSigner(directory=join(work,'signer'),release=cc58,config=
  for(const file of ['Cargo.toml','Cargo.lock','lib.rs','sr25519.rs'])copy(join(root,'signing',file),join(directory,file));
  const manifest=join(directory,'Cargo.toml');
  put(manifest,readFileSync(manifest,'utf8').replace(/path = "(\.\.\/\.\.\/citizenchain\/[^"\n]+)"/gu,(_,path)=>'path = '+JSON.stringify(resolve(root,'signing',path))));
- run('cargo',['+'+tools.rust,'--config',config,'update','-p','cc58','--manifest-path',manifest]);
+ execFileSync('cargo',['+'+tools.rust,'--config',config,'metadata','--locked','--no-deps','--format-version','1','--manifest-path',manifest],{cwd:root,env:process.env,stdio:['ignore','ignore','inherit']});
  const lock=readFileSync(join(directory,'Cargo.lock'),'utf8');
  const entry=lock.split('[[package]]').find(block=>/^\s*name = "cc58"/u.test(block));
  if(!entry?.includes('#'+release.commit+'"'))throw Error('CC58 锁文件未固定本轮正式提交');
  if(ci&&process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,'CC58：`'+cc58.tag+'` · `'+cc58.commit+'`\n');
 }
-// 链规格归SDK所有；钱包只打包同一源码的构建快照。 / SDK owns chain specs. The wallet only packages a build snapshot of the same source.
-function prepareSdkChains(){
- const sdk=ci?join(work,'citizensdk'):resolve(root,'../citizensdk');
- if(ci){
-  run('git',['clone','--depth=1','--filter=blob:none','--sparse','https://github.com/'+sdkRepository+'.git',sdk]);
-  run('git',['-C',sdk,'sparse-checkout','set','chains']);
- }
- const directory=join(sdk,'chains');
- if(!existsSync(directory))throw Error('SDK 缺少 chains 链规目录，不能使用钱包副本代替');
+// 同一公民链源码同时提供签名协议和完整链规；不维护SDK来源分支。 / Use the declared chain owner for complete specifications.
+function prepareChains(){
+ const owner=resolve(root,'../citizenchain'),directory=join(work,'chains');
+ if(!existsSync(join(owner,'crates/chains/Cargo.toml')))throw Error('缺少声明的公民链公共链规模块');
+ run('cargo',['+'+tools.rust,'run','--locked','--release','--manifest-path',join(owner,'crates/chains/Cargo.toml'),'--bin','chains','--','export',directory]);
  const files=readdirSync(directory).filter(file=>file.endsWith('.json')).sort();
- if(!files.length)throw Error('SDK 链规目录为空');
- const digest=createHash('sha256');
- for(const file of files){digest.update(file+'\0');digest.update(readFileSync(join(directory,file)));}
- const commit=execFileSync('git',['-C',sdk,'rev-parse','HEAD'],{encoding:'utf8'}).trim();
- const localChanges=execFileSync('git',['-C',sdk,'status','--porcelain','--','chains'],{encoding:'utf8'}).trim().length>0;
- const receipt={repository:sdkRepository,commit,chains_sha256:digest.digest('hex'),country_count:files.length,local_changes:localChanges};
- writeFileSync(join(work,'sdk-chains.json'),JSON.stringify(receipt,null,2)+'\n');
- console.log('SDK chains '+JSON.stringify(receipt));
- chainSource=directory;
+ if(files.length!==195)throw Error('完整链规资源不齐');
+ const commit=execFileSync('git',['-C',owner,'rev-parse','HEAD'],{encoding:'utf8'}).trim();
+ const receipt={repository:chainRepository,commit,country_count:files.length};
+ writeFileSync(join(work,'chains.json'),JSON.stringify(receipt,null,2)+'\n');
+ console.log('Complete chains '+JSON.stringify(receipt));chainSource=directory;
 }
 function run(command,args,env=process.env,cwd=root){execFileSync(command,args,{cwd,env,stdio:'inherit'});}
 function put(file,value){mkdirSync(dirname(file),{recursive:true});writeFileSync(file,Array.isArray(value)?value.join(''):value);}
@@ -123,7 +107,7 @@ function prepare(platform){
  for(const name of ['pubspec.yaml','pubspec.lock','lib','icons'])copy(join(root,name),join(project,name));
  run(flutterBin,['create','--no-pub','--platforms='+platform,'--project-name=citizenwallet','--org=com.crcfrcn','.'],process.env,project);
  for(const name of ['pubspec.yaml','pubspec.lock'])copy(join(root,name),join(project,name));
- bundleSdkChains(project,chainSource);
+ bundleChains(project,chainSource);
  const files=JSON.parse(readFileSync(join(root,platform,'inputs.json'),'utf8')).files;
  for(const [name,value] of Object.entries(files)){
   let dest=name;
@@ -192,7 +176,7 @@ async function build(){try{
   cc58=JSON.parse(readFileSync(join(work,'cc58/release.json'),'utf8'));
   if(cc58.repository!==cc58Repository||!/^v\d+\.\d+\.\d+$/u.test(cc58.tag)||!/^([a-f0-9]{40})$/u.test(cc58.commit))throw Error('缺少本轮 CC58 解析结果');
  }else writeCc58(await resolveCc58());
- prepareSdkChains();
+ prepareChains();
  prepareSigner();
  const artifacts=[];
  for(const platform of platforms){

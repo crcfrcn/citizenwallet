@@ -1,3 +1,4 @@
+import 'package:citizenwallet/signing/registry.dart';
 // 验证钱包详情、备份保护及扫码请求的钱包归属边界。 / Verify the wallet details, backup protection and the wallet attribution boundary of the QR code request.
 
 import 'dart:async';
@@ -14,6 +15,7 @@ import 'package:citizenwallet/wallet/manager.dart';
 import 'package:citizenwallet/pages/scan.dart';
 
 void main() {
+  setUpAll(ChainRegistry.load);
   group('wallet', _registerWallet);
   group('scan', _registerScan);
 }

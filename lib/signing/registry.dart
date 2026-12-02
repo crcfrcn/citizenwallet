@@ -2,16 +2,14 @@
 
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:citizenwallet/protocol/qr_action_registry.g.dart';
 import 'package:flutter/services.dart' show rootBundle, AssetManifest;
-import 'package:citizenwallet/wallet/country.dart';
 
-/// 默认中国链参数保留原值；不作为通用签名的链限制。 / Defaults are not signing restrictions.
+/// CN仅为默认展示选择；身份资料读取公民链公共完整链规，不限制通用签名目标。 / CN is only the display default; complete shared chain specifications identify signing targets.
 class ChainConstants {
   const ChainConstants._();
-  static const int cc58Prefix = 2027;
-  static const String genesisHash =
-      '0x18847a5dfd263272f2e7727836fe6582f8c4463ff48609df7b96d5e4d9dd24dd';
-  static const int transactionVersion = 8;
+  static int get cc58Prefix => ChainRegistry.defaultNetwork.cc58Format!;
+  static String get genesisHash => ChainRegistry.defaultNetwork.genesisHash!;
   static bool supportsTransactionVersion(int version) =>
       version > 0 && version < 0xffffffff;
 }
@@ -25,32 +23,24 @@ class CitizenNetwork {
       this.genesisHash,
       this.tokenSymbol,
       this.tokenDecimals,
-      this.label});
+      required this.countryName});
   final String id, name, countryCode;
   final int? cc58Format;
-  final String? genesisHash, tokenSymbol, label;
+  final String? genesisHash, tokenSymbol;
+  final Map<String, String> countryName;
   final int? tokenDecimals;
-  String get title =>
-      label ??
-      (countryNames.containsKey(countryCode)
-          ? '${countryNames[countryCode]}公民链'
-          : name);
+  String get title => '${countryName['short_name_zh']}公民链';
   bool get hasAddressFormat => cc58Format != null;
-  static const china = CitizenNetwork(
-      id: 'citizenchain-cn',
-      name: 'CitizenChainCN',
-      countryCode: 'CN',
-      cc58Format: 2027,
-      genesisHash: ChainConstants.genesisHash,
-      tokenSymbol: 'GMB',
-      tokenDecimals: 2,
-      label: '中国公民链');
 }
 
-/// 直接读取公民 SDK 链规资源；与地址显示偏好分离。 / CitizenSDK chain assets, independent of display preference.
+/// 读取公民链唯一完整JSON的随包资源，与地址展示偏好分离。 / Read bundled copies of the chain owner’s canonical complete JSON, independently of address display preference.
 class ChainRegistry {
   ChainRegistry._();
-  static List<CitizenNetwork> _networks = const [CitizenNetwork.china];
+  static const defaultCountryCode = 'CN';
+  static List<CitizenNetwork> _networks = const [];
+  static CitizenNetwork get defaultNetwork => _networks.singleWhere(
+      (network) => network.countryCode == defaultCountryCode,
+      orElse: () => throw StateError('默认国家链规不可用'));
   static List<CitizenNetwork> get networks => _networks;
   static CitizenNetwork? byId(String? id) {
     for (final network in _networks) {
@@ -75,11 +65,12 @@ class ChainRegistry {
     final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
     final files = manifest
         .listAssets()
-        .where((path) => (path.startsWith('../citizensdk/chains/') ||
-            path.startsWith('assets/citizensdk/chains/')) && path.endsWith('.json'))
+        .where((path) =>
+            path.startsWith('assets/chains/') &&
+            path.endsWith('.json'))
         .toList()
       ..sort();
-    if (files.isEmpty) throw const FormatException('缺少公民 SDK 链规资源');
+    if (files.isEmpty) throw const FormatException('缺少公民链完整链规资源');
     final sources = await Future.wait(files.map(rootBundle.loadString));
     loadSpecs(
         sources.map((source) => jsonDecode(source) as Map<String, dynamic>));
@@ -92,6 +83,29 @@ class ChainRegistry {
       final properties = row['properties'] as Map<String, dynamic>;
       final id = row['id'] as String,
           country = properties['countryCode'] as String;
+      final rawNames = properties['countryName'];
+      const fields = {
+        'full_name',
+        'short_name',
+        'full_name_zh',
+        'short_name_zh',
+        'full_name_en',
+        'short_name_en'
+      };
+      if (rawNames is! Map<String, dynamic> ||
+          rawNames.values.any((name) => name is! String)) {
+        throw const FormatException('国家名称六字段无效');
+      }
+      final names = Map<String, String>.from(rawNames);
+      if (names.length != fields.length ||
+          !names.keys.toSet().containsAll(fields) ||
+          names.values.any((name) =>
+              name.isEmpty ||
+              name.trim() != name ||
+              RegExp(r'[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]')
+                  .hasMatch(name))) {
+        throw const FormatException('国家名称六字段无效');
+      }
       final prefix = properties['cc58Format'] as int?;
       final genesis = properties['genesisHash'] as String?;
       final decimals = properties['tokenDecimals'] as int?;
@@ -113,19 +127,10 @@ class ChainRegistry {
           genesisHash: genesis,
           tokenSymbol: properties['tokenSymbol'] as String?,
           tokenDecimals: decimals,
-          label: country == 'CN' ? '中国公民链' : null));
-    }
-    final china = networks
-        .where((network) => network.id == CitizenNetwork.china.id)
-        .first;
-    if (china.cc58Format != 2027 ||
-        china.genesisHash != CitizenNetwork.china.genesisHash) {
-      throw const FormatException('中国链冻结参数不一致');
+          countryName: Map.unmodifiable(names)));
     }
     networks.sort((left, right) {
       if (left.id == right.id) return 0;
-      if (left.id == CitizenNetwork.china.id) return -1;
-      if (right.id == CitizenNetwork.china.id) return 1;
       if (left.hasAddressFormat && right.hasAddressFormat) {
         return left.cc58Format!.compareTo(right.cc58Format!);
       }
@@ -141,6 +146,12 @@ class ChainRegistry {
 
 class PalletRegistry {
   const PalletRegistry._();
+
+  // 新坐标从公共生成表读取，不维护第二套28／29号动作表。 / Read new coordinates from the generated source instead of a second action table.
+  static int get crosschainPallet =>
+      GeneratedQrActionRegistry.actionCodeForKey('crosschain_send')! >> 8;
+  static int get assetConversionPallet =>
+      GeneratedQrActionRegistry.actionCodeForKey('swap_exact_in')! >> 8;
 
   // 链上交易模块（4）。 / ---- Onchain (4) ----
   static const int onchainPallet = 4;

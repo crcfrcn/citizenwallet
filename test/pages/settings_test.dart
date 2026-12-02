@@ -2,6 +2,7 @@
 
 
 import 'dart:io';
+import 'dart:convert';
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -174,9 +175,29 @@ void _registerManual() {
 
 
 void _registerNetwork() {
+  test('国家名称完整消费六字段，缺项拒绝且不改变当前目录', () async {
+    await ChainRegistry.load();
+    final source = await rootBundle.loadString('assets/chains/citizenchain-cn.json');
+    const fields = ['full_name', 'short_name', 'full_name_zh', 'short_name_zh', 'full_name_en', 'short_name_en'];
+    final china = ChainRegistry.byId('citizenchain-cn')!;
+    expect(china.countryName.keys.toSet(), fields.toSet());
+    expect(china.title, '中华联邦公民链');
+    for (final field in fields) {
+      final changed = jsonDecode(source) as Map<String, dynamic>;
+      (changed['properties']['countryName'] as Map)[field] = '\u200fhidden';
+      expect(() => ChainRegistry.loadSpecs([changed]), throwsFormatException);
+      expect(ChainRegistry.networks.length, 195);
+    }
+    for (final field in fields) {
+      final changed = jsonDecode(source) as Map<String, dynamic>;
+      (changed['properties']['countryName'] as Map).remove(field);
+      expect(() => ChainRegistry.loadSpecs([changed]), throwsFormatException);
+      expect(ChainRegistry.networks.length, 195);
+    }
+  });
   testWidgets('共享SDK链规提供全部地址编号，轻节点未启用不限制地址展示', (tester) async {
     await tester.runAsync(ChainRegistry.load);
-    AddressDisplayNetwork.selected.value = CitizenNetwork.china;
+    AddressDisplayNetwork.selected.value = ChainRegistry.defaultNetwork;
     FlutterSecureStorage.setMockInitialValues({});
     PackageInfo.setMockInitialValues(appName: '公民钱包',packageName:'com.crcfrcn.citizenwallet',version:'1.0.0',buildNumber:'1',buildSignature:'');
     await tester.pumpWidget(MaterialApp(theme: AppTheme.darkTheme, home: const SettingsPage()));
@@ -190,7 +211,7 @@ void _registerNetwork() {
     expect(AddressDisplayNetwork.selected.value.id, 'citizenchain-cn');
   });
 
-  tearDown(() { AddressDisplayNetwork.selected.value = CitizenNetwork.china; });
+  tearDown(() { AddressDisplayNetwork.selected.value = ChainRegistry.defaultNetwork; });
   for (final size in [const Size(375, 812), const Size(812, 375), const Size(390, 844)]) {
     testWidgets('设置网络仅改变地址显示并保存偏好 ${size.width}', (tester) async {
       await tester.binding.setSurfaceSize(size);
@@ -222,7 +243,7 @@ void _registerNetwork() {
             textScaler: TextScaler.linear(size.width == 390 ? 3 : size.width < 400 ? 1 : 2)), child: child!),
         home: const SettingsPage())));
       await tester.pumpAndSettle();
-      expect(find.text('中国公民链'), findsOneWidget);
+      expect(find.text('中华联邦公民链'), findsOneWidget);
       const account = Account(masterId: 'test',accountIndex: 0,
         accountId: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', accountName: '账户');
       final chineseAddress = account.cc58Address;
@@ -261,7 +282,7 @@ void _registerNetwork() {
       expect(account.cc58Address, encodeCc58Address(List.filled(32, 0xaa), 1));
       expect(account.cc58Address, isNot(chineseAddress));
       expect(account.accountId, '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
-      AddressDisplayNetwork.selected.value = CitizenNetwork.china;
+      AddressDisplayNetwork.selected.value = ChainRegistry.defaultNetwork;
       await AddressDisplayNetwork.load();
       expect(AddressDisplayNetwork.selected.value.id, 'citizenchain-us');
       expect(tester.takeException(), isNull);

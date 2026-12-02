@@ -223,5 +223,69 @@
       "name": "propose_issuance_without_role",
       "expected_call_data_hex": "0x0800684c4e3030312d4e524330472d3934343830353136352d3230323630e7b4a7e680a5e69591e781be80f0fa0200000000000000000000000008a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a100000000000000000000000000000000a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a200000000000000000000000000000000"
     }
+  ],
+  "institution_names": [
+    {
+      "call_index": 6,
+      "expected_byte_length": 193,
+      "expected_call_data_hex": "0x1e06684c4e3030312d43474f56302d3934343830353136352d3230323648e59088e68890e69cbae69e84e585a8e7a7b030e59088e68890e69cbae69e8460e59088e68890e69cbae69e84e4b8ade69687e585a8e7a7b060e59088e68890e69cbae69e84e4b8ade69687e7ae80e7a7b07c53796e74686574696320496e737469747574696f6e2046756c6c204e616d653c53796e74686574696320496e73742e685a533030312d46524730372d3234393437343530332d3230323618524348414952",
+      "fields": {
+        "actor_cid_number": "ZS001-FRG07-249474503-2026",
+        "actor_role_code": "RCHAIR",
+        "cid_number": "LN001-CGOV0-944805165-2026",
+        "full_name": "合成机构全称",
+        "full_name_en": "Synthetic Institution Full Name",
+        "full_name_zh": "合成机构中文全称",
+        "short_name": "合成机构",
+        "short_name_en": "Synthetic Inst.",
+        "short_name_zh": "合成机构中文简称"
+      },
+      "name": "update_public_institution_info",
+      "pallet_index": 30
+    },
+    {
+      "call_index": 6,
+      "expected_byte_length": 193,
+      "expected_call_data_hex": "0x1f06684c4e3030312d43434f52302d3934343830353136352d3230323648e59088e68890e69cbae69e84e585a8e7a7b030e59088e68890e69cbae69e8460e59088e68890e69cbae69e84e4b8ade69687e585a8e7a7b060e59088e68890e69cbae69e84e4b8ade69687e7ae80e7a7b07c53796e74686574696320496e737469747574696f6e2046756c6c204e616d653c53796e74686574696320496e73742e685a533030312d46524730372d3234393437343530332d3230323618524348414952",
+      "fields": {
+        "actor_cid_number": "ZS001-FRG07-249474503-2026",
+        "actor_role_code": "RCHAIR",
+        "cid_number": "LN001-CCOR0-944805165-2026",
+        "full_name": "合成机构全称",
+        "full_name_en": "Synthetic Institution Full Name",
+        "full_name_zh": "合成机构中文全称",
+        "short_name": "合成机构",
+        "short_name_en": "Synthetic Inst.",
+        "short_name_zh": "合成机构中文简称"
+      },
+      "name": "update_private_institution_info",
+      "pallet_index": 31
+    }
+  ],
+  "exchange_review": [
+    {
+      "name": "crosschain_send",
+      "action_code": 7170,
+      "expected_call_data_hex": "0x1c02bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb18847a5dfd263272f2e7727836fe6582f8c4463ff48609df7b96d5e4d9dd24ddababababababababababababababababababababababababababababababababa08601000000000000000000000000000038d360ba010000",
+      "expected_byte_length": 122
+    },
+    {
+      "name": "transfer_foreign",
+      "action_code": 7174,
+      "expected_call_data_hex": "0x1c06ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccabababababababababababababababababababababababababababababababab0000a0dec5adc9353600000000000000",
+      "expected_byte_length": 82
+    },
+    {
+      "name": "swap_exact_in",
+      "action_code": 7427,
+      "expected_call_data_hex": "0x1d030800012a0000001027000000000000000000000000000001000000000000000000000000000000abababababababababababababababababababababababababababababababab01",
+      "expected_byte_length": 74
+    },
+    {
+      "name": "swap_exact_out",
+      "action_code": 7428,
+      "expected_call_data_hex": "0x1d0408012a00000000e803000000000000000000000000000010270000000000000000000000000000abababababababababababababababababababababababababababababababab01",
+      "expected_byte_length": 74
+    }
   ]
 }

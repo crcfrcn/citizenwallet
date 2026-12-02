@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/reference_keyring.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(ChainRegistry.load);
   group('labels', _registerLabels);
   group('registry', _registerRegistry);
 }
@@ -158,16 +160,37 @@ void _registerLabels() {
       );
 
       // `account_id` / `*_account_id` 账户字段一律 CC58 展示。 / `account_id` / `*_account_id` account fields are all CC58 display.
-      expect(fieldValueText('account_id', hex), expectedCc58);
-      expect(fieldValueText('recipient_account_id', hex), expectedCc58);
-      expect(fieldValueText('beneficiary_account_id', hex), expectedCc58);
-      expect(fieldValueText('institution_account_id', hex), expectedCc58);
+      expect(
+          fieldValueText('account_id', hex,
+              network: ChainRegistry.defaultNetwork),
+          expectedCc58);
+      expect(
+          fieldValueText('recipient_account_id', hex,
+              network: ChainRegistry.defaultNetwork),
+          expectedCc58);
+      expect(
+          fieldValueText('beneficiary_account_id', hex,
+              network: ChainRegistry.defaultNetwork),
+          expectedCc58);
+      expect(
+          fieldValueText('institution_account_id', hex,
+              network: ChainRegistry.defaultNetwork),
+          expectedCc58);
       expect(expectedCc58, isNot(startsWith('0x')));
 
       // 明确标注的公钥、哈希保持 0x hex,不转 CC58。 / Clearly marked public key, keep the hash 0x hex, do not transfer CC58.
-      expect(fieldValueText('signer_public_key', hex), hex);
-      expect(fieldValueText('actor_public_key', hex), hex);
-      expect(fieldValueText('reason_hash', hex), hex);
+      expect(
+          fieldValueText('signer_public_key', hex,
+              network: ChainRegistry.defaultNetwork),
+          hex);
+      expect(
+          fieldValueText('actor_public_key', hex,
+              network: ChainRegistry.defaultNetwork),
+          hex);
+      expect(
+          fieldValueText('reason_hash', hex,
+              network: ChainRegistry.defaultNetwork),
+          hex);
     });
 
     test('账户字段仅接受本仓唯一规范文本格式', () {
@@ -195,9 +218,11 @@ void _registerRegistry() {
     // PalletRegistry 只登记 pallet/call 索引,放行由 decoder 两色识别决定。 / PalletRegistry only registers the pallet/call index, and the release is determined by the two-color identification of the decoder.
 
     test('pallet 索引常量已定义且互不相同', () {
-      const pallets = {
+      final pallets = {
         // 普通转账统一走 Onchain(4).transfer_with_remark(0),不再暴露 Balances 直签入口。 / Ordinary transfers go to Onchain(4).transfer_with_remark(0), and no longer expose the direct signing entrance of Balances.
         PalletRegistry.onchainPallet,
+        PalletRegistry.crosschainPallet,
+        PalletRegistry.assetConversionPallet,
         PalletRegistry.multisigPallet,
         PalletRegistry.publicEntityPallet,
         PalletRegistry.privateEntityPallet,
@@ -214,10 +239,10 @@ void _registerRegistry() {
         PalletRegistry.addressPallet,
         PalletRegistry.squarePallet,
       };
-      // 个人生命周期与成员治理合并为同一个Personal(7)，原29不再登记。 / Personal lifecycle and member governance are merged into the same Personal(7), and the original 29 will no longer be registered.
-      expect(pallets.length, 16);
+      // 个人治理保留7号，新28／29号来自同一动作注册表。 / Personal governance stays at 7; indices 28/29 come from the same action registry.
+      expect(pallets.length, 18);
       expect(pallets, contains(7));
-      expect(pallets, isNot(contains(29)));
+      expect(pallets, containsAll([28, 29]));
     });
 
     test('投票引擎 sub-pallet call_index', () {
@@ -266,7 +291,7 @@ void _registerRegistry() {
       expect(PalletRegistry.proposeInstitutionGovernanceCall, 8);
       expect(PalletRegistry.registerInstitutionRolesCall, 9);
 
-      // Personal(7):个人生命周期与成员变更；2及原29不复用。 / Personal (7): Personal lifecycle and member changes; 2 and the original 29 are not reused.
+      // Personal(7)保留现有成员治理位置，旧29号个人调用不恢复。 / Personal(7) retains member governance; old index-29 personal calls stay rejected.
       expect(PalletRegistry.personalPallet, 7);
       expect(PalletRegistry.proposeCreatePersonalCall, 0);
       expect(PalletRegistry.proposeClosePersonalCall, 1);

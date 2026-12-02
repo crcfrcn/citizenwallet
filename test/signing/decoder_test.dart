@@ -1,3 +1,4 @@
+import 'package:citizenwallet/signing/labels.dart' show hasFieldLabel;
 // 验证载荷解码、权限审阅及SCALE边界。 / Verify load decoding, permission review and SCALE boundary.
 
 import 'dart:convert';
@@ -16,8 +17,11 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/reference_keyring.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(ChainRegistry.load);
   group('decoder', _registerDecoder);
   group('scale', _registerScale);
+  group('28／29号最小离线审阅', registerExchangeReview);
 }
 
 // 验证交易载荷解码、充值原文和岗位权限审阅及篡改拒绝。 / Verify transaction load decoding, recharge the original text and post permission review and tamper with rejection.
@@ -48,7 +52,7 @@ List<int> _rebindAccount(String value) => [
         int.parse(value.substring(i, i + 2), radix: 16)
     ];
 Uint8List cidRebindPayload({
-  String genesisHash = ChainConstants.genesisHash,
+  String? genesisHash,
   String currentAccountId =
       '0x3333333333333333333333333333333333333333333333333333333333333333',
   String newAccountId =
@@ -57,7 +61,7 @@ Uint8List cidRebindPayload({
 }) {
   const cid = 'CN951-CTZN1-539598435-2026';
   return Uint8List.fromList([
-    ..._rebindAccount(genesisHash),
+    ..._rebindAccount(genesisHash ?? ChainConstants.genesisHash),
     cid.length << 2,
     ...cid.codeUnits,
     ..._rebindAccount(currentAccountId),
@@ -97,8 +101,9 @@ void _registerDecoder() {
     final bytes = utf8.encode(jsonEncode(intent));
     final hex =
         '0x${bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
-    final decoded =
-        PayloadDecoder.decode(hex, expectedAction: 'contacts_delete');
+    final decoded = PayloadDecoder.decode(hex,
+        expectedAction: 'contacts_delete',
+        network: ChainRegistry.defaultNetwork);
     expect(decoded, isNotNull);
     expect(decoded!.fields['contact_list'], contains('CN-a（版本 1）'));
     expect(decoded.fields['contact_list'], contains('CN-b（版本 2）'));
@@ -108,7 +113,10 @@ void _registerDecoder() {
     ];
     final invalid =
         '0x${utf8.encode(jsonEncode(intent)).map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
-    expect(PayloadDecoder.decode(invalid, expectedAction: 'contacts_delete'),
+    expect(
+        PayloadDecoder.decode(invalid,
+            expectedAction: 'contacts_delete',
+            network: ChainRegistry.defaultNetwork),
         isNull);
   });
 
@@ -116,7 +124,8 @@ void _registerDecoder() {
     final raw = topupText(),
         hex =
             '0x${utf8.encode(raw).map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
-    final decoded = PayloadDecoder.decode(hex, expectedAction: 'topup');
+    final decoded = PayloadDecoder.decode(hex,
+        expectedAction: 'topup', network: ChainRegistry.defaultNetwork);
     expect(decoded!.action, 'topup');
     expect(decoded.reviewFields['pay_amount'], '10 USDC');
     expect(decoded.reviewFields['coin_fen'], '10000.00 公民币');
@@ -149,9 +158,9 @@ void _registerDecoder() {
               'coin_fen=${amount * 100000}',
             );
         final decoded = PayloadDecoder.decode(
-          '0x${utf8.encode(raw).map((b) => b.toRadixString(16).padLeft(2, '0')).join()}',
-          expectedAction: 'topup',
-        );
+            '0x${utf8.encode(raw).map((b) => b.toRadixString(16).padLeft(2, '0')).join()}',
+            expectedAction: 'topup',
+            network: ChainRegistry.defaultNetwork);
         expect(decoded, isNotNull, reason: '${rail[0]}/${rail[1]}/$amount');
         expect(decoded!.fields['pay_amount'], atomic.toString());
         expect(decoded.reviewFields['pay_amount'], '$amount ${rail[0]}');
@@ -180,9 +189,9 @@ void _registerDecoder() {
     ]) {
       expect(
         PayloadDecoder.decode(
-          '0x${utf8.encode(bad).map((b) => b.toRadixString(16).padLeft(2, '0')).join()}',
-          expectedAction: 'topup',
-        ),
+            '0x${utf8.encode(bad).map((b) => b.toRadixString(16).padLeft(2, '0')).join()}',
+            expectedAction: 'topup',
+            network: ChainRegistry.defaultNetwork),
         isNull,
       );
     }
@@ -322,8 +331,7 @@ void _registerDecoder() {
         ...compactU32(tip),
         0x00,
         1, 0, 0, 0, // 运行时规格版本：小端u32。 / spec_version u32 LE
-        ...(ByteData(4)
-              ..setUint32(0, ChainConstants.transactionVersion, Endian.little))
+        ...(ByteData(4)..setUint32(0, 8, Endian.little))
             .buffer
             .asUint8List(), // 唯一交易版本声明 / Unique transaction version statement
         ...tailGenesis,
@@ -334,35 +342,119 @@ void _registerDecoder() {
   Uint8List withSigningTail(List<int> callData, {int nonce = 1, int tip = 0}) =>
       Uint8List.fromList([...callData, ...signingTail(nonce: nonce, tip: tip)]);
 
+  test('Runtime公私权六字段改名金标完整审阅，缺项和尾随均拒绝', () {
+    final fixture =
+        jsonDecode(File('test/signing/call.json').readAsStringSync())
+            as Map<String, dynamic>;
+    final rows =
+        (fixture['institution_names'] as List).cast<Map<String, dynamic>>();
+    expect(rows, hasLength(2));
+    List<int> text(String value) =>
+        [...compactU32(utf8.encode(value).length), ...utf8.encode(value)];
+    for (final row in rows) {
+      final bytes = _institutionBytes(row['expected_call_data_hex'] as String);
+      final fields = Map<String, String>.from(row['fields'] as Map);
+      expect(bytes.length, row['expected_byte_length']);
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(bytes)),
+          network: ChainRegistry.defaultNetwork);
+      expect(decoded, isNotNull);
+      expect(decoded!.action, row['name']);
+      expect(decoded.fields, fields);
+      expect(decoded.reviewFields, fields);
+      for (final field in [
+        'full_name',
+        'short_name',
+        'full_name_zh',
+        'short_name_zh',
+        'full_name_en',
+        'short_name_en'
+      ]) {
+        expect(hasFieldLabel(field), isTrue);
+        for (final bad in ['', ' name ', 'bad\nname']) {
+          final call = <int>[
+            bytes[0],
+            bytes[1],
+            ...text(fields['cid_number']!),
+            for (final key in [
+              'full_name',
+              'short_name',
+              'full_name_zh',
+              'short_name_zh',
+              'full_name_en',
+              'short_name_en'
+            ])
+              ...text(key == field ? bad : fields[key]!),
+            ...text(fields['actor_cid_number']!),
+            ...text(fields['actor_role_code']!)
+          ];
+          expect(
+              PayloadDecoder.decode(hexOf(withSigningTail(call)),
+                  network: ChainRegistry.defaultNetwork),
+              isNull,
+              reason: '$field/$bad');
+        }
+      }
+      expect(
+          PayloadDecoder.decode(hexOf(withSigningTail([...bytes, 0])),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
+    }
+  });
+
   test('决议发行按真源读取岗位码，缺岗位的旧布局拒绝', () {
-    final fixture = jsonDecode(File('test/signing/call.json').readAsStringSync()) as Map<String, dynamic>;
-    final row = (fixture['cases'] as List).cast<Map<String, dynamic>>().singleWhere((v) => v['name'] == 'propose_issuance');
+    final fixture =
+        jsonDecode(File('test/signing/call.json').readAsStringSync())
+            as Map<String, dynamic>;
+    final row = (fixture['cases'] as List)
+        .cast<Map<String, dynamic>>()
+        .singleWhere((v) => v['name'] == 'propose_issuance');
     final call = _institutionBytes(row['expected_call_data_hex'] as String);
-    final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)));
+    final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)),
+        network: ChainRegistry.defaultNetwork);
     expect(decoded, isNotNull);
     expect(decoded!.action, 'propose_issuance');
     expect(decoded.fields['proposer_role_code'], 'COMMITTEE_MEMBER');
-    final rejected = (fixture['rejected_calls'] as List).cast<Map<String, dynamic>>().singleWhere((v) => v['name'] == 'propose_issuance_without_role');
-    expect(PayloadDecoder.decode(hexOf(withSigningTail(_institutionBytes(rejected['expected_call_data_hex'] as String)))), isNull);
+    final rejected = (fixture['rejected_calls'] as List)
+        .cast<Map<String, dynamic>>()
+        .singleWhere((v) => v['name'] == 'propose_issuance_without_role');
+    expect(
+        PayloadDecoder.decode(
+            hexOf(withSigningTail(_institutionBytes(
+                rejected['expected_call_data_hex'] as String))),
+            network: ChainRegistry.defaultNetwork),
+        isNull);
   });
 
   test('官方Utility27金标完整审阅八项及逐笔费用，非法子调用与尾随拒签', () {
-    final fixture=jsonDecode(File('test/signing/call.json').readAsStringSync()) as Map<String,dynamic>;
-    for(final name in ['batch','batch_all','force_batch']) {
-      final entry=(fixture['cases'] as List).singleWhere((v)=>v['name']==name) as Map<String,dynamic>;
-      final call=_institutionBytes(entry['expected_call_data_hex'] as String);
-      final payload=withSigningTail(call);
-      final decoded=PayloadDecoder.decode(hexOf(payload));
-      expect(decoded,isNotNull);expect(decoded!.action,name);
-      expect(decoded.reviewFields['transfer_count'],'8');
-      expect(decoded.reviewFields['amount_yuan'],startsWith('840.00'));
-      expect(decoded.reviewFields['fee_yuan'],startsWith('8.88'));
-      expect(decoded.reviewFields['transfers'],contains('第8笔'));
-      expect(decoded.reviewFields['transfers'],contains('转账'));
-      expect(decoded.reviewFields['transfers'],isNot(contains('...')));
-      expect(payload.length,greaterThan(256));
-      for(final bad in [Uint8List.fromList([...call,0]),call.sublist(0,call.length-1),Uint8List.fromList([...call.take(3),27,...call.skip(4)]),Uint8List.fromList([...call.take(2),0x21,0,...call.skip(3)])]) {
-        expect(PayloadDecoder.decode(hexOf(withSigningTail(bad))),isNull);
+    final fixture =
+        jsonDecode(File('test/signing/call.json').readAsStringSync())
+            as Map<String, dynamic>;
+    for (final name in ['batch', 'batch_all', 'force_batch']) {
+      final entry = (fixture['cases'] as List)
+          .singleWhere((v) => v['name'] == name) as Map<String, dynamic>;
+      final call = _institutionBytes(entry['expected_call_data_hex'] as String);
+      final payload = withSigningTail(call);
+      final decoded = PayloadDecoder.decode(hexOf(payload),
+          network: ChainRegistry.defaultNetwork);
+      expect(decoded, isNotNull);
+      expect(decoded!.action, name);
+      expect(decoded.reviewFields['transfer_count'], '8');
+      expect(decoded.reviewFields['amount_yuan'], startsWith('840.00'));
+      expect(decoded.reviewFields['fee_yuan'], startsWith('8.88'));
+      expect(decoded.reviewFields['transfers'], contains('第8笔'));
+      expect(decoded.reviewFields['transfers'], contains('转账'));
+      expect(decoded.reviewFields['transfers'], isNot(contains('...')));
+      expect(payload.length, greaterThan(256));
+      for (final bad in [
+        Uint8List.fromList([...call, 0]),
+        call.sublist(0, call.length - 1),
+        Uint8List.fromList([...call.take(3), 27, ...call.skip(4)]),
+        Uint8List.fromList([...call.take(2), 0x21, 0, ...call.skip(3)])
+      ]) {
+        expect(
+            PayloadDecoder.decode(hexOf(withSigningTail(bad)),
+                network: ChainRegistry.defaultNetwork),
+            isNull);
       }
     }
   });
@@ -375,7 +467,8 @@ void _registerDecoder() {
         _institutionBytes(old['acceptance_payload_hex'] as String);
     expect(
         PayloadDecoder.decode(hexOf(acceptance),
-            expectedAction: 'institution_wallet_accept'),
+            expectedAction: 'institution_wallet_accept',
+            network: ChainRegistry.defaultNetwork),
         isNull);
     expect(QrActions.actionKeyForCode(21), isNull);
     final request = QrEnvelope<SignRequestBody>(
@@ -407,7 +500,10 @@ void _registerDecoder() {
           ...compactVec(cid),
           ...compactVec('RCHAIR'),
         ];
-        expect(PayloadDecoder.decode(hexOf(withSigningTail(legacy))), isNull);
+        expect(
+            PayloadDecoder.decode(hexOf(withSigningTail(legacy)),
+                network: ChainRegistry.defaultNetwork),
+            isNull);
       }
       final self = _institutionBytes(old['self_call_hex'] as String)
         ..[0] = pallet;
@@ -422,9 +518,17 @@ void _registerDecoder() {
         ...compactVec('RCHAIR')
       ];
       for (final call in [self, registration, governance]) {
-        expect(PayloadDecoder.decode(hexOf(withSigningTail(call))), isNull);
-        expect(PayloadDecoder.decode(hexOf(call)), isNull);
-        expect(PayloadDecoder.decode(hexOf(withSigningTail([...call, 0]))),
+        expect(
+            PayloadDecoder.decode(hexOf(withSigningTail(call)),
+                network: ChainRegistry.defaultNetwork),
+            isNull);
+        expect(
+            PayloadDecoder.decode(hexOf(call),
+                network: ChainRegistry.defaultNetwork),
+            isNull);
+        expect(
+            PayloadDecoder.decode(hexOf(withSigningTail([...call, 0])),
+                network: ChainRegistry.defaultNetwork),
             isNull);
       }
     }
@@ -432,8 +536,8 @@ void _registerDecoder() {
 
   test('自助换绑授权完整解码，摘要/截断/尾随/同账户/非规范CID及非法revision拒绝', () {
     final payload = cidRebindPayload();
-    final decoded =
-        PayloadDecoder.decode(hexOf(payload), expectedAction: 'cid_rebind')!;
+    final decoded = PayloadDecoder.decode(hexOf(payload),
+        expectedAction: 'cid_rebind', network: ChainRegistry.defaultNetwork)!;
     expect(decoded.fields['current_account_id'], '0x${'33' * 32}');
     expect(decoded.fields['new_account_id'], '0x${'11' * 32}');
     expect(decoded.fields['expected_binding_revision'], '7');
@@ -448,14 +552,18 @@ void _registerDecoder() {
       cidRebindPayload(revision: (BigInt.one << 64) - BigInt.one),
       [...payload.sublist(0, 32), 0x69, 0, ...payload.sublist(33)],
     ]) {
-      expect(PayloadDecoder.decode(hexOf(bytes), expectedAction: 'cid_rebind'),
+      expect(
+          PayloadDecoder.decode(hexOf(bytes),
+              expectedAction: 'cid_rebind',
+              network: ChainRegistry.defaultNetwork),
           isNull);
     }
     // revision跨过有符号int边界仍完整展示，不溢出或误判为负值。 / The revision crosses the signed int boundary and is still displayed intact, without overflowing or misjudging as negative values.
     final large = (BigInt.one << 63) + BigInt.one;
     expect(
         PayloadDecoder.decode(hexOf(cidRebindPayload(revision: large)),
-                expectedAction: 'cid_rebind')!
+                expectedAction: 'cid_rebind',
+                network: ChainRegistry.defaultNetwork)!
             .fields['expected_binding_revision'],
         large.toString());
   });
@@ -463,7 +571,8 @@ void _registerDecoder() {
   test('自助换绑call9必须完整消费原账户64字节签名及SigningPayload尾', () {
     final call = selfRebindCall();
     final payload = withSigningTail(call);
-    final decoded = PayloadDecoder.decode(hexOf(payload))!;
+    final decoded = PayloadDecoder.decode(hexOf(payload),
+        network: ChainRegistry.defaultNetwork)!;
     expect(decoded.action, 'self_rebind_cid_account_id');
     expect(decoded.fields['cid_number'], 'CN951-CTZN1-539598435-2026');
     expect(decoded.fields['expected_binding_revision'], '7');
@@ -475,19 +584,24 @@ void _registerDecoder() {
       withSigningTail(selfRebindCall(revision: BigInt.zero)),
       withSigningTail([...call, 0]),
     ]) {
-      expect(PayloadDecoder.decode(hexOf(bad)), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(bad),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     }
   });
 
   test('u128 提案ID完整显示，旧8字节调用继续拒签', () {
     final id = (BigInt.one << 127) + BigInt.from(19);
     final call = [20, 0, ...u128LeForTest(id), 0, 1];
-    final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)));
+    final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)),
+        network: ChainRegistry.defaultNetwork);
     expect(decoded!.fields['proposal_id'], id.toString());
     expect(decoded.fields['approve'], 'true');
     expect(
         PayloadDecoder.decode(
-            hexOf(withSigningTail([20, 0, ...List.filled(8, 0), 0, 1]))),
+            hexOf(withSigningTail([20, 0, ...List.filled(8, 0), 0, 1])),
+            network: ChainRegistry.defaultNetwork),
         isNull);
   });
 
@@ -518,9 +632,9 @@ void _registerDecoder() {
     for (final (action, prefix) in cases) {
       for (final value in [0, 1]) {
         final decoded = PayloadDecoder.decode(
-          hexOf(withSigningTail([...prefix, value])),
-          expectedAction: action,
-        );
+            hexOf(withSigningTail([...prefix, value])),
+            expectedAction: action,
+            network: ChainRegistry.defaultNetwork);
         expect(decoded, isNotNull, reason: '$action bool=$value');
         expect(decoded!.fields['approve'], (value == 1).toString());
         expect(decoded.fields['proposal_id'],
@@ -529,7 +643,7 @@ void _registerDecoder() {
       for (final value in [2, 255]) {
         expect(
           PayloadDecoder.decode(hexOf(withSigningTail([...prefix, value])),
-              expectedAction: action),
+              expectedAction: action, network: ChainRegistry.defaultNetwork),
           isNull,
           reason: '$action bool=$value',
         );
@@ -642,8 +756,10 @@ void _registerDecoder() {
       final decrypt = [0x47, 0x4d, 0x42, 0x19, ...slot, ...signer, ...tail];
       expect(activate, hasLength(97));
       expect(decrypt, hasLength(92));
-      final activated = PayloadDecoder.decode(hexOf(activate));
-      final decrypted = PayloadDecoder.decode(hexOf(decrypt));
+      final activated = PayloadDecoder.decode(hexOf(activate),
+          network: ChainRegistry.defaultNetwork);
+      final decrypted = PayloadDecoder.decode(hexOf(decrypt),
+          network: ChainRegistry.defaultNetwork);
       expect(activated?.fields['cid_number'], accepted ? cid : null,
           reason: year);
       expect(decrypted?.fields['cid_number'], accepted ? cid : null,
@@ -671,7 +787,8 @@ void _registerDecoder() {
     ]) {
       final cid = cidForYear(year, citizen: true);
       final decoded = PayloadDecoder.decode(
-          hexOf(withSigningTail([10, 5, ...compactVec(cid)])));
+          hexOf(withSigningTail([10, 5, ...compactVec(cid)])),
+          network: ChainRegistry.defaultNetwork);
       final accepted =
           ['0000', '0001', '9999', '10000', '4294967295'].contains(year);
       expect(decoded?.action, accepted ? 'self_occupy_cid' : null,
@@ -703,7 +820,8 @@ void _registerDecoder() {
         ...compactVec(cid),
         ...compactVec('RCHAIR')
       ];
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)),
+          network: ChainRegistry.defaultNetwork);
       expect(
           decoded?.action,
           ['4294967296', '02026'].contains(year)
@@ -714,9 +832,9 @@ void _registerDecoder() {
   });
 
   test('原生政策、Configure及新增账户逐字节金标，截断和尾随拒绝', () {
-    final fixture = jsonDecode(
-            File('test/signing/call.json').readAsStringSync())
-        as Map<String, dynamic>;
+    final fixture =
+        jsonDecode(File('test/signing/call.json').readAsStringSync())
+            as Map<String, dynamic>;
     final names = <String>{
       for (final kind in ['public', 'private'])
         'propose_${kind}_institution_policy',
@@ -732,7 +850,8 @@ void _registerDecoder() {
     for (final row in rows) {
       final bytes = bytesFromHex(row['expected_call_data_hex'] as String);
       expect(bytes.length, row['expected_byte_length']);
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(bytes)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(bytes)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNotNull, reason: row['name'] as String);
       final name = row['name'] as String;
       expect(
@@ -755,18 +874,21 @@ void _registerDecoder() {
       } else {
         expect(decoded.fields['actor_role_code'], 'R_GOV');
       }
-      expect(PayloadDecoder.decode(hexOf(withSigningTail([...bytes, 255]))),
+      expect(
+          PayloadDecoder.decode(hexOf(withSigningTail([...bytes, 255])),
+              network: ChainRegistry.defaultNetwork),
           isNull);
       expect(
           PayloadDecoder.decode(
-              hexOf(withSigningTail(bytes.sublist(0, bytes.length - 1)))),
+              hexOf(withSigningTail(bytes.sublist(0, bytes.length - 1))),
+              network: ChainRegistry.defaultNetwork),
           isNull);
     }
   });
   test('新增机构载荷经真实原生签名覆盖全部字节，篡改拒绝', () {
-    final fixture = jsonDecode(
-            File('test/signing/call.json').readAsStringSync())
-        as Map<String, dynamic>;
+    final fixture =
+        jsonDecode(File('test/signing/call.json').readAsStringSync())
+            as Map<String, dynamic>;
     // 公开的全零合成测试向量，不引用任何用户钱包或持久密钥。 / Public all-zero synthetic test vectors do not refer to any user wallets or persistent keys.
     final vector = Uint8List(32);
     try {
@@ -776,7 +898,10 @@ void _registerDecoder() {
         final payload = withSigningTail(
             bytesFromHex(row['expected_call_data_hex'] as String));
         expect(payload.length, lessThan(256));
-        expect(PayloadDecoder.decode(hexOf(payload)), isNotNull);
+        expect(
+            PayloadDecoder.decode(hexOf(payload),
+                network: ChainRegistry.defaultNetwork),
+            isNotNull);
         final signature = NativeSr25519.sign(vector, payload);
         expect(NativeSr25519.verify(publicKey, signature, payload), isTrue);
         final changed = Uint8List.fromList(payload);
@@ -811,11 +936,15 @@ void _registerDecoder() {
       policy(threshold: 0),
       policy(operation: 2)
     ]) {
-      expect(PayloadDecoder.decode(hexOf(withSigningTail(call))), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(withSigningTail(call)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     }
     expect(
         PayloadDecoder.decode(hexOf(withSigningTail(policy())),
-            expectedAction: 'propose_private_institution_policy'),
+            expectedAction: 'propose_private_institution_policy',
+            network: ChainRegistry.defaultNetwork),
         isNull);
   });
 
@@ -840,10 +969,8 @@ void _registerDecoder() {
             ...List<int>.filled(32, 0x33),
           ];
       final payload = nodePayload('1.0.0');
-      final decoded = PayloadDecoder.decode(
-        hexOf(payload),
-        expectedAction: 'node_deploy',
-      );
+      final decoded = PayloadDecoder.decode(hexOf(payload),
+          expectedAction: 'node_deploy', network: ChainRegistry.defaultNetwork);
       expect(decoded?.action, 'node_deploy');
       expect(decoded?.fields['deployment_kind'], '权威节点');
       expect(decoded?.fields['node_id'], 'node-01');
@@ -854,13 +981,16 @@ void _registerDecoder() {
       expect(decoded?.fields.containsKey('version_tag'), isFalse);
       expect(decoded?.fields['task_id'], '123456789');
       expect(decoded?.summary, '授权部署 权威节点 node-01 到 192.0.2.10');
-      expect(PayloadDecoder.decode(hexOf(payload)), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(payload),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
       final stake = List<int>.from(payload)..[13] = 2;
       expect(
-        PayloadDecoder.decode(
-          hexOf(stake),
-          expectedAction: 'node_deploy',
-        )?.fields['deployment_kind'],
+        PayloadDecoder.decode(hexOf(stake),
+                expectedAction: 'node_deploy',
+                network: ChainRegistry.defaultNetwork)
+            ?.fields['deployment_kind'],
         '权益节点',
       );
       for (final invalid in [
@@ -877,7 +1007,9 @@ void _registerDecoder() {
         ],
       ]) {
         expect(
-          PayloadDecoder.decode(hexOf(invalid), expectedAction: 'node_deploy'),
+          PayloadDecoder.decode(hexOf(invalid),
+              expectedAction: 'node_deploy',
+              network: ChainRegistry.defaultNetwork),
           isNull,
         );
       }
@@ -889,28 +1021,26 @@ void _registerDecoder() {
         'v' * 255,
       ]) {
         expect(
-          PayloadDecoder.decode(
-            hexOf(nodePayload(version)),
-            expectedAction: 'node_deploy',
-          )?.fields['version'],
+          PayloadDecoder.decode(hexOf(nodePayload(version)),
+                  expectedAction: 'node_deploy',
+                  network: ChainRegistry.defaultNetwork)
+              ?.fields['version'],
           version,
         );
       }
       for (final version in ['', '1.0\n', 'v' * 256]) {
         expect(
-          PayloadDecoder.decode(
-            hexOf(nodePayload(version)),
-            expectedAction: 'node_deploy',
-          ),
+          PayloadDecoder.decode(hexOf(nodePayload(version)),
+              expectedAction: 'node_deploy',
+              network: ChainRegistry.defaultNetwork),
           isNull,
         );
       }
       for (final platform in ['', 'arm 64', 'a' * 33]) {
         expect(
-          PayloadDecoder.decode(
-            hexOf(nodePayload('1.0.0', platform: platform)),
-            expectedAction: 'node_deploy',
-          ),
+          PayloadDecoder.decode(hexOf(nodePayload('1.0.0', platform: platform)),
+              expectedAction: 'node_deploy',
+              network: ChainRegistry.defaultNetwork),
           isNull,
         );
       }
@@ -976,10 +1106,8 @@ void _registerDecoder() {
           final action = productEntry.key == 'citizenserve'
               ? 'citizenserve_cloudflare_publish'
               : 'publish';
-          final decoded = PayloadDecoder.decode(
-            hexOf(payload),
-            expectedAction: action,
-          );
+          final decoded = PayloadDecoder.decode(hexOf(payload),
+              expectedAction: action, network: ChainRegistry.defaultNetwork);
           expect(decoded?.action, action);
           expect(decoded?.fields['product_id'], productEntry.key);
           expect(decoded?.fields['platform'], platform);
@@ -1016,10 +1144,8 @@ void _registerDecoder() {
       ];
       for (final invalid in invalidProductPlatforms) {
         expect(
-          PayloadDecoder.decode(
-            hexOf(publishPayload(invalid.$1, invalid.$2)),
-            expectedAction: 'publish',
-          ),
+          PayloadDecoder.decode(hexOf(publishPayload(invalid.$1, invalid.$2)),
+              expectedAction: 'publish', network: ChainRegistry.defaultNetwork),
           isNull,
         );
       }
@@ -1027,58 +1153,58 @@ void _registerDecoder() {
       final payload = publishPayload('citizenweb', 'web');
       expect(
         PayloadDecoder.decode(
-          hexOf(
-            publishPayload(
-              'citizenserve',
-              'cloudflare',
-              omitCitizenserveConfig: true,
+            hexOf(
+              publishPayload(
+                'citizenserve',
+                'cloudflare',
+                omitCitizenserveConfig: true,
+              ),
             ),
-          ),
-          expectedAction: 'citizenserve_cloudflare_publish',
-        ),
+            expectedAction: 'citizenserve_cloudflare_publish',
+            network: ChainRegistry.defaultNetwork),
         isNull,
       );
       expect(
         PayloadDecoder.decode(
-          hexOf(publishPayload('citizenserve', 'cloudflare', configByte: 0)),
-          expectedAction: 'citizenserve_cloudflare_publish',
-        ),
+            hexOf(publishPayload('citizenserve', 'cloudflare', configByte: 0)),
+            expectedAction: 'citizenserve_cloudflare_publish',
+            network: ChainRegistry.defaultNetwork),
         isNull,
       );
       expect(
         PayloadDecoder.decode(
-          hexOf(publishPayload('citizenserve', 'cloudflare', previous: '')),
-          expectedAction: 'citizenserve_cloudflare_publish',
-        ),
+            hexOf(publishPayload('citizenserve', 'cloudflare', previous: '')),
+            expectedAction: 'citizenserve_cloudflare_publish',
+            network: ChainRegistry.defaultNetwork),
         isNull,
       );
       expect(
         PayloadDecoder.decode(
-          hexOf(publishPayload('citizenserve', 'cloudflare')),
-          expectedAction: 'publish',
-        ),
+            hexOf(publishPayload('citizenserve', 'cloudflare')),
+            expectedAction: 'publish',
+            network: ChainRegistry.defaultNetwork),
+        isNull,
+      );
+      expect(
+        PayloadDecoder.decode(hexOf(publishPayload('citizenweb', 'web')),
+            expectedAction: 'citizenserve_cloudflare_publish',
+            network: ChainRegistry.defaultNetwork),
         isNull,
       );
       expect(
         PayloadDecoder.decode(
-          hexOf(publishPayload('citizenweb', 'web')),
-          expectedAction: 'citizenserve_cloudflare_publish',
-        ),
+            hexOf(publishPayload('citizenweb', 'web', previous: '')),
+            expectedAction: 'publish',
+            network: ChainRegistry.defaultNetwork),
         isNull,
       );
       expect(
-        PayloadDecoder.decode(
-          hexOf(publishPayload('citizenweb', 'web', previous: '')),
-          expectedAction: 'publish',
-        ),
-        isNull,
-      );
-      expect(PayloadDecoder.decode(hexOf(payload)), isNull);
+          PayloadDecoder.decode(hexOf(payload),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
       expect(
-        PayloadDecoder.decode(
-          hexOf([...payload, 0]),
-          expectedAction: 'publish',
-        ),
+        PayloadDecoder.decode(hexOf([...payload, 0]),
+            expectedAction: 'publish', network: ChainRegistry.defaultNetwork),
         isNull,
       );
     });
@@ -1095,10 +1221,9 @@ void _registerDecoder() {
         ...List<int>.filled(16, 0xdd),
       ];
 
-      final decoded = PayloadDecoder.decode(
-        hexOf(payload),
-        expectedAction: 'switch_default_account',
-      );
+      final decoded = PayloadDecoder.decode(hexOf(payload),
+          expectedAction: 'switch_default_account',
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded?.action, 'switch_default_account');
       expect(decoded?.fields['genesis_hash'], '0x${'11' * 32}');
@@ -1107,7 +1232,8 @@ void _registerDecoder() {
       expect(decoded?.fields['account_count'], '3');
       expect(decoded?.fields['expires_at'], '1900000000');
       expect(
-        PayloadDecoder.decode(hexOf(payload)),
+        PayloadDecoder.decode(hexOf(payload),
+            network: ChainRegistry.defaultNetwork),
         isNull,
         reason: '无 QR 动作上下文时禁止按结构猜测本机授权',
       );
@@ -1115,10 +1241,9 @@ void _registerDecoder() {
       final duplicate = List<int>.from(payload)
         ..setRange(64 + 1 + 64, 64 + 1 + 96, List<int>.filled(32, 0xaa));
       expect(
-        PayloadDecoder.decode(
-          hexOf(duplicate),
-          expectedAction: 'switch_default_account',
-        ),
+        PayloadDecoder.decode(hexOf(duplicate),
+            expectedAction: 'switch_default_account',
+            network: ChainRegistry.defaultNetwork),
         isNull,
       );
     });
@@ -1135,17 +1260,19 @@ void _registerDecoder() {
             ...u64Le(1700000000123),
           ];
       final payload = payloadFor(publicKey);
-      final decoded = PayloadDecoder.decode(
-        hexOf(payload),
-        expectedAction: 'mls_device_bind',
-      );
+      final decoded = PayloadDecoder.decode(hexOf(payload),
+          expectedAction: 'mls_device_bind',
+          network: ChainRegistry.defaultNetwork);
       expect(decoded?.action, 'mls_device_bind');
       expect(decoded?.fields['cid_number'], cid);
       expect(decoded?.fields['binding_revision'], '3');
       expect(decoded?.fields['account_id'], accountId);
       expect(decoded?.fields['public_key'], publicKey);
       expect(decoded?.fields['issued_at'], '1700000000123');
-      expect(PayloadDecoder.decode(hexOf(payload)), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(payload),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
       for (final key in [
         '04${'ab' * 64}',
         '0x${'ab' * 31}',
@@ -1155,25 +1282,22 @@ void _registerDecoder() {
         '0x${'gg' * 32}',
       ]) {
         expect(
-          PayloadDecoder.decode(
-            hexOf(payloadFor(key)),
-            expectedAction: 'mls_device_bind',
-          ),
+          PayloadDecoder.decode(hexOf(payloadFor(key)),
+              expectedAction: 'mls_device_bind',
+              network: ChainRegistry.defaultNetwork),
           isNull,
         );
       }
       expect(
-        PayloadDecoder.decode(
-          hexOf(payloadFor(publicKey, revision: 0)),
-          expectedAction: 'mls_device_bind',
-        ),
+        PayloadDecoder.decode(hexOf(payloadFor(publicKey, revision: 0)),
+            expectedAction: 'mls_device_bind',
+            network: ChainRegistry.defaultNetwork),
         isNull,
       );
       expect(
-        PayloadDecoder.decode(
-          hexOf([...payload, 0]),
-          expectedAction: 'mls_device_bind',
-        ),
+        PayloadDecoder.decode(hexOf([...payload, 0]),
+            expectedAction: 'mls_device_bind',
+            network: ChainRegistry.defaultNetwork),
         isNull,
       );
     });
@@ -1192,7 +1316,8 @@ void _registerDecoder() {
         ...compactVec(remark),
       ]);
 
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'transfer');
@@ -1216,7 +1341,8 @@ void _registerDecoder() {
         0, // InternalVoteTicketClaim::Personal
         1, // 赞成标记为true。 / approve = true
       ]);
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'internal_vote');
@@ -1233,7 +1359,8 @@ void _registerDecoder() {
         0,
         0, // 赞成标记为false。 / approve = false
       ]);
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded!.action, 'internal_vote');
       expect(decoded.fields['approve'], 'false');
       expect(decoded.summary, contains('反对'));
@@ -1249,7 +1376,8 @@ void _registerDecoder() {
         ...compactVec('COMMITTEE_MEMBER'),
         0,
       ]);
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'joint_vote');
@@ -1267,7 +1395,8 @@ void _registerDecoder() {
         ...u128LeForTest(BigInt.parse("99")),
         1, // 赞成标记为true。 / approve = true
       ]);
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'cast_referendum');
@@ -1283,7 +1412,8 @@ void _registerDecoder() {
         ...compactVec('GZ'),
         ...compactVec('001'),
       ]);
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNull);
     });
 
@@ -1297,7 +1427,8 @@ void _registerDecoder() {
         ...candidateWallet,
       ]);
 
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'cast_popular_vote');
@@ -1317,7 +1448,8 @@ void _registerDecoder() {
         ...candidateWallet,
       ]);
 
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'cast_mutual_vote');
@@ -1345,10 +1477,14 @@ void _registerDecoder() {
       ]);
 
       expect(
-        PayloadDecoder.decode(hexOf(withSigningTail(oldWalletOnly))),
+        PayloadDecoder.decode(hexOf(withSigningTail(oldWalletOnly)),
+            network: ChainRegistry.defaultNetwork),
         isNull,
       );
-      expect(PayloadDecoder.decode(hexOf(withSigningTail(trailing))), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(withSigningTail(trailing)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     group('OnchainIssue(23) strict SCALE decode', () {
@@ -1392,7 +1528,8 @@ void _registerDecoder() {
           8,
           ...u128LeForTest(BigInt.from(123456789)),
         ];
-        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)));
+        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)),
+            network: ChainRegistry.defaultNetwork);
 
         expect(decoded, isNotNull);
         expect(decoded!.action, 'propose_asset_issue');
@@ -1475,8 +1612,8 @@ void _registerDecoder() {
 
         for (final item in cases) {
           final decoded = PayloadDecoder.decode(
-            hexOf(withSigningTail(item.callData)),
-          );
+              hexOf(withSigningTail(item.callData)),
+              network: ChainRegistry.defaultNetwork);
           expect(decoded, isNotNull, reason: item.action);
           expect(decoded!.action, item.action);
           expect(decoded.fields['actor_cid_number'], registryActorCid);
@@ -1555,8 +1692,8 @@ void _registerDecoder() {
 
         for (final item in cases) {
           final decoded = PayloadDecoder.decode(
-            hexOf(withSigningTail(item.callData)),
-          );
+              hexOf(withSigningTail(item.callData)),
+              network: ChainRegistry.defaultNetwork);
           expect(decoded, isNotNull, reason: item.action);
           expect(decoded!.action, item.action);
           expect(decoded.fields['actor_cid_number'], registryActorCid);
@@ -1610,7 +1747,8 @@ void _registerDecoder() {
             accountIdOnly,
           ]) {
             expect(
-              PayloadDecoder.decode(hexOf(withSigningTail(rejected))),
+              PayloadDecoder.decode(hexOf(withSigningTail(rejected)),
+                  network: ChainRegistry.defaultNetwork),
               isNull,
             );
           }
@@ -1623,7 +1761,8 @@ void _registerDecoder() {
       final payload = citizenIdentityAuthorizationForTest(
         citizenIdentityPayloadForTest(wallet),
       );
-      final decoded = PayloadDecoder.decode(hexOf(payload));
+      final decoded = PayloadDecoder.decode(hexOf(payload),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'citizen_identity');
@@ -1637,7 +1776,8 @@ void _registerDecoder() {
       final payload = citizenIdentityAuthorizationForTest(
         candidateIdentityPayloadForTest(wallet),
       );
-      final decoded = PayloadDecoder.decode(hexOf(payload));
+      final decoded = PayloadDecoder.decode(hexOf(payload),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'citizen_candidate_identity');
@@ -1666,7 +1806,8 @@ void _registerDecoder() {
         ...List<int>.filled(64, 0xaa),
       ];
 
-      final decoded = PayloadDecoder.decode(hexOf(callData));
+      final decoded = PayloadDecoder.decode(hexOf(callData),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'register_voting_identity');
@@ -1689,7 +1830,8 @@ void _registerDecoder() {
         ...List<int>.filled(64, 0xaa),
       ];
 
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'register_voting_identity');
@@ -1710,7 +1852,8 @@ void _registerDecoder() {
         ...List<int>.filled(64, 0xaa),
       ];
 
-      final decoded = PayloadDecoder.decode(hexOf(callData));
+      final decoded = PayloadDecoder.decode(hexOf(callData),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'upgrade_to_candidate_identity');
@@ -1755,16 +1898,19 @@ void _registerDecoder() {
           ...compactVec('CTZN-430100-0001'),
         ];
         expect(
-          PayloadDecoder.decode(hexOf(withSigningTail(votingCall)))?.action,
+          PayloadDecoder.decode(hexOf(withSigningTail(votingCall)),
+                  network: ChainRegistry.defaultNetwork)
+              ?.action,
           'update_voting_identity',
         );
         expect(
-          PayloadDecoder.decode(hexOf(withSigningTail(candidateCall)))?.action,
+          PayloadDecoder.decode(hexOf(withSigningTail(candidateCall)),
+                  network: ChainRegistry.defaultNetwork)
+              ?.action,
           'update_candidate_identity',
         );
-        final revoke = PayloadDecoder.decode(
-          hexOf(withSigningTail(revokeCall)),
-        );
+        final revoke = PayloadDecoder.decode(hexOf(withSigningTail(revokeCall)),
+            network: ChainRegistry.defaultNetwork);
         expect(revoke?.action, 'revoke_identity');
         expect(revoke?.fields['actor_cid_number'], registryActorCid);
       },
@@ -1883,7 +2029,8 @@ void _registerDecoder() {
         ...signature,
       ];
 
-      final decoded = PayloadDecoder.decode(hexOf(callData));
+      final decoded = PayloadDecoder.decode(hexOf(callData),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'occupy_cid');
@@ -1911,7 +2058,8 @@ void _registerDecoder() {
         ...signature,
       ];
 
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'occupy_cid');
@@ -1930,7 +2078,8 @@ void _registerDecoder() {
         ...compactVec('CTZN-430100-0001'),
       ];
 
-      final decoded = PayloadDecoder.decode(hexOf(callData));
+      final decoded = PayloadDecoder.decode(hexOf(callData),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'revoke_cid');
@@ -1948,7 +2097,8 @@ void _registerDecoder() {
         ...compactVec('CTZN-430100-0001'),
       ];
 
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'revoke_cid');
@@ -1975,8 +2125,8 @@ void _registerDecoder() {
           ...signature,
         ];
         final decoded = PayloadDecoder.decode(
-          hexOf(withSigningTail(rebindCall)),
-        );
+            hexOf(withSigningTail(rebindCall)),
+            network: ChainRegistry.defaultNetwork);
         expect(decoded?.action, 'admin_rebind_cid_account_id');
         expect(decoded?.fields['actor_cid_number'], registryActorCid);
         expect(decoded?.fields['cid_number'], 'CTZN-430100-0001');
@@ -1992,7 +2142,8 @@ void _registerDecoder() {
           ...compactVec('GZ'),
         ];
         expect(
-          PayloadDecoder.decode(hexOf(withSigningTail(snapshotCall))),
+          PayloadDecoder.decode(hexOf(withSigningTail(snapshotCall)),
+              network: ChainRegistry.defaultNetwork),
           isNull,
         );
       },
@@ -2008,14 +2159,16 @@ void _registerDecoder() {
         0,
         1, // 只到 approve,长度 = 45。 / Only to approve, length = 45.
       ]);
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNull, reason: '投票不得夹带旧凭证字段');
     });
 
     test('decodes finalize_proposal (pallet=9 call=3)', () {
       final payload =
           Uint8List.fromList([0x09, 0x03, ...u128LeForTest(BigInt.from(15))]);
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded!.action, 'finalize_proposal');
       expect(decoded.fields['proposal_id'], '15');
     });
@@ -2024,7 +2177,10 @@ void _registerDecoder() {
       // pallet35 已由链端登记，但本钱包没有 Ethereum 账户或授权签名协议。 / Pallet35 has been registered by the chain end, but this wallet does not have an Ethereum account or authorized signature agreement.
       for (final call in [0, 1, 4, 7, 10, 11, 12, 13]) {
         final payload = withSigningTail([35, call, 0]);
-        expect(PayloadDecoder.decode(hexOf(payload)), isNull);
+        expect(
+            PayloadDecoder.decode(hexOf(payload),
+                network: ChainRegistry.defaultNetwork),
+            isNull);
       }
       // 原生扩展的字节金标继续只有 era/nonce/tip/mode、版本、两个hash和None。 / The native extension byte golden fixtures continues to be only era/nonce/tip/mode, version, two hash and None.
       expect(signingTail(), hasLength(77));
@@ -2032,11 +2188,16 @@ void _registerDecoder() {
     });
 
     test('returns null for unknown pallet', () {
-      expect(PayloadDecoder.decode('0xff01'), isNull);
+      expect(
+          PayloadDecoder.decode('0xff01',
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('returns null for too-short input', () {
-      expect(PayloadDecoder.decode('0x02'), isNull);
+      expect(
+          PayloadDecoder.decode('0x02', network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('decodes onchina_confirm with CC58 review fields', () {
@@ -2058,7 +2219,8 @@ void _registerDecoder() {
         'expires_at': 1779984120,
       });
 
-      final decoded = PayloadDecoder.decode(hexOf(utf8.encode(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(utf8.encode(payload)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'onchina_confirm');
@@ -2096,7 +2258,8 @@ void _registerDecoder() {
           'expires_at': 1779984120,
         });
 
-        final decoded = PayloadDecoder.decode(hexOf(utf8.encode(payload)));
+        final decoded = PayloadDecoder.decode(hexOf(utf8.encode(payload)),
+            network: ChainRegistry.defaultNetwork);
 
         expect(decoded, isNotNull);
         expect(decoded!.fields['action_type'], entry.value);
@@ -2115,7 +2278,10 @@ void _registerDecoder() {
         'after_hash': '0x${List.filled(32, '44').join()}',
       });
 
-      expect(PayloadDecoder.decode(hexOf(utf8.encode(payload))), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(utf8.encode(payload)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test(
@@ -2124,11 +2290,11 @@ void _registerDecoder() {
         const currentBankCid = 'AH001-SCB0N-202605010-2026';
         const newBankCid = 'GD001-SCB0N-202605011-2026';
         final bind = PayloadDecoder.decode(
-          hexOf(withSigningTail([19, 30, ...compactVec(currentBankCid)])),
-        );
+            hexOf(withSigningTail([19, 30, ...compactVec(currentBankCid)])),
+            network: ChainRegistry.defaultNetwork);
         final switching = PayloadDecoder.decode(
-          hexOf(withSigningTail([19, 33, ...compactVec(newBankCid)])),
-        );
+            hexOf(withSigningTail([19, 33, ...compactVec(newBankCid)])),
+            network: ChainRegistry.defaultNetwork);
 
         expect(bind?.action, 'bind_clearing_bank');
         expect(bind?.fields, {'bank_cid_number': currentBankCid});
@@ -2141,11 +2307,11 @@ void _registerDecoder() {
       'decodes clearing bank deposit and withdrawal without bank account',
       () {
         final deposit = PayloadDecoder.decode(
-          hexOf(withSigningTail([19, 31, ...compactU32(12345)])),
-        );
+            hexOf(withSigningTail([19, 31, ...compactU32(12345)])),
+            network: ChainRegistry.defaultNetwork);
         final withdrawal = PayloadDecoder.decode(
-          hexOf(withSigningTail([19, 32, ...compactU32(500)])),
-        );
+            hexOf(withSigningTail([19, 32, ...compactU32(500)])),
+            network: ChainRegistry.defaultNetwork);
 
         expect(deposit?.action, 'deposit_clearing_bank');
         expect(deposit?.fields, {'amount_yuan': '123.45 元'});
@@ -2168,7 +2334,8 @@ void _registerDecoder() {
         ...u16Le(9944),
       ]);
 
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'register_clearing_bank');
@@ -2190,7 +2357,8 @@ void _registerDecoder() {
         ...u16Le(443),
       ]);
 
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'update_clearing_bank_endpoint');
@@ -2208,7 +2376,8 @@ void _registerDecoder() {
         ...compactVec('CLEARING_OPERATOR'),
       ]);
 
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'unregister_clearing_bank');
@@ -2227,7 +2396,8 @@ void _registerDecoder() {
           ...institutionAccount,
           ...u32Le(35),
         ];
-        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+            network: ChainRegistry.defaultNetwork);
         expect(decoded?.action, 'propose_l2_fee_rate');
         expect(decoded?.fields['actor_cid_number'], nrcActorCid);
         expect(
@@ -2261,13 +2431,13 @@ void _registerDecoder() {
         ...compactVec('一号楼'),
       ];
       final catalogDecoded = PayloadDecoder.decode(
-        hexOf(withSigningTail(catalog)),
-      );
+          hexOf(withSigningTail(catalog)),
+          network: ChainRegistry.defaultNetwork);
       expect(catalogDecoded?.action, 'set_address_catalog_version');
       expect(catalogDecoded?.fields['actor_cid_number'], registryActorCid);
       final addressDecoded = PayloadDecoder.decode(
-        hexOf(withSigningTail(address)),
-      );
+          hexOf(withSigningTail(address)),
+          network: ChainRegistry.defaultNetwork);
       expect(addressDecoded?.action, 'set_address');
       expect(addressDecoded?.fields['address_local_no'], '88');
       expect(addressDecoded?.fields['address_detail'], '一号楼');
@@ -2296,7 +2466,8 @@ void _registerDecoder() {
         ...List<int>.filled(16, 0xBB),
       ]);
 
-      final decoded = PayloadDecoder.decode(hexOf(payload));
+      final decoded = PayloadDecoder.decode(hexOf(payload),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'clearing_decrypt');
@@ -2323,7 +2494,8 @@ void _registerDecoder() {
       ]);
 
       expect(
-        PayloadDecoder.decode(hexOf(payload)),
+        PayloadDecoder.decode(hexOf(payload),
+            network: ChainRegistry.defaultNetwork),
         isNull,
         reason: '目标态只接受协议单源定义的 32B 机构 CID 槽位',
       );
@@ -2345,7 +2517,8 @@ void _registerDecoder() {
         ...amountBytes,
       ]);
 
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'propose_sweep_to_main');
@@ -2378,7 +2551,8 @@ void _registerDecoder() {
       ]);
 
       expect(
-        PayloadDecoder.decode(hexOf(withSigningTail(payload))),
+        PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+            network: ChainRegistry.defaultNetwork),
         isNull,
         reason: '目标态只接受机构多签 AccountId32,不兼容旧 48B 主体',
       );
@@ -2401,7 +2575,8 @@ void _registerDecoder() {
         ...utf8.encode('test'),
       ]);
 
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'propose_transfer');
@@ -2436,7 +2611,8 @@ void _registerDecoder() {
       ]);
 
       expect(
-        PayloadDecoder.decode(hexOf(withSigningTail(payload))),
+        PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+            network: ChainRegistry.defaultNetwork),
         isNull,
         reason: '目标态只接受机构多签 AccountId32,不兼容旧 48B 主体',
       );
@@ -2454,11 +2630,13 @@ void _registerDecoder() {
         0x00,
         ...destBytes,
         ...u128LeForTest(BigInt.from(234)),
-        ...compactU32(remarkBytes.length), // 对数值64进行Compact编码，使用双字节模式。 / Compact(64) two-byte mode
+        ...compactU32(remarkBytes
+            .length), // 对数值64进行Compact编码，使用双字节模式。 / Compact(64) two-byte mode
         ...remarkBytes,
       ]);
 
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.fields['amount_yuan'], '2.34 元');
@@ -2483,7 +2661,8 @@ void _registerDecoder() {
       // Phase 4(2026-05-02): 业务 pallet 的 execute_xxx wrapper 全部物理删除, / Phase 4(2026-05-02): All execute_xxx wrapper of business pallet is physically deleted,
       // 手动重试统一收口至 VotingEngine::retry_passed_proposal(9.4)。 / Manually retry to unify the port to VotingEngine::retry_passed_proposal(9.4).
       final payload = buildProposalIdPayload(0x09, 0x04, 100);
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNotNull);
       expect(decoded!.action, 'retry_passed_proposal');
       expect(decoded.fields['proposal_id'], '100');
@@ -2501,9 +2680,12 @@ void _registerDecoder() {
               buildProposalIdPayload(0x09, 0x05, 401).sublist(2, 18),
             ),
           )
-          ..add([0x00]); // Compact<u32> 0 (空 reason) / Compact<u32> 0 (empty reason)
+          ..add([
+            0x00
+          ]); // Compact<u32> 0 (空 reason) / Compact<u32> 0 (empty reason)
         final payload = builder.toBytes();
-        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+            network: ChainRegistry.defaultNetwork);
         expect(decoded, isNotNull);
         expect(decoded!.action, 'cancel_passed_proposal');
         expect(decoded.fields['proposal_id'], '401');
@@ -2527,7 +2709,8 @@ void _registerDecoder() {
           ..add([compactLen])
           ..add(reason);
         final payload = builder.toBytes();
-        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+            network: ChainRegistry.defaultNetwork);
         expect(decoded, isNotNull);
         expect(decoded!.action, 'cancel_passed_proposal');
         expect(decoded.fields['proposal_id'], '402');
@@ -2545,15 +2728,15 @@ void _registerDecoder() {
         ...u32Le(1234),
       ];
       final emergency = PayloadDecoder.decode(
-        hexOf(
-          withSigningTail([
-            0x0f,
-            0x00,
-            ...common,
-            ...List<int>.filled(64, 0x11),
-          ]),
-        ),
-      );
+          hexOf(
+            withSigningTail([
+              0x0f,
+              0x00,
+              ...common,
+              ...List<int>.filled(64, 0x11),
+            ]),
+          ),
+          network: ChainRegistry.defaultNetwork);
       expect(emergency, isNotNull);
       expect(emergency!.action, 'propose_emergency_grandpa_key_recovery');
       expect(emergency.fields['actor_role_code'], 'COMMITTEE_MEMBER');
@@ -2561,16 +2744,16 @@ void _registerDecoder() {
       expect(emergency.fields['proof_expires_at'], '1234');
 
       final routine = PayloadDecoder.decode(
-        hexOf(
-          withSigningTail([
-            0x0f,
-            0x01,
-            ...common,
-            ...List<int>.filled(64, 0x22),
-            ...List<int>.filled(64, 0x33),
-          ]),
-        ),
-      );
+          hexOf(
+            withSigningTail([
+              0x0f,
+              0x01,
+              ...common,
+              ...List<int>.filled(64, 0x22),
+              ...List<int>.filled(64, 0x33),
+            ]),
+          ),
+          network: ChainRegistry.defaultNetwork);
       expect(routine, isNotNull);
       expect(routine!.action, 'schedule_grandpa_key_rotation');
       expect(routine.fields['new_public_key'], hexOf(newPublicKey));
@@ -2583,12 +2766,16 @@ void _registerDecoder() {
         [0x11, 0x04], // execute_safety_fund_transfer
         [0x11, 0x05], // execute_sweep_to_main
         [0x0d, 0x01], // Destroy模块13的执行销毁调用。 / Destroy(13) execute_destroy
-        [0x0c, 0x01], // Upgrade(12) call_index=1 留洞;冷钱包不解码协议升级 / Upgrade(12) call_index=1 leave a hole; cold wallet does not decode the protocol upgrade
+        [
+          0x0c,
+          0x01
+        ], // Upgrade(12) call_index=1 留洞;冷钱包不解码协议升级 / Upgrade(12) call_index=1 leave a hole; cold wallet does not decode the protocol upgrade
         [0x0f, 0x02], // cancel_failed_replace_grandpa_key
       ];
       for (final c in cases) {
         final payload = buildProposalIdPayload(c[0], c[1], 999);
-        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+            network: ChainRegistry.defaultNetwork);
         expect(
           decoded,
           isNull,
@@ -2621,7 +2808,8 @@ void _registerDecoder() {
           ...u32Le(item.$5),
         ]);
 
-        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+            network: ChainRegistry.defaultNetwork);
 
         expect(decoded, isNotNull);
         expect(decoded!.action, item.$6);
@@ -2661,7 +2849,8 @@ void _registerDecoder() {
         ...u32Le(2),
       ]);
       expect(
-        PayloadDecoder.decode(hexOf(withSigningTail(personalPayload))),
+        PayloadDecoder.decode(hexOf(withSigningTail(personalPayload)),
+            network: ChainRegistry.defaultNetwork),
         isNull,
       );
     });
@@ -2678,7 +2867,10 @@ void _registerDecoder() {
         ...personalMember(List<int>.filled(32, 0x22), '李', '四'),
       ]);
 
-      expect(PayloadDecoder.decode(hexOf(withSigningTail(payload))), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('rejects propose_admin_set_change with trailing bytes', () {
@@ -2695,7 +2887,10 @@ void _registerDecoder() {
         0xff,
       ]);
 
-      expect(PayloadDecoder.decode(hexOf(withSigningTail(payload))), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('accepts personal admin change threshold one of three', () {
@@ -2711,13 +2906,17 @@ void _registerDecoder() {
         ...u32Le(1),
       ]);
 
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNotNull);
       expect(decoded!.reviewFields['new_threshold'], '1/3');
       for (final threshold in [0, 4]) {
         final invalid = Uint8List.fromList(
             [...payload.take(payload.length - 4), ...u32Le(threshold)]);
-        expect(PayloadDecoder.decode(hexOf(withSigningTail(invalid))), isNull);
+        expect(
+            PayloadDecoder.decode(hexOf(withSigningTail(invalid)),
+                network: ChainRegistry.defaultNetwork),
+            isNull);
       }
     });
 
@@ -2733,7 +2932,10 @@ void _registerDecoder() {
         ...List<int>.filled(32, 0x22),
         ...u32Le(2),
       ];
-      expect(PayloadDecoder.decode(hexOf(withSigningTail(payload))), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('rejects propose_admin_set_change legacy combined-name layout', () {
@@ -2750,7 +2952,10 @@ void _registerDecoder() {
         ...List<int>.filled(32, 0x22),
         ...u32Le(2),
       ];
-      expect(PayloadDecoder.decode(hexOf(withSigningTail(payload))), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('rejects propose_admin_set_change duplicate account_id', () {
@@ -2766,7 +2971,10 @@ void _registerDecoder() {
         ...personalMember(duplicate, '李', '四'),
         ...u32Le(2),
       ];
-      expect(PayloadDecoder.decode(hexOf(withSigningTail(payload))), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('rejects propose_admin_set_change malformed UTF-8 name', () {
@@ -2784,7 +2992,10 @@ void _registerDecoder() {
         ...personalMember(List<int>.filled(32, 0x22), '李', '四'),
         ...u32Le(2),
       ];
-      expect(PayloadDecoder.decode(hexOf(withSigningTail(payload))), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('rejects closed 29.0 with otherwise valid personal members', () {
@@ -2798,21 +3009,28 @@ void _registerDecoder() {
         ...personalMember(List<int>.filled(32, 0x22), '李', '四'),
         ...u32Le(2)
       ];
-      expect(PayloadDecoder.decode(hexOf(withSigningTail(payload))), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('rejects deleted institution admin change call', () {
       final account = List<int>.generate(32, (i) => 0x40 + i);
       final payload = Uint8List.fromList([
         0x0c, 0x00,
-        ...InstitutionCode.codeBytes('NRC'), // 国家储委会固定治理档 19/13 / Fixed governance file of the National Reserve Commission 19/13
+        ...InstitutionCode.codeBytes(
+            'NRC'), // 国家储委会固定治理档 19/13 / Fixed governance file of the National Reserve Commission 19/13
         ...account,
         0x4c, // 对数值19进行Compact编码。 / Compact(19)
         for (var i = 0; i < 19; i++) ...List<int>.filled(32, i + 1),
         ...u32Le(12),
       ]);
 
-      expect(PayloadDecoder.decode(hexOf(withSigningTail(payload))), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('decodes CID-level admin activation payload', () {
@@ -2834,7 +3052,8 @@ void _registerDecoder() {
         ...List<int>.filled(16, 0),
       ]);
 
-      final decoded = PayloadDecoder.decode(encodeHex(payload));
+      final decoded = PayloadDecoder.decode(encodeHex(payload),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
       expect(decoded!.action, 'role_access');
@@ -2874,7 +3093,10 @@ void _registerDecoder() {
         ...List<int>.filled(16, 0),
       ]);
 
-      expect(PayloadDecoder.decode(encodeHex(payload)), isNull);
+      expect(
+          PayloadDecoder.decode(encodeHex(payload),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('rejects admin activation when CID and institution code mismatch', () {
@@ -2901,7 +3123,10 @@ void _registerDecoder() {
         ...List<int>.filled(16, 0),
       ]);
 
-      expect(PayloadDecoder.decode(encodeHex(payload)), isNull);
+      expect(
+          PayloadDecoder.decode(encodeHex(payload),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('admin activation accepts both explicit unincorporated routes', () {
@@ -2929,7 +3154,10 @@ void _registerDecoder() {
           ...List<int>.filled(16, 0),
         ]);
 
-        expect(PayloadDecoder.decode(encodeHex(payload)), isNotNull);
+        expect(
+            PayloadDecoder.decode(encodeHex(payload),
+                network: ChainRegistry.defaultNetwork),
+            isNotNull);
       }
     });
 
@@ -2959,7 +3187,10 @@ void _registerDecoder() {
           ...List<int>.filled(16, 0),
         ]);
 
-        expect(PayloadDecoder.decode(encodeHex(payload)), isNull);
+        expect(
+            PayloadDecoder.decode(encodeHex(payload),
+                network: ChainRegistry.defaultNetwork),
+            isNull);
       },
     );
 
@@ -2980,7 +3211,8 @@ void _registerDecoder() {
           ...u32Le(2),
         ]);
 
-        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+            network: ChainRegistry.defaultNetwork);
 
         expect(decoded, isNull);
       }
@@ -3004,12 +3236,16 @@ void _registerDecoder() {
         ...u32Le(2),
       ]);
 
-      expect(PayloadDecoder.decode(hexOf(withSigningTail(payload))), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('PublicEntity 保留 call 4 空洞并拒绝旧载荷', () {
       final payload = buildProposalIdPayload(0x1e, 0x04, 500);
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNull);
     });
 
@@ -3018,13 +3254,15 @@ void _registerDecoder() {
       final institutionAccount = List<int>.filled(32, 0x11);
       final beneficiary = List<int>.filled(32, 0x22);
       final payload = <int>[
-        0x1e, 0x01, // 公权机构模块的关闭公权机构提案调用。 / PublicEntity.propose_close_public_institution
+        0x1e,
+        0x01, // 公权机构模块的关闭公权机构提案调用。 / PublicEntity.propose_close_public_institution
         ...compactVec(registryActorCid),
         ...compactVec('RLEGAL'),
         ...institutionAccount,
         ...beneficiary,
       ];
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNotNull);
       expect(decoded!.action, 'propose_close_public_institution');
       expect(decoded.fields['actor_cid_number'], registryActorCid);
@@ -3047,7 +3285,8 @@ void _registerDecoder() {
         ...List<int>.filled(32, 0x11),
         ...List<int>.filled(32, 0x22),
       ]);
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNull);
     });
 
@@ -3061,7 +3300,8 @@ void _registerDecoder() {
         1,
         ...u128LeForTest(BigInt.from(123456)),
       ];
-      final decoded = PayloadDecoder.decode(hexOf(payload));
+      final decoded = PayloadDecoder.decode(hexOf(payload),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNotNull);
       expect(decoded!.action, 'propose_set_platform_price');
       expect(decoded.fields['actor_cid_number'], actorCid);
@@ -3124,8 +3364,8 @@ void _registerDecoder() {
 
       for (final item in calls) {
         final decoded = PayloadDecoder.decode(
-          hexOf(withSigningTail(item.callData)),
-        );
+            hexOf(withSigningTail(item.callData)),
+            network: ChainRegistry.defaultNetwork);
         expect(decoded?.action, item.action, reason: item.action);
       }
     });
@@ -3164,19 +3404,23 @@ void _registerDecoder() {
           ...compactU32(0),
         ];
         expect(
-          PayloadDecoder.decode(hexOf(withSigningTail(issuerPlanMismatch))),
+          PayloadDecoder.decode(hexOf(withSigningTail(issuerPlanMismatch)),
+              network: ChainRegistry.defaultNetwork),
           isNull,
         );
         expect(
-          PayloadDecoder.decode(hexOf(withSigningTail(duplicatePeriod))),
+          PayloadDecoder.decode(hexOf(withSigningTail(duplicatePeriod)),
+              network: ChainRegistry.defaultNetwork),
           isNull,
         );
         expect(
-          PayloadDecoder.decode(hexOf(withSigningTail(emptyReceipt))),
+          PayloadDecoder.decode(hexOf(withSigningTail(emptyReceipt)),
+              network: ChainRegistry.defaultNetwork),
           isNull,
         );
         expect(
-          PayloadDecoder.decode(hexOf([34, 2, 1, ...compactVec(creatorCid)])),
+          PayloadDecoder.decode(hexOf([34, 2, 1, ...compactVec(creatorCid)]),
+              network: ChainRegistry.defaultNetwork),
           isNull,
           reason: '钱包账户冷签必须携带完整 SigningPayload 尾',
         );
@@ -3193,14 +3437,22 @@ void _registerDecoder() {
             level,
             ...u128LeForTest(price),
           ];
-      expect(PayloadDecoder.decode(hexOf(call(3, BigInt.one))), isNull);
-      expect(PayloadDecoder.decode(hexOf(call(0, BigInt.zero))), isNull);
       expect(
-        PayloadDecoder.decode(hexOf([...call(2, BigInt.one), 0xff])),
+          PayloadDecoder.decode(hexOf(call(3, BigInt.one)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(call(0, BigInt.zero)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
+      expect(
+        PayloadDecoder.decode(hexOf([...call(2, BigInt.one), 0xff]),
+            network: ChainRegistry.defaultNetwork),
         isNull,
       );
       expect(
-        PayloadDecoder.decode(hexOf(call(2, BigInt.one)..removeLast())),
+        PayloadDecoder.decode(hexOf(call(2, BigInt.one)..removeLast()),
+            network: ChainRegistry.defaultNetwork),
         isNull,
       );
     });
@@ -3211,7 +3463,8 @@ void _registerDecoder() {
         ...List<int>.filled(32, 0x33),
         ...List<int>.filled(32, 0x44),
       ]);
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNotNull);
       expect(decoded!.action, 'propose_close_personal');
       expect(decoded.fields.keys.toList(), [
@@ -3230,7 +3483,10 @@ void _registerDecoder() {
           0x05,
           ...compactVec('AH001-SCB0N-202605010-2026'),
         ]);
-        expect(PayloadDecoder.decode(hexOf(withSigningTail(payload))), isNull);
+        expect(
+            PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+                network: ChainRegistry.defaultNetwork),
+            isNull);
       }
     });
 
@@ -3302,9 +3558,9 @@ void _registerDecoder() {
     }
 
     test('现行公私权call8/9逐字节匹配独立调用fixture并完整展示席位、权限、人员CID', () {
-      final fixture = jsonDecode(
-              File('test/signing/call.json').readAsStringSync())
-          as Map<String, dynamic>;
+      final fixture =
+          jsonDecode(File('test/signing/call.json').readAsStringSync())
+              as Map<String, dynamic>;
       for (final row in (fixture['cases'] as List)
           .cast<Map<String, dynamic>>()
           .where((row) =>
@@ -3317,7 +3573,8 @@ void _registerDecoder() {
             registration: registration,
             source: registration ? 1 : 5);
         expect(hexOf(call), row['expected_call_data_hex']);
-        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)))!;
+        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)),
+            network: ChainRegistry.defaultNetwork)!;
         expect(decoded.action, row['name']);
         expect(
             decoded.fields.containsKey('institution_action_variant'), isFalse);
@@ -3336,15 +3593,21 @@ void _registerDecoder() {
           expect(decoded.fields['expected_state_hash'], '0x${'ab' * 32}');
           expect(decoded.fields['actor_role_code'], 'RCHAIR');
         }
-        expect(PayloadDecoder.decode(hexOf(call)), isNull);
+        expect(
+            PayloadDecoder.decode(hexOf(call),
+                network: ChainRegistry.defaultNetwork),
+            isNull);
         for (var cut = 0; cut < call.length; cut++) {
           expect(
               PayloadDecoder.decode(
-                  hexOf(withSigningTail(call.sublist(0, cut)))),
+                  hexOf(withSigningTail(call.sublist(0, cut))),
+                  network: ChainRegistry.defaultNetwork),
               isNull,
               reason: '${row['name']} cut=$cut');
         }
-        expect(PayloadDecoder.decode(hexOf(withSigningTail([...call, 0]))),
+        expect(
+            PayloadDecoder.decode(hexOf(withSigningTail([...call, 0])),
+                network: ChainRegistry.defaultNetwork),
             isNull);
       }
     });
@@ -3353,8 +3616,10 @@ void _registerDecoder() {
       for (final code in ['CTZN', 'NATP', 'SMTP', 'NRC0']) {
         final person = 'CN220-${code}2-198805200-2026';
         for (final pallet in [30, 31]) {
-          final decoded = PayloadDecoder.decode(hexOf(
-              withSigningTail(roleCall(pallet: pallet, persons: [person]))));
+          final decoded = PayloadDecoder.decode(
+              hexOf(
+                  withSigningTail(roleCall(pallet: pallet, persons: [person]))),
+              network: ChainRegistry.defaultNetwork);
           expect(decoded != null,
               code == 'CTZN' || (code == 'NATP' && pallet == 31),
               reason: '$pallet $code');
@@ -3364,12 +3629,14 @@ void _registerDecoder() {
 
     test('任职按人员CID去重，跨岗位可复用；不接受旧账户字节槽', () {
       expect(
-          PayloadDecoder.decode(hexOf(
-              withSigningTail(roleCall(persons: [personCid, personCid])))),
+          PayloadDecoder.decode(
+              hexOf(withSigningTail(roleCall(persons: [personCid, personCid]))),
+              network: ChainRegistry.defaultNetwork),
           isNull);
       expect(
           PayloadDecoder.decode(
-              hexOf(withSigningTail(roleCall(oldWallet: true)))),
+              hexOf(withSigningTail(roleCall(oldWallet: true))),
+              network: ChainRegistry.defaultNetwork),
           isNull);
       final target = [
         ...compactVec(personCid),
@@ -3394,7 +3661,8 @@ void _registerDecoder() {
         ...compactVec(nrcActorCid),
         ...compactVec('RCHAIR')
       ];
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNotNull);
       expect(decoded!.fields['governance_detail'], contains('R_A'));
       expect(decoded.fields['governance_detail'], contains('R_B'));
@@ -3410,7 +3678,9 @@ void _registerDecoder() {
         ...compactVec('RCHAIR')
       ];
       expect(
-          PayloadDecoder.decode(hexOf(withSigningTail(duplicateRole))), isNull);
+          PayloadDecoder.decode(hexOf(withSigningTail(duplicateRole)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('治理法代只含姓名和人员CID；解除、岗位改名和删除严格读取', () {
@@ -3427,12 +3697,15 @@ void _registerDecoder() {
         ],
       ]) {
         final call = [...base, 0, 0, ...legal, ...tail];
-        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)))!;
+        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)),
+            network: ChainRegistry.defaultNetwork)!;
         expect(decoded.fields['governance_detail'],
             contains(legal.length == 2 ? '解除法定代表人' : personCid));
         expect(
-            PayloadDecoder.decode(hexOf(withSigningTail(
-                [...base, 0, 0, ...legal, ...List.filled(32, 7), ...tail]))),
+            PayloadDecoder.decode(
+                hexOf(withSigningTail(
+                    [...base, 0, 0, ...legal, ...List.filled(32, 7), ...tail])),
+                network: ChainRegistry.defaultNetwork),
             isNull);
       }
       for (final mutation in [
@@ -3440,7 +3713,10 @@ void _registerDecoder() {
         [2, ...compactVec('R_A')],
       ]) {
         final call = [...base, 4, ...mutation, 0, 0, ...tail];
-        expect(PayloadDecoder.decode(hexOf(withSigningTail(call))), isNotNull);
+        expect(
+            PayloadDecoder.decode(hexOf(withSigningTail(call)),
+                network: ChainRegistry.defaultNetwork),
+            isNotNull);
       }
       for (final invalid in [
         [...base, 0, 0, 0, ...tail],
@@ -3469,7 +3745,10 @@ void _registerDecoder() {
           ...tail
         ],
       ]) {
-        expect(PayloadDecoder.decode(hexOf(withSigningTail(invalid))), isNull);
+        expect(
+            PayloadDecoder.decode(hexOf(withSigningTail(invalid)),
+                network: ChainRegistry.defaultNetwork),
+            isNull);
       }
     });
 
@@ -3496,12 +3775,15 @@ void _registerDecoder() {
       ];
       for (var i = 0; i < invalid.length; i++) {
         expect(
-            PayloadDecoder.decode(hexOf(withSigningTail(invalid[i]))), isNull,
+            PayloadDecoder.decode(hexOf(withSigningTail(invalid[i])),
+                network: ChainRegistry.defaultNetwork),
+            isNull,
             reason: 'case $i');
       }
       expect(
           PayloadDecoder.decode(
-              hexOf(withSigningTail(roleCall(term: true, start: 1, end: 2)))),
+              hexOf(withSigningTail(roleCall(term: true, start: 1, end: 2))),
+              network: ChainRegistry.defaultNetwork),
           isNotNull);
     });
 
@@ -3512,7 +3794,8 @@ void _registerDecoder() {
             threshold: null,
             source: source,
             reference: [0xff, 0, 0x80, 0x7f]);
-        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)))!;
+        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)),
+            network: ChainRegistry.defaultNetwork)!;
         expect(decoded.fields['initial_threshold'], 'none');
         expect(decoded.reviewFields['initial_threshold'], '沿用现有机构阈值');
         expect(
@@ -3527,8 +3810,10 @@ void _registerDecoder() {
           compactVec('RCHAIR').length -
           37;
       expect(
-          PayloadDecoder.decode(hexOf(withSigningTail(
-              [...call.take(actionEnd), 0, ...call.skip(actionEnd)]))),
+          PayloadDecoder.decode(
+              hexOf(withSigningTail(
+                  [...call.take(actionEnd), 0, ...call.skip(actionEnd)])),
+              network: ChainRegistry.defaultNetwork),
           isNull);
     });
 
@@ -3552,7 +3837,8 @@ void _registerDecoder() {
           ...u128LeForTest(BigInt.from(12345)),
         ]);
 
-        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+            network: ChainRegistry.defaultNetwork);
 
         expect(decoded, isNotNull);
         expect(decoded!.action, 'propose_create_personal');
@@ -3584,7 +3870,8 @@ void _registerDecoder() {
         ...u128LeForTest(BigInt.from(12345)),
       ]);
 
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNull);
     });
@@ -3610,7 +3897,8 @@ void _registerDecoder() {
           ...u128LeForTest(BigInt.from(12345)),
         ]);
 
-        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+            network: ChainRegistry.defaultNetwork);
 
         expect(decoded, isNotNull);
         expect(decoded!.fields['regular_threshold'], '2/4');
@@ -3622,7 +3910,9 @@ void _registerDecoder() {
             ...payload.skip(payload.length - 16)
           ]);
           expect(
-              PayloadDecoder.decode(hexOf(withSigningTail(invalid))), isNull);
+              PayloadDecoder.decode(hexOf(withSigningTail(invalid)),
+                  network: ChainRegistry.defaultNetwork),
+              isNull);
         }
       },
     );
@@ -3648,7 +3938,8 @@ void _registerDecoder() {
         ...u128LeForTest(BigInt.from(111)),
       ]);
 
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNull);
     });
@@ -3678,8 +3969,8 @@ void _registerDecoder() {
       expect(hex.toLowerCase().startsWith('0x1501'), isTrue);
       // fixture 固化的是纯 call_data,真实 QR 还带签名扩展尾。 / The fixture is pure call_data, and the real QR also has a signature extension tail.
       final decoded = PayloadDecoder.decode(
-        hexOf(withSigningTail(bytesFromHex(hex))),
-      );
+          hexOf(withSigningTail(bytesFromHex(hex))),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNotNull);
       expect(decoded!.action, 'cast_referendum');
       expect(decoded.fields['proposal_id'], '99');
@@ -3691,7 +3982,8 @@ void _registerDecoder() {
 
     test('decodes propose_issuance (pallet=8 call=0) 当前字段', () {
       final reason = utf8.encode('紧急救灾');
-      final totalFen = BigInt.from(50000000); // 金额为500_000.00 GMB。 / 500_000.00 GMB
+      final totalFen =
+          BigInt.from(50000000); // 金额为500_000.00 GMB。 / 500_000.00 GMB
       final totalLe = List<int>.filled(16, 0);
       var tmp = totalFen;
       for (var i = 0; i < 16; i++) {
@@ -3719,7 +4011,8 @@ void _registerDecoder() {
         ...alloc1,
         ...alloc2,
       ]);
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNotNull);
       expect(decoded!.action, 'propose_issuance');
       expect(decoded.fields['actor_cid_number'], nrcActorCid);
@@ -3741,7 +4034,10 @@ void _registerDecoder() {
         0x00,
       ]);
 
-      expect(PayloadDecoder.decode(hexOf(withSigningTail(payload))), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
     // 签名扩展尾校验(2026-06-10):真实 QR payload_hex = call_data + 扩展尾。 / Signature extended tail verification (2026-06-10): real QR payload_hex = call_data + extended tail.
     // 历史 bug:84080b6a 把多个分支改成"严格到尾"却没算扩展尾, / Historical bug: 84080b6a Change multiple branches to "strict to the end" but do not include the extended tail,
@@ -3761,8 +4057,8 @@ void _registerDecoder() {
 
     test('decodes 国家储委会 propose_transfer 带真实签名扩展尾', () {
       final decoded = PayloadDecoder.decode(
-        hexOf(withSigningTail(buildNrcTransferCallData())),
-      );
+          hexOf(withSigningTail(buildNrcTransferCallData())),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNotNull);
       expect(decoded!.action, 'propose_transfer');
       expect(decoded.fields['actor_cid_number'], nrcActorCid);
@@ -3776,15 +4072,16 @@ void _registerDecoder() {
 
     test('propose_transfer 大 nonce(两字节 Compact)尾部同样接受', () {
       final decoded = PayloadDecoder.decode(
-        hexOf(withSigningTail(buildNrcTransferCallData(), nonce: 1000)),
-      );
+          hexOf(withSigningTail(buildNrcTransferCallData(), nonce: 1000)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNotNull);
       expect(decoded!.action, 'propose_transfer');
     });
 
     test('rejects 裸 call_data(无签名扩展尾)', () {
       expect(
-        PayloadDecoder.decode(hexOf(buildNrcTransferCallData())),
+        PayloadDecoder.decode(hexOf(buildNrcTransferCallData()),
+            network: ChainRegistry.defaultNetwork),
         isNull,
         reason: '真实 SigningPayload 必带扩展尾,裸 call_data 拒签',
       );
@@ -3793,7 +4090,8 @@ void _registerDecoder() {
     test('rejects 非零 tip 的签名扩展尾', () {
       final payload = withSigningTail(buildNrcTransferCallData(), tip: 1);
       expect(
-        PayloadDecoder.decode(hexOf(payload)),
+        PayloadDecoder.decode(hexOf(payload),
+            network: ChainRegistry.defaultNetwork),
         isNull,
         reason: 'tip 不属于五类交易费，冷钱包必须在签名前拒绝非零 tip',
       );
@@ -3806,21 +4104,31 @@ void _registerDecoder() {
       // 交易有效期不是immortal模式（0x00）。 / era ≠ immortal(0x00)
       final badEra = Uint8List.fromList(good);
       badEra[callData.length] = 0x15;
-      expect(PayloadDecoder.decode(hexOf(badEra)), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(badEra),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
 
       // immortal 下 birth hash 必等于 genesis hash / Immortal birth hash must be equal to genesis hash
       final badBirth = Uint8List.fromList(good);
       badBirth[badBirth.length - 2] ^= 0xff;
-      expect(PayloadDecoder.decode(hexOf(badBirth)), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(badBirth),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
 
       // call_data 与尾部之间夹带多余字节 / There are extra bytes between call_data and the tail
       expect(
-        PayloadDecoder.decode(hexOf([...callData, 0xee, ...signingTail()])),
+        PayloadDecoder.decode(hexOf([...callData, 0xee, ...signingTail()]),
+            network: ChainRegistry.defaultNetwork),
         isNull,
       );
 
       // 尾部末尾多挂字节 / Multi-hang bytes at the end of the tail
-      expect(PayloadDecoder.decode(hexOf([...good, 0x00])), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf([...good, 0x00]),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
   });
 
@@ -3868,9 +4176,11 @@ void _registerDecoder() {
         ...compactVec('教育法'), // 标题。 / title
         0x00, // 无英文标题：title_en=None。 / title_en None
         ...minimalChapters(),
-        ...u64Le(5000), // effective_at: unix 毫秒 / effective_at: unix milliseconds
+        ...u64Le(
+            5000), // effective_at: unix 毫秒 / effective_at: unix milliseconds
       ];
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNotNull);
       expect(decoded!.action, 'propose_enact_law');
       expect(decoded.fields['title'], '教育法');
@@ -3894,21 +4204,37 @@ void _registerDecoder() {
       ]) {
         final regional = List<int>.of(callData)..[2] = entry.$1;
         regional.setRange(3, 7, entry.$2);
-        final result = PayloadDecoder.decode(hexOf(withSigningTail(regional)));
+        final result = PayloadDecoder.decode(hexOf(withSigningTail(regional)),
+            network: ChainRegistry.defaultNetwork);
         expect(result?.fields['scope_code'], entry.$3);
         expect(result?.fields['houses'], decoded.fields['houses']);
         expect(result?.fields['effective_at'], '5000');
       }
       for (final entry in [
-        (1, [71, 68, 0, 0]), // 全国不能携省码。 / You can't carry the provincial code all over the country.
-        (2, [0, 0, 0, 0]), // 省级不能回退为全国。 / A provincial scope must never fall back to nationwide.
+        (
+          1,
+          [71, 68, 0, 0]
+        ), // 全国不能携省码。 / You can't carry the provincial code all over the country.
+        (
+          2,
+          [0, 0, 0, 0]
+        ), // 省级不能回退为全国。 / A provincial scope must never fall back to nationwide.
         (2, [103, 100, 0, 0]), // 小写省码拒绝。 / Reject the small code.
-        (2, [71, 68, 1, 0]), // 省级不携市号。 / The provincial level does not carry the city number.
-        (3, [71, 68, 232, 3]), // 超出原三位市号形状。 / It exceeds the shape of the original three cities.
+        (
+          2,
+          [71, 68, 1, 0]
+        ), // 省级不携市号。 / The provincial level does not carry the city number.
+        (
+          3,
+          [71, 68, 232, 3]
+        ), // 超出原三位市号形状。 / It exceeds the shape of the original three cities.
       ]) {
         final invalid = List<int>.of(callData)..[2] = entry.$1;
         invalid.setRange(3, 7, entry.$2);
-        expect(PayloadDecoder.decode(hexOf(withSigningTail(invalid))), isNull);
+        expect(
+            PayloadDecoder.decode(hexOf(withSigningTail(invalid)),
+                network: ChainRegistry.defaultNetwork),
+            isNull);
       }
     });
 
@@ -3929,7 +4255,10 @@ void _registerDecoder() {
         ...minimalChapters(),
         ...u64Le(1),
       ];
-      expect(PayloadDecoder.decode(hexOf(withSigningTail(callData))), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(withSigningTail(callData)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('rejects propose_enact_law with out-of-range vote_type', () {
@@ -3949,7 +4278,10 @@ void _registerDecoder() {
         ...minimalChapters(),
         ...u64Le(1),
       ];
-      expect(PayloadDecoder.decode(hexOf(withSigningTail(callData))), isNull);
+      expect(
+          PayloadDecoder.decode(hexOf(withSigningTail(callData)),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('decodes propose_amend_law (25.1)', () {
@@ -3959,14 +4291,17 @@ void _registerDecoder() {
         ...compactVec(nrcActorCid),
         ...compactVec(proposerRoleCode),
         ...compactVec(executiveCid),
-        0x01, ...compactVec(legislatureCid), // 存在立法机构：legislature=Some。 / legislature Some
+        0x01,
+        ...compactVec(
+            legislatureCid), // 存在立法机构：legislature=Some。 / legislature Some
         4, // 投票类型为特别案：vote_type=Special(4)。 / vote_type = Special(4)
         ...compactVec('修订版'),
         0x00,
         ...minimalChapters(),
         ...u64Le(7777),
       ];
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNotNull);
       expect(decoded!.action, 'propose_amend_law');
       expect(decoded.fields['law_id'], '42');
@@ -3989,7 +4324,8 @@ void _registerDecoder() {
         0x00, // 无立法机构：legislature=None。 / legislature None
         0, // 投票类型为普通案：vote_type=Regular(0)。 / vote_type = Regular(0)
       ];
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNotNull);
       expect(decoded!.action, 'propose_repeal_law');
       expect(decoded.fields['law_id'], '7');
@@ -4007,7 +4343,8 @@ void _registerDecoder() {
         ...compactVec('001'),
         ...compactVec('001001'),
       ];
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNull);
     });
 
@@ -4019,7 +4356,8 @@ void _registerDecoder() {
         ...compactVec('SENATOR'),
         0x01
       ];
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNotNull);
       expect(decoded!.action, 'cast_representative_vote');
       expect(decoded.fields['proposal_id'], '99');
@@ -4033,7 +4371,8 @@ void _registerDecoder() {
         ...u128LeForTest(BigInt.from(55)), // proposal_id
         0x00, // 赞成标记为false。 / approve = false
       ];
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)));
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(callData)),
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNotNull);
       expect(decoded!.action, 'cast_referendum_vote');
       expect(decoded.fields['proposal_id'], '55');
@@ -4044,23 +4383,27 @@ void _registerDecoder() {
         'decodes executive_sign (26.3) / override_sign (26.4) / guard_vote (26.5)',
         () {
       final exec = PayloadDecoder.decode(
-        hexOf(withSigningTail([26, 3, ...u128LeForTest(BigInt.from(1)), 0x01])),
-      );
+          hexOf(
+              withSigningTail([26, 3, ...u128LeForTest(BigInt.from(1)), 0x01])),
+          network: ChainRegistry.defaultNetwork);
       expect(exec?.action, 'executive_sign');
       final override = PayloadDecoder.decode(
-        hexOf(withSigningTail([26, 4, ...u128LeForTest(BigInt.from(2)), 0x00])),
-      );
+          hexOf(
+              withSigningTail([26, 4, ...u128LeForTest(BigInt.from(2)), 0x00])),
+          network: ChainRegistry.defaultNetwork);
       expect(override?.action, 'override_sign');
       final guard = PayloadDecoder.decode(
-        hexOf(withSigningTail([26, 5, ...u128LeForTest(BigInt.from(3)), 0x01])),
-      );
+          hexOf(
+              withSigningTail([26, 5, ...u128LeForTest(BigInt.from(3)), 0x01])),
+          network: ChainRegistry.defaultNetwork);
       expect(guard?.action, 'guard_vote');
     });
 
     test('rejects 裸 call_data 无签名尾(立法投票)', () {
       expect(
           PayloadDecoder.decode(
-              hexOf([26, 1, ...u128LeForTest(BigInt.from(1)), 0x01])),
+              hexOf([26, 1, ...u128LeForTest(BigInt.from(1)), 0x01]),
+              network: ChainRegistry.defaultNetwork),
           isNull);
     });
   });
@@ -4072,7 +4415,8 @@ void _registerDecoder() {
     final file = File(
       'test/signing/binary.json',
     );
-    if (!file.existsSync()) throw StateError('缺少链端权威金标：test/signing/binary.json');
+    if (!file.existsSync())
+      throw StateError('缺少链端权威金标：test/signing/binary.json');
     final root = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
     final vectors = (root['vectors'] as List).cast<Map<String, dynamic>>();
     final byTag = {for (final v in vectors) v['op_tag'] as String: v};
@@ -4082,7 +4426,8 @@ void _registerDecoder() {
       () {
         final v = byTag['0x18']!;
         final inputs = v['sample_inputs'] as Map<String, dynamic>;
-        final decoded = PayloadDecoder.decode('0x${v['payload_hex']}');
+        final decoded = PayloadDecoder.decode('0x${v['payload_hex']}',
+            network: ChainRegistry.defaultNetwork);
         expect(decoded, isNotNull);
         expect(decoded!.action, 'role_access');
         // institution_code = "NRC"(fixture sample),kind=0 与 NRC 固定治理码匹配。 / institution_code = "NRC"(fixture sample),kind=0 matches the NRC fixed governance code.
@@ -4092,11 +4437,13 @@ void _registerDecoder() {
       },
     );
 
-    test('CLEARING_DECRYPT fixture payload → decode 解出 clearing_decrypt + cid_number',
+    test(
+        'CLEARING_DECRYPT fixture payload → decode 解出 clearing_decrypt + cid_number',
         () {
       final v = byTag['0x19']!;
       final inputs = v['sample_inputs'] as Map<String, dynamic>;
-      final decoded = PayloadDecoder.decode('0x${v['payload_hex']}');
+      final decoded = PayloadDecoder.decode('0x${v['payload_hex']}',
+          network: ChainRegistry.defaultNetwork);
       expect(decoded, isNotNull);
       expect(decoded!.action, 'clearing_decrypt');
       expect(decoded.fields['cid_number'], inputs['cid_number']);
@@ -4127,8 +4474,7 @@ Uint8List _institutionBytes(String value) {
 // 真源:citizenchain/runtime/primitives/tests/fixtures/scale.json / Source: citizenchain/runtime/primitives/tests/fixtures/scale.json
 // 生成器:citizenchain/runtime/primitives/tests/scale_codec_golden.rs / Generator: citizenchain/runtime/primitives/tests/scale_codec_golden.rs
 
-const String _vectorsPath =
-    'test/signing/scale.json';
+const String _vectorsPath = 'test/signing/scale.json';
 
 /// transfer_with_remark 的 pallet/call 索引(与本文件其余解码用例同源)。 / The pallet/call indices for transfer_with_remark share the same source as the other decoder tests in this file.
 const List<int> _transferCallPrefix = [0x04, 0x00];
@@ -4175,10 +4521,9 @@ void _registerScale() {
         ..._compactU32(0), // 小费 / tip
         0x00,
         1, 0, 0, 0, // 运行时规格版本：小端u32。 / spec_version u32 LE
-        ...(ByteData(4)
-          ..setUint32(0, ChainConstants.transactionVersion, Endian.little))
-        .buffer
-        .asUint8List(), // 唯一交易版本声明 / Unique transaction version statement
+        ...(ByteData(4)..setUint32(0, 8, Endian.little))
+            .buffer
+            .asUint8List(), // 唯一交易版本声明 / Unique transaction version statement
         ...tailGenesis,
         ...tailGenesis,
         0x00,
@@ -4221,7 +4566,8 @@ void _registerScale() {
       test('解码链端编码的 remark(${jsonEncode(label)},$utf8Len 字节)', () {
         // 长度前缀 + 内容整段来自真源,本测试不做任何 compact 编码。 / The length prefix + the whole content segment comes from the real source, and this test does not do any compact coding.
         final decoded = PayloadDecoder.decode(
-            buildTransfer(_hexToBytes(vector['hex'] as String)));
+            buildTransfer(_hexToBytes(vector['hex'] as String)),
+            network: ChainRegistry.defaultNetwork);
 
         expect(decoded, isNotNull, reason: '解码器拒绝了链端合法编码');
         expect(decoded!.action, 'transfer');
@@ -4243,13 +4589,19 @@ void _registerScale() {
     test('声明长度超过剩余字节时整笔拒绝', () {
       // 声明 200 字节但只给 4 字节内容。 / Declare 200 bytes but only give 4 bytes of content.
       final bogus = [..._compactU32(200), 0x61, 0x62, 0x63, 0x64];
-      expect(PayloadDecoder.decode(buildTransfer(bogus)), isNull);
+      expect(
+          PayloadDecoder.decode(buildTransfer(bogus),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('两字节档前缀被截断时整笔拒绝', () {
       // 64 字节档的前缀是 2 字节(0x01 0x01),这里只给第一个字节后即结束 remark 段。 / The prefix of the 64-byte file is 2 bytes (0x01 0x01). Here, only the first byte is given to end the remark segment.
       final truncated = [0x01];
-      expect(PayloadDecoder.decode(buildTransfer(truncated)), isNull);
+      expect(
+          PayloadDecoder.decode(buildTransfer(truncated),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('声明长度 0 但尾部不是合法签名尾时拒绝', () {
@@ -4264,7 +4616,167 @@ void _registerScale() {
         0xbe,
         0xef,
       ];
-      expect(PayloadDecoder.decode(_hexOf(badTail)), isNull);
+      expect(
+          PayloadDecoder.decode(_hexOf(badTail),
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
+  });
+}
+
+List<Map<String, dynamic>> exchangeReviewVectors() {
+  final rows = (jsonDecode(File('test/signing/call.json').readAsStringSync())
+      as Map<String, dynamic>)['exchange_review'] as List;
+  return rows.cast<Map<String, dynamic>>();
+}
+
+List<int> exchangeCallBytes(String action) {
+  final raw = exchangeReviewVectors()
+          .singleWhere((row) => row['name'] == action)['expected_call_data_hex']
+      as String;
+  return [
+    for (var i = 2; i < raw.length; i += 2)
+      int.parse(raw.substring(i, i + 2), radix: 16)
+  ];
+}
+
+String exchangePayload(List<int> call, {String? genesis, int tip = 0}) {
+  final hash = genesis ?? ChainConstants.genesisHash;
+  final root = [
+    for (var i = 2; i < hash.length; i += 2)
+      int.parse(hash.substring(i, i + 2), radix: 16)
+  ];
+  final bytes = [
+    ...call,
+    0,
+    4,
+    tip << 2,
+    0,
+    1,
+    0,
+    0,
+    0,
+    8,
+    0,
+    0,
+    0,
+    ...root,
+    ...root,
+    0
+  ];
+  return '0x${bytes.map((v) => v.toRadixString(16).padLeft(2, '0')).join()}';
+}
+
+void registerExchangeReview() {
+  test('四个动作按独立调用字节金标完整解码，字段均有中文名', () {
+    final vectors = exchangeReviewVectors();
+    expect(vectors, hasLength(4));
+    for (final row in vectors) {
+      final call = exchangeCallBytes(row['name'] as String);
+      expect(call.length, row['expected_byte_length']);
+      expect((call[0] << 8) | call[1], row['action_code']);
+      final decoded = PayloadDecoder.decode(exchangePayload(call));
+      expect(decoded, isNotNull);
+      expect(decoded!.action, row['name']);
+      for (final key in decoded.reviewFields.keys) {
+        expect(hasFieldLabel(key), isTrue, reason: key);
+      }
+      expect(decoded.reviewFields['offline_scope'], contains('不表示链上状态'));
+    }
+  });
+  test('28号本币使用本地发行精度，未知发行链不猜精度', () {
+    final native = PayloadDecoder.decode(
+        exchangePayload(exchangeCallBytes('crosschain_send')))!;
+    expect(native.fields['amount_raw'], '100000');
+    expect(native.reviewFields['transfer_amount'], contains('1000.00'));
+    expect(native.reviewFields['transfer_amount'], contains('GMB'));
+    expect(native.reviewFields['transfer_fee_notice'], contains('离线未核验'));
+    final foreign = PayloadDecoder.decode(
+        exchangePayload(exchangeCallBytes('transfer_foreign')))!;
+    expect(foreign.reviewFields['transfer_amount'],
+        contains('1000000000000000000000 最小单位'));
+    expect(foreign.reviewFields['transfer_amount'], contains('精度未确定'));
+  });
+  test('29号外来编号保留最小单位，精确区分最少到账和最大支出', () {
+    final input = PayloadDecoder.decode(
+        exchangePayload(exchangeCallBytes('swap_exact_in')))!;
+    expect(input.reviewFields['output_asset'], contains('编号42'));
+    expect(input.reviewFields['amount_out_min'], contains('1 最小单位'));
+    expect(input.reviewFields['swap_fee_notice'], contains('实际执行费率离线未核验'));
+    final output = PayloadDecoder.decode(
+        exchangePayload(exchangeCallBytes('swap_exact_out')))!;
+    expect(output.reviewFields['amount_in_max'], contains('10000 最小单位'));
+    expect(output.reviewFields['amount_out'], contains('10'));
+    expect(output.reviewFields, isNot(contains('amount_out_min')));
+  });
+  test('未知执行链显示签入创世哈希和原始数量，不冒用CN精度', () {
+    final unknown = '0x${'99' * 32}';
+    final decoded = PayloadDecoder.decode(
+        exchangePayload(exchangeCallBytes('swap_exact_in'), genesis: unknown))!;
+    expect(decoded.reviewFields['execution_chain'], contains(unknown));
+    expect(decoded.reviewFields['amount_in'], contains('10000 最小单位'));
+    expect(decoded.reviewFields['amount_in'], isNot(contains('GMB')));
+  });
+  test('截断、夹字节、裸调用、32B哈希、非零tip和未登记操作均不解析', () {
+    for (final name in [
+      'crosschain_send',
+      'transfer_foreign',
+      'swap_exact_in',
+      'swap_exact_out'
+    ]) {
+      final call = exchangeCallBytes(name);
+      for (final malformed in [
+        call.sublist(0, call.length - 1),
+        [...call, 0]
+      ]) {
+        expect(PayloadDecoder.decode(exchangePayload(malformed)), isNull);
+      }
+      expect(
+          PayloadDecoder.decode(
+              '0x${call.map((v) => v.toRadixString(16).padLeft(2, '0')).join()}'),
+          isNull);
+      expect(PayloadDecoder.decode(exchangePayload(call, tip: 1)), isNull);
+    }
+    expect(PayloadDecoder.decode('0x${'00' * 32}'), isNull);
+    for (final index in [0, 1, 2, 5]) {
+      final call = exchangeCallBytes('swap_exact_in')..[1] = index;
+      expect(PayloadDecoder.decode(exchangePayload(call)), isNull);
+    }
+    final raw = exchangeCallBytes('swap_exact_in');
+    raw[2] = 12;
+    expect(PayloadDecoder.decode(exchangePayload(raw)), isNull);
+    final badTag = exchangeCallBytes('swap_exact_in');
+    badTag[3] = 2;
+    expect(PayloadDecoder.decode(exchangePayload(badTag)), isNull);
+    final dead = exchangeCallBytes('swap_exact_in');
+    dead[dead.length - 1] = 0;
+    expect(PayloadDecoder.decode(exchangePayload(dead)), isNull);
+  });
+  test('零金额、零限额与同链伪跨链拒绝，完整u128和u64边界不截断', () {
+    final zero = exchangeCallBytes('swap_exact_in');
+    for (var i = 9; i < 25; i++) {
+      zero[i] = 0;
+    }
+    expect(PayloadDecoder.decode(exchangePayload(zero)), isNull);
+    final limit = exchangeCallBytes('swap_exact_out');
+    for (var i = 25; i < 41; i++) {
+      limit[i] = 0;
+    }
+    expect(PayloadDecoder.decode(exchangePayload(limit)), isNull);
+    final self = exchangeCallBytes('crosschain_send');
+    final hash = ChainConstants.genesisHash;
+    for (var i = 0; i < 32; i++) {
+      self[2 + i] = int.parse(hash.substring(2 + i * 2, 4 + i * 2), radix: 16);
+    }
+    expect(PayloadDecoder.decode(exchangePayload(self)), isNull);
+    final max = exchangeCallBytes('crosschain_send');
+    for (var i = 98; i < 122; i++) {
+      max[i] = 255;
+    }
+    final decoded = PayloadDecoder.decode(exchangePayload(max))!;
+    expect(decoded.fields['amount_raw'],
+        ((BigInt.one << 128) - BigInt.one).toString());
+    expect(
+        decoded.reviewFields['expires_at'], contains('18446744073709551615'));
   });
 }

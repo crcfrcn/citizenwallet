@@ -7,14 +7,21 @@ class AddressDisplayNetwork {
   AddressDisplayNetwork._();
 
   static const preferenceKey = 'address_display_network_id';
-  static final selected = ValueNotifier<CitizenNetwork>(CitizenNetwork.china);
+  static final selected =
+      ValueNotifier<CitizenNetwork>(ChainRegistry.defaultNetwork);
 
   static Future<void> load() async {
     final preferences = await SharedPreferences.getInstance();
-    final saved = ChainRegistry.byId(preferences.getString(preferenceKey));
-    selected.value = saved != null && saved.hasAddressFormat
-        ? saved
-        : ChainRegistry.byId(CitizenNetwork.china.id) ?? CitizenNetwork.china;
+    final id = preferences.getString(preferenceKey);
+    if (id == null) {
+      selected.value = ChainRegistry.defaultNetwork;
+      return;
+    }
+    final saved = ChainRegistry.byId(id);
+    if (saved == null || !saved.hasAddressFormat) {
+      throw const FormatException('已选网络资料不可用');
+    }
+    selected.value = saved;
   }
 
   static Future<void> select(CitizenNetwork network) async {

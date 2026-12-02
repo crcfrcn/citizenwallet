@@ -1,3 +1,4 @@
+import 'package:citizenwallet/signing/registry.dart';
 // 验证账户信息、私钥保护及账户码。 / Verify account information, private key protection and account code.
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,8 @@ import 'package:citizenwallet/pages/qr.dart';
 import 'package:citizenwallet/wallet/manager.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(ChainRegistry.load);
   const account = Account(
     masterId:
         '0x2afba9278e30ccf6a6ceb3a8b6e336b70068f045c666f2e7f4f9cc5f47db8972',
@@ -112,8 +115,7 @@ void main() {
   });
 
   test('公民钱包拒绝解析收款码', () {
-    const receiveQr =
-        '{"p":"QR_V1","k":4,"i":"pay_test","e":1300,"b":{'
+    const receiveQr = '{"p":"QR_V1","k":4,"i":"pay_test","e":1300,"b":{'
         '"n":"0x1111111111111111111111111111111111111111111111111111111111111111",'
         '"v":"1","t":"GMB","m":"","l":"BANK-1"}}';
     expect(

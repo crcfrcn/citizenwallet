@@ -254,8 +254,7 @@ class PayloadDecoder {
   }
 
   static DecodedPayload? decode(String payloadHex,
-          {String? expectedAction,
-          CitizenNetwork? network = CitizenNetwork.china}) =>
+          {String? expectedAction, CitizenNetwork? network}) =>
       runZoned(
         () => _decode(payloadHex, expectedAction: expectedAction),
         zoneValues: {_networkKey: network},
@@ -337,10 +336,21 @@ class PayloadDecoder {
       final callIndex = bytes[1];
 
       // 动作坐标直接复用生成注册表，避免再手写27号映射。 / The action coordinates are directly reused to generate the registry to avoid handwriting the No. 27 mapping.
-      final utilityAction = GeneratedQrActionRegistry.actionKeyForCode(
+      final registeredAction = GeneratedQrActionRegistry.actionKeyForCode(
           (palletIndex << 8) | callIndex);
-      if (const {'batch', 'batch_all', 'force_batch'}.contains(utilityAction)) {
-        return _decodeUtility(bytes, utilityAction!);
+      if (const {'batch', 'batch_all', 'force_batch'}
+          .contains(registeredAction)) {
+        return _decodeUtility(bytes, registeredAction!);
+      }
+
+      // 坐标只来自公共注册表；新动作不增加协议字段或链状态读取。 / Coordinates come only from the registry; these actions add no protocol fields or chain-state reads.
+      if (registeredAction == 'crosschain_send' ||
+          registeredAction == 'transfer_foreign') {
+        return _decodeNationalTransfer(bytes, registeredAction!);
+      }
+      if (registeredAction == 'swap_exact_in' ||
+          registeredAction == 'swap_exact_out') {
+        return _decodeNationalSwap(bytes, registeredAction!);
       }
 
       // 链上交易模块的带备注转账调用。 / Onchain / transfer_with_remark
@@ -1089,6 +1099,166 @@ class PayloadDecoder {
     }
   }
 
+  // 新28／29号调用只解释签入字段；资料不足不猜币种、精度或费用。 / New index-28/29 calls explain signed fields without guessing missing assets, precision, or fees.
+  static String _registeredChain(String genesis) {
+    final network = ChainRegistry.byGenesis(genesis);
+    return network == null
+        ? '未匹配本地登记：$genesis'
+        : '${network.name}（${network.countryCode}，本地登记）';
+  }
+
+  static String _nationalAmount(BigInt amount, String issuer) {
+    final network = ChainRegistry.byGenesis(issuer);
+    final decimals = network?.tokenDecimals;
+    final symbol = network?.tokenSymbol;
+    if (decimals == null ||
+        decimals < 0 ||
+        decimals > 18 ||
+        symbol == null ||
+        symbol.isEmpty) {
+      return '$amount 最小单位（精度未确定）';
+    }
+    return '${_formatRawAssetAmount(amount, decimals)} $symbol（$amount 最小单位，按本地登记精度$decimals位）';
+  }
+
+  static String _nativeAsset(String genesis) {
+    final network = ChainRegistry.byGenesis(genesis);
+    return network?.tokenSymbol == null
+        ? '执行链本币（创世哈希：$genesis）'
+        : '${network!.tokenSymbol} · ${network.countryCode}（本地登记）';
+  }
+
+  static String _millisecondExpiry(BigInt value) {
+    if (value <= BigInt.from(8640000000000000)) {
+      return '${DateTime.fromMillisecondsSinceEpoch(value.toInt(), isUtc: true).toIso8601String()}（Unix毫秒：$value）';
+    }
+    return '$value（Unix毫秒，超出日期显示范围）';
+  }
+
+  static DecodedPayload? _decodeNationalTransfer(
+      Uint8List bytes, String action) {
+    var offset = 2;
+    String? destination;
+    if (action == 'crosschain_send') {
+      if (offset + 32 > bytes.length) return null;
+      destination =
+          _bytesToLowerHex(Uint8List.sublistView(bytes, offset, offset + 32));
+      offset += 32;
+      if (!ChainRegistry.isGenesisHash(destination)) return null;
+    }
+    if (offset + 32 + 32 + 16 > bytes.length) return null;
+    final issuer =
+        _bytesToLowerHex(Uint8List.sublistView(bytes, offset, offset + 32));
+    offset += 32;
+    final recipient = Uint8List.sublistView(bytes, offset, offset + 32);
+    offset += 32;
+    final amount = _readU128Le(bytes, offset);
+    offset += 16;
+    if (!ChainRegistry.isGenesisHash(issuer) || amount <= BigInt.zero)
+      return null;
+    BigInt? expiry;
+    if (action == 'crosschain_send') {
+      if (offset + 8 > bytes.length) return null;
+      var milliseconds = BigInt.zero;
+      for (var i = 0; i < 8; i++) {
+        milliseconds |= BigInt.from(bytes[offset + i]) << (8 * i);
+      }
+      expiry = milliseconds;
+      offset += 8;
+      if (milliseconds <= BigInt.zero) return null;
+    }
+    if (!_hasValidSigningTail(bytes, offset)) return null;
+    final context = readSigningPayloadContext(bytes)!;
+    if (destination == context.genesisHash ||
+        (action == 'transfer_foreign' && issuer == context.genesisHash))
+      return null;
+    final fields = <String, String>{
+      'execution_chain': _registeredChain(context.genesisHash),
+      if (destination != null)
+        'destination_chain': _registeredChain(destination),
+      'asset_origin': issuer,
+      'asset_description': issuer == context.genesisHash
+          ? _nativeAsset(issuer)
+          : '发行链：${_registeredChain(issuer)}',
+      'transfer_amount': _nationalAmount(amount, issuer),
+      'recipient_account_id': _bytesToLowerHex(recipient),
+      if (expiry != null) 'expires_at': _millisecondExpiry(expiry),
+      'transfer_fee_notice': _reviewValue('transfer_fee_notice', const {}),
+      'offline_scope': _reviewValue('offline_scope', const {}),
+    };
+    return DecodedPayload(
+        action: action,
+        summary: action == 'crosschain_send' ? '跨链转出资产' : '在本链转出外来资产',
+        fields: {
+          ...fields,
+          'amount_raw': amount.toString(),
+          if (destination != null) 'destination_genesis_hash': destination
+        },
+        reviewFields: fields);
+  }
+
+  static DecodedPayload? _decodeNationalSwap(Uint8List bytes, String action) {
+    // Vec两项必须使用标准Compact编码；Box不增加SCALE标签。 / A two-item Vec must use canonical Compact encoding; Box adds no SCALE tag.
+    if (bytes.length < 3 || bytes[2] != 8) return null;
+    var offset = 3;
+    final assets = <int?>[];
+    for (var index = 0; index < 2; index++) {
+      if (offset >= bytes.length) return null;
+      final tag = bytes[offset++];
+      if (tag == 0) {
+        assets.add(null);
+      } else if (tag == 1) {
+        if (offset + 4 > bytes.length) return null;
+        assets.add(_readU32Le(bytes, offset));
+        offset += 4;
+      } else {
+        return null;
+      }
+    }
+    if ((assets[0] == null) == (assets[1] == null) ||
+        offset + 16 + 16 + 32 + 1 > bytes.length) return null;
+    final amount = _readU128Le(bytes, offset);
+    offset += 16;
+    final limit = _readU128Le(bytes, offset);
+    offset += 16;
+    final recipient = Uint8List.sublistView(bytes, offset, offset + 32);
+    offset += 32;
+    if (amount <= BigInt.zero ||
+        limit <= BigInt.zero ||
+        bytes[offset++] != 1 ||
+        !_hasValidSigningTail(bytes, offset)) return null;
+    final context = readSigningPayloadContext(bytes)!;
+    String asset(int? id) => id == null
+        ? _nativeAsset(context.genesisHash)
+        : '本链外来资产编号$id（币名和精度未确定）';
+    String quantity(BigInt raw, int? id) => id == null
+        ? _nationalAmount(raw, context.genesisHash)
+        : '$raw 最小单位（资产编号$id，精度未确定）';
+    final input = action == 'swap_exact_in';
+    final fields = <String, String>{
+      'execution_chain': _registeredChain(context.genesisHash),
+      'input_asset': asset(assets[0]),
+      'output_asset': asset(assets[1]),
+      if (input) 'amount_in': quantity(amount, assets[0]),
+      if (input) 'amount_out_min': quantity(limit, assets[1]),
+      if (!input) 'amount_out': quantity(amount, assets[1]),
+      if (!input) 'amount_in_max': quantity(limit, assets[0]),
+      'recipient_account_id': _bytesToLowerHex(recipient),
+      'account_preservation': _reviewValue('account_preservation', const {}),
+      'swap_fee_notice': _reviewValue('swap_fee_notice', const {}),
+      'offline_scope': _reviewValue('offline_scope', const {}),
+    };
+    return DecodedPayload(
+        action: action,
+        summary: input ? '固定支付数量换币，低于最少到账则失败' : '固定到账数量换币，高于最大支付则失败',
+        fields: {
+          ...fields,
+          'amount_raw': amount.toString(),
+          'limit_raw': limit.toString()
+        },
+        reviewFields: fields);
+  }
+
   static BigInt _transferFee(BigInt amount, bool hasRemark) {
     final rounded = (amount + BigInt.from(500)) ~/ BigInt.from(1000);
     return (rounded < BigInt.from(10) ? BigInt.from(10) : rounded) +
@@ -1129,7 +1299,9 @@ class PayloadDecoder {
       offset += 16;
       if (amount <= BigInt.zero) return null;
       final (length, lengthSize) = _decodeCompactU32(bytes, offset);
-      if (lengthSize == 0 || length > 99 || lengthSize != (length < 64 ? 1 : 2)) {
+      if (lengthSize == 0 ||
+          length > 99 ||
+          lengthSize != (length < 64 ? 1 : 2)) {
         return null;
       }
       offset += lengthSize;
@@ -1613,7 +1785,7 @@ class PayloadDecoder {
 
   // 公权机构模块30或私权机构模块31的资料更新调用，调用索引为6。 SCALE顺序：机构CID、机构全称、机构简称、操作人CID和操作人岗位码。
   // PublicEntity(30) / PrivateEntity(31) / update_institution_info(6)
-  // SCALE: cid_number + cid_full_name + cid_short_name + actor_cid_number + actor_role_code。
+  // SCALE: cid_number + full_name + short_name + full_name_zh + short_name_zh + full_name_en + short_name_en + actor_cid_number + actor_role_code。
   static DecodedPayload? _decodeUpdateInstitutionInfo(
     Uint8List bytes, {
     required String action,
@@ -1624,14 +1796,26 @@ class PayloadDecoder {
     if (cidRead == null) return null;
     final cidNumber = cidRead.$1;
     offset = cidRead.$2;
-    final fullNameRead = _readBoundedUtf8(bytes, offset);
+    final fullNameRead = _readInstitutionName(bytes, offset);
     if (fullNameRead == null || fullNameRead.$1.isEmpty) return null;
-    final cidFullName = fullNameRead.$1;
+    final fullName = fullNameRead.$1;
     offset = fullNameRead.$2;
-    final shortNameRead = _readBoundedUtf8(bytes, offset);
+    final shortNameRead = _readInstitutionName(bytes, offset);
     if (shortNameRead == null || shortNameRead.$1.isEmpty) return null;
-    final cidShortName = shortNameRead.$1;
+    final shortName = shortNameRead.$1;
     offset = shortNameRead.$2;
+    final fullNameZhRead = _readInstitutionName(bytes, offset);
+    if (fullNameZhRead == null || fullNameZhRead.$1.isEmpty) return null;
+    offset = fullNameZhRead.$2;
+    final shortNameZhRead = _readInstitutionName(bytes, offset);
+    if (shortNameZhRead == null || shortNameZhRead.$1.isEmpty) return null;
+    offset = shortNameZhRead.$2;
+    final fullNameEnRead = _readInstitutionName(bytes, offset);
+    if (fullNameEnRead == null || fullNameEnRead.$1.isEmpty) return null;
+    offset = fullNameEnRead.$2;
+    final shortNameEnRead = _readInstitutionName(bytes, offset);
+    if (shortNameEnRead == null || shortNameEnRead.$1.isEmpty) return null;
+    offset = shortNameEnRead.$2;
     final actorRead = _readCidNumber(bytes, offset);
     if (actorRead == null) return null;
     offset = actorRead.$2;
@@ -1641,11 +1825,15 @@ class PayloadDecoder {
     if (!_hasValidSigningTail(bytes, offset)) return null;
     return DecodedPayload(
       action: action,
-      summary: '更新$entityLabel「$cidFullName」($cidNumber)',
+      summary: '更新$entityLabel「$fullName」($cidNumber)',
       fields: {
         'cid_number': cidNumber,
-        'cid_full_name': cidFullName,
-        'cid_short_name': cidShortName,
+        'full_name': fullName,
+        'short_name': shortName,
+        'full_name_zh': fullNameZhRead.$1,
+        'short_name_zh': shortNameZhRead.$1,
+        'full_name_en': fullNameEnRead.$1,
+        'short_name_en': shortNameEnRead.$1,
         'actor_cid_number': actorRead.$1,
         'actor_role_code': roleRead.$1,
       },
@@ -2645,6 +2833,19 @@ class PayloadDecoder {
   }
 
   /// 读取 UTF-8 `BoundedVec<u8>`，成功返回文本与新偏移。 / Read UTF-8 `BoundedVec<u8>` and successfully return the text and new offset.
+  /// 名称必须满足Runtime的128字节、UTF-8及空白/控制字符限制。
+  static (String, int)? _readInstitutionName(Uint8List bytes, int offset) {
+    if (offset >= bytes.length) return null;
+    final (length, prefix) = _decodeCompactU32(bytes, offset);
+    final start = offset + prefix, end = start + length;
+    if (prefix == 0 || length == 0 || length > 128 || end > bytes.length)
+      return null;
+    final text = utf8.decode(bytes.sublist(start, end), allowMalformed: false);
+    if (text.trim() != text || RegExp(r'[\x00-\x1f\x7f-\x9f]').hasMatch(text))
+      return null;
+    return (text, end);
+  }
+
   static (String, int)? _readBoundedUtf8(Uint8List bytes, int offset) {
     if (offset >= bytes.length) return null;
     final (len, lenSize) = _decodeCompactU32(bytes, offset);

@@ -67,7 +67,7 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 25.2.1
-      - name: 自动选择正式 CC58 最新版
+      - name: 核对锁定的 CC58 正式版本
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/build.mjs resolve-cc58 ios
@@ -202,7 +202,7 @@ jobs:
           const {PRODUCT_WORK:work,PRODUCT_ARTIFACT:name,PRODUCT_VERSION:version,GITHUB_RUN_ID,GITHUB_RUN_ATTEMPT,GITHUB_SHA}=process.env;
           const dir=work+'/artifact/';
           const assets=['ipa'].map(ext=>{const file=name+'.'+ext, bytes=readFileSync(dir+file);return {name:file,label:'公民钱包·iOS·v'+version+'.'+ext,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};});
-          const proof=JSON.stringify({schema:1,product_id:'citizenwallet',platform:'ios',version,run_id:Number(GITHUB_RUN_ID),run_attempt:Number(GITHUB_RUN_ATTEMPT),source_sha:GITHUB_SHA,cc58:JSON.parse(readFileSync(work+'/cc58/release.json','utf8')),chains:JSON.parse(readFileSync(work+'/sdk-chains.json','utf8')),assets});
+          const proof=JSON.stringify({schema:1,product_id:'citizenwallet',platform:'ios',version,run_id:Number(GITHUB_RUN_ID),run_attempt:Number(GITHUB_RUN_ATTEMPT),source_sha:GITHUB_SHA,cc58:JSON.parse(readFileSync(work+'/cc58/release.json','utf8')),chains:JSON.parse(readFileSync(work+'/chains.json','utf8')),assets});
           writeFileSync(work+'/proof.json',proof);writeFileSync(dir+name+'.json',proof+'\n');
           JS
           cd "$PRODUCT_WORK/artifact"

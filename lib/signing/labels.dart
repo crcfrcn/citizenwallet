@@ -35,10 +35,10 @@ String? actionLabelForQrAction(int actionCode) {
 ///
 /// - `approve` 布尔 → 赞成/反对。 / - `approve` Boolean → yes/against.
 /// - 账户字段（`account_id` 或 `*_account_id`）的 32 字节 / - 32 bytes of account field (`account_id` or `*_account_id`)
-///   公钥 hex 一律转成 CC58 地址展示 —— 人看的地方统一 CC58,hex 公钥只给系统用。 / Public key hex is all converted into CC58 address display - CC58 is unified where people see, hex public key is only for the system.
+///   AccountId在登记前缀可用时转成CC58；资料不足则保留hex，不猜国家。 / Format AccountId as CC58 only with a registered prefix; otherwise retain hex without guessing a country.
 ///   公钥字段(`*_public_key`)、哈希字段(`*_hash`)按明确标注保持 0x hex 不转。 / The public key field (`*_public_key`) and the hash field (`*_hash`) keep 0x hex without turning according to the explicit annotation.
-String fieldValueText(String key, String value,
-    {CitizenNetwork? network = CitizenNetwork.china}) {
+/// 调用方按字段选择网络；跨链接收地址不能误套发送链前缀。 / Callers select the field network; cross-chain recipients must not inherit the sending prefix.
+String fieldValueText(String key, String value, {CitizenNetwork? network}) {
   if (key == 'approve') return value == 'true' ? '赞成' : '反对';
   if (_isAccountIdKey(key) && network?.cc58Format != null) {
     final cc58 = _accountHexToCc58OrNull(value, network!.cc58Format!);

@@ -434,7 +434,8 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
   void _parseRequest(String raw) {
     try {
       final request = _offlineSignService.parseRequest(raw);
-      final verification = _offlineSignService.verifyPayload(request);
+      final verification = _offlineSignService.verifyPayload(request,
+          accountId: widget.account.accountId);
       if (!mounted) return;
       setState(() {
         _request = request;
@@ -538,7 +539,9 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
         statusBanner = _buildBanner(
           color: AppTheme.success,
           icon: Icons.verified_rounded,
-          text: hashOnly ? '签名请求格式正常，核对升级摘要后可以签名' : '签名状态正常，内容已完整中文解释，可以签名',
+          text: hashOnly
+              ? '签名请求格式正常，核对升级摘要后可以签名'
+              : '签名状态正常：动作已登记、载荷可解析，核对内容后可以签名',
         );
       case SignDecisionStatus.reject:
         statusBanner = _buildBanner(
@@ -570,7 +573,10 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
               identityCidFieldText(
                   e.key,
                   fieldValueText(e.key, e.value,
-                      network: verification.network)));
+                      network: decoded.action == 'crosschain_send' &&
+                              e.key == 'recipient_account_id'
+                          ? verification.recipientNetwork
+                          : verification.network)));
         }),
       ];
     } else {

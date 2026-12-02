@@ -6,7 +6,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:citizenwallet/wallet/network.dart';
 import 'dart:io';
 
-import 'decoder_test.dart' show topupText, cidRebindPayload, selfRebindCall;
+import 'qr_test.dart' show roundtripColdQr;
+
+import 'decoder_test.dart'
+    show
+        topupText,
+        cidRebindPayload,
+        selfRebindCall,
+        exchangeCallBytes,
+        exchangePayload;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizenwallet/wallet/keys.dart';
@@ -15,6 +23,7 @@ import 'package:citizenwallet/wallet/sr25519.dart';
 import 'package:citizenwallet/wallet/mldsa.dart';
 import '../support/reference_keyring.dart';
 import 'package:citizenwallet/signing/service.dart';
+import 'package:citizenwallet/signing/labels.dart';
 import 'package:citizenwallet/signing/decoder.dart';
 import 'package:citizenwallet/protocol/qr.dart';
 import 'package:citizenwallet/protocol/envelope.dart';
@@ -27,11 +36,11 @@ import 'package:citizenwallet/wallet/manager.dart';
 /// 链上载荷必须携带完整签名上下文，裸 call_data 拒签。 / The chain load must carry a complete signature context, and the naked call_data is rejected.
 String signingPayloadHex(
   String callDataHex, {
-  String genesisHash = ChainConstants.genesisHash,
+  String? genesisHash,
   int specVersion = 1,
-  int transactionVersion = ChainConstants.transactionVersion,
+  int transactionVersion = 8,
 }) {
-  final genesis = _hexToBytes(genesisHash);
+  final genesis = _hexToBytes(genesisHash ?? ChainConstants.genesisHash);
   final tail = <int>[
     0x00, // 交易有效期采用immortal模式。 / era: immortal
     0x04, // 交易序号为1，使用Compact编码。 / Compact(nonce=1)
@@ -181,6 +190,8 @@ List<int> _nodeDeployPayload(int expiresAt) => <int>[
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(ChainRegistry.load);
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('联系人整批删除完整审阅，签名字节与App一致', () {
     final account = '0x${'04' * 32}';
     final intent = <String, dynamic>{
@@ -235,6 +246,94 @@ void main() {
     }
   });
 
+  // 闭环仅交换公开QR原文；没有显式现场时明确跳过。 / Exchange public QR text only; require an explicit isolated test session.
+  test('隔离节点实际请求经原生二维码及钱包真实签名返回节点', () async {
+    final directory =
+        Directory(Platform.environment['CITIZENWALLET_COLD_TEST_DIR']!);
+    await WalletIsar.instance.resetForTest();
+    SharedPreferences.setMockInitialValues({});
+    final managers = [_FakeWalletManager(), _FakeWalletManager(pq: true)];
+    final accounts = [
+      for (final manager in managers) await manager.ensureAccount()
+    ];
+    File('${directory.path}/accounts.json').writeAsStringSync(
+        jsonEncode({'sr': accounts[0].accountId, 'pq': accounts[1].accountId}));
+    final handled = <String>{};
+    final actions = <String>{};
+    final deadline = DateTime.now().add(const Duration(minutes: 12));
+    while (!File('${directory.path}/done').existsSync() &&
+        !File('${directory.path}/abort').existsSync()) {
+      if (DateTime.now().isAfter(deadline)) fail('节点闭环未结束');
+      for (final input in directory
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.request.json'))) {
+        if (!handled.add(input.path)) continue;
+        try {
+          final qr = QrSigner();
+          final request =
+              qr.parseRequest(roundtripColdQr(input.readAsStringSync()));
+          final index = accounts.indexWhere(
+              (a) => a.accountId == request.body.signerPublicKeyHex);
+          expect(index, greaterThanOrEqualTo(0));
+          final service = OfflineSignService(walletManager: managers[index]);
+          final result = service.verifyPayload(request,
+              accountId: accounts[index].accountId);
+          expect(result.canSign, isTrue, reason: result.rejectReason);
+          final action = result.decoded!.action;
+          actions.add('$index/$action');
+          expect(
+              action,
+              isIn([
+                'crosschain_send',
+                'transfer_foreign',
+                'swap_exact_in',
+                'swap_exact_out'
+              ]));
+          expect(result.decoded!.reviewFields['offline_scope'],
+              contains('不表示链上状态'));
+          final response = await service.signParsedRequest(
+              accountId: accounts[index].accountId, request: request);
+          final encoded = roundtripColdQr(qr.encodeResponse(response));
+          final body = (jsonDecode(encoded) as Map<String, dynamic>)['b']
+              as Map<String, dynamic>;
+          expect(body.keys.toSet(), index == 0 ? {'u', 's'} : {'u', 's', 'q'});
+          await expectLater(
+              service.signParsedRequest(
+                  accountId: accounts[index].accountId, request: request),
+              throwsA(isA<OfflineSignException>()));
+          File(input.path.replaceFirst('.request.json', '.review.json'))
+              .writeAsStringSync(jsonEncode(result.decoded!.reviewFields));
+          final output =
+              input.path.replaceFirst('.request.json', '.response.json');
+          File('$output.partial').writeAsStringSync(encoded);
+          File('$output.partial').renameSync(output);
+        } catch (e) {
+          File(input.path.replaceFirst('.request.json', '.error'))
+              .writeAsStringSync('$e');
+          rethrow;
+        }
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    }
+    if (File('${directory.path}/abort').existsSync()) fail('节点闭环失败，不能记为完整验收通过');
+    for (final algorithm in [0, 1]) {
+      for (final action in [
+        'crosschain_send',
+        'transfer_foreign',
+        'swap_exact_in',
+        'swap_exact_out'
+      ]) {
+        expect(actions, contains('$algorithm/$action'));
+      }
+    }
+    await WalletIsar.instance.resetForTest();
+  },
+      skip: !Platform.environment.containsKey('CITIZENWALLET_COLD_TEST_DIR')
+          ? '需显式提供隔离闭环现场'
+          : false,
+      timeout: const Timeout(Duration(minutes: 13)));
+
   group('OfflineSignService', () {
     late _FakeWalletManager walletManager;
     late OfflineSignService service;
@@ -249,21 +348,183 @@ void main() {
 
     tearDown(() => WalletIsar.instance.resetForTest());
 
+    test('28／29已登记完整动作绿色，真实签名绑定原载荷而不添加协议字段', () async {
+      SharedPreferences.setMockInitialValues({});
+      for (final action in [
+        'crosschain_send',
+        'transfer_foreign',
+        'swap_exact_in',
+        'swap_exact_out'
+      ]) {
+        final call = exchangeCallBytes(action);
+        final offset = action == 'crosschain_send'
+            ? 66
+            : action == 'transfer_foreign'
+                ? 34
+                : 41;
+        final receiver = _hexToBytes(signingAccount.accountId);
+        for (var i = 0; i < 32; i++) {
+          call[offset + i] = receiver[i];
+        }
+        final request = _buildTestRequest(
+            requestId: QrSigner.generateRequestId(),
+            signerPublicKey: signingAccount.accountId,
+            payloadHex: exchangePayload(call),
+            action: QrActions.fromDecodedAction(action));
+        final parsed = service
+            .parseRequest(roundtripColdQr(QrSigner().encodeRequest(request)));
+        final verification =
+            service.verifyPayload(parsed, accountId: signingAccount.accountId);
+        expect(verification.status, SignDecisionStatus.normal,
+            reason: verification.rejectReason);
+        expect(verification.decoded!.reviewFields['offline_scope'],
+            contains('不表示链上状态'));
+        final response = await service.signParsedRequest(
+            accountId: signingAccount.accountId, request: parsed);
+        final returned = SignResponseBody.fromJson(
+            (jsonDecode(roundtripColdQr(QrSigner().encodeResponse(response)))
+                as Map<String, dynamic>)['b'] as Map<String, dynamic>);
+        expect(returned.signerPublicKeyHex, signingAccount.accountId);
+        expect(returned.pqPublicKey, isNull);
+        expect(
+            _verifySr25519(
+                signerPublicKeyHex: signingAccount.accountId,
+                message: _messageForRequest(request),
+                signatureHex: returned.signatureHex),
+            isTrue);
+        expect(response.body.signerPublicKeyHex, signingAccount.accountId);
+        await expectLater(
+            service.signParsedRequest(
+                accountId: signingAccount.accountId, request: request),
+            throwsA(isA<OfflineSignException>()));
+      }
+    });
+    test('四个登记动作复用真实ML-DSA签名响应，篡改载荷不能通过验签', () async {
+      final manager = _FakeWalletManager(pq: true);
+      final account = await manager.ensureAccount();
+      final pqService = OfflineSignService(walletManager: manager);
+      for (final action in [
+        'crosschain_send',
+        'transfer_foreign',
+        'swap_exact_in',
+        'swap_exact_out'
+      ]) {
+        final call = exchangeCallBytes(action);
+        final offset = action == 'crosschain_send'
+            ? 66
+            : action == 'transfer_foreign'
+                ? 34
+                : 41;
+        call.setRange(offset, offset + 32, _hexToBytes(account.accountId));
+        final request = _buildTestRequest(
+            requestId: QrSigner.generateRequestId(),
+            signerPublicKey: account.accountId,
+            payloadHex: exchangePayload(call),
+            action: QrActions.fromDecodedAction(action));
+        final parsed = pqService
+            .parseRequest(roundtripColdQr(QrSigner().encodeRequest(request)));
+        expect(
+            pqService
+                .verifyPayload(parsed, accountId: account.accountId)
+                .canSign,
+            isTrue);
+        final response = await pqService.signParsedRequest(
+            accountId: account.accountId, request: parsed);
+        final returned = SignResponseBody.fromJson(
+            (jsonDecode(roundtripColdQr(QrSigner().encodeResponse(response)))
+                as Map<String, dynamic>)['b'] as Map<String, dynamic>);
+        expect(returned.signerPublicKeyHex, account.accountId);
+        expect(returned.pqPublicKey, isNotNull);
+        final public =
+            base64Url.decode(base64Url.normalize(returned.pqPublicKey!));
+        final signature = returned.signatureBytes;
+        expect(signature, hasLength(NativeMldsa.signatureBytes));
+        expect('0x${_toHex(NativeMldsa.accountId(public))}', account.accountId);
+        expect(
+            NativeMldsa.verify(public, signature, _messageForRequest(request)),
+            isTrue);
+        call[offset - 1] ^= 1;
+        final changed = NativeMldsa.reviewMessage(
+            _hexToBytes(account.accountId), _hexToBytes(exchangePayload(call)));
+        expect(NativeMldsa.verify(public, signature, changed), isFalse);
+      }
+    });
+
+    test('兑换不能把免费入口收款改给别人，动作错配、异常和裸调用红拒签', () {
+      final call = exchangeCallBytes('swap_exact_in');
+      SignRequestEnvelope request(List<int> bytes, int action) =>
+          _buildTestRequest(
+              requestId: QrSigner.generateRequestId(),
+              signerPublicKey: signingAccount.accountId,
+              payloadHex: exchangePayload(bytes),
+              action: action);
+      expect(
+          service
+              .verifyPayload(
+                  request(call, QrActions.fromDecodedAction('swap_exact_in')))
+              .status,
+          SignDecisionStatus.reject);
+      final own = _hexToBytes(signingAccount.accountId);
+      for (var i = 0; i < 32; i++) {
+        call[41 + i] = own[i];
+      }
+      expect(
+          service
+              .verifyPayload(
+                  request(call, QrActions.fromDecodedAction('swap_exact_in')))
+              .status,
+          SignDecisionStatus.normal);
+      expect(
+          service
+              .verifyPayload(
+                  request(call, QrActions.fromDecodedAction('swap_exact_out')))
+              .status,
+          SignDecisionStatus.reject);
+      expect(
+          service
+              .verifyPayload(request(
+                  [...call, 0], QrActions.fromDecodedAction('swap_exact_in')))
+              .status,
+          SignDecisionStatus.reject);
+      expect(service.verifyPayload(request(call, 0x1d00)).status,
+          SignDecisionStatus.reject);
+    });
+    test('跨链未知目标显示原始账户hex，不能套用发送链地址前缀', () {
+      final call = exchangeCallBytes('crosschain_send');
+      final request = _buildTestRequest(
+          requestId: QrSigner.generateRequestId(),
+          signerPublicKey: signingAccount.accountId,
+          payloadHex: exchangePayload(call),
+          action: QrActions.fromDecodedAction('crosschain_send'));
+      final result = service.verifyPayload(request);
+      expect(result.status, SignDecisionStatus.normal);
+      expect(result.network, ChainRegistry.defaultNetwork);
+      expect(result.recipientNetwork, isNull);
+      final receiver = result.decoded!.fields['recipient_account_id']!;
+      expect(
+          fieldValueText('recipient_account_id', receiver,
+              network: result.recipientNetwork),
+          receiver);
+    });
+
     test('地址显示网络不会限制其他链的真实签名，空登记参数不套中国默认值', () async {
       await ChainRegistry.load();
-
 
       SharedPreferences.setMockInitialValues({});
       final unitedStates = ChainRegistry.byId('citizenchain-us')!;
       final originalId = signingAccount.accountId;
-      const callData = '0x0400aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0100000000000000000000000000000000';
-      for (final display in [CitizenNetwork.china, unitedStates]) {
+      const callData =
+          '0x0400aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0100000000000000000000000000000000';
+      for (final display in [ChainRegistry.defaultNetwork, unitedStates]) {
         await AddressDisplayNetwork.select(display);
         expect(signingAccount.accountId, originalId);
         for (final genesis in [ChainConstants.genesisHash, '0x${'99' * 32}']) {
-          final request = _buildTestRequest(requestId: QrSigner.generateRequestId(),
-            signerPublicKey: originalId, payloadHex: signingPayloadHex(callData,
-              genesisHash: genesis, transactionVersion: 19), action: QrActions.transferWithRemark);
+          final request = _buildTestRequest(
+              requestId: QrSigner.generateRequestId(),
+              signerPublicKey: originalId,
+              payloadHex: signingPayloadHex(callData,
+                  genesisHash: genesis, transactionVersion: 19),
+              action: QrActions.transferWithRemark);
           final verification = service.verifyPayload(request);
           expect(verification.canSign, isTrue);
           expect(verification.decoded!.fields['genesis_hash'], genesis);
@@ -272,32 +533,63 @@ void main() {
             expect(verification.decoded!.summary, contains('最小单位'));
             expect(verification.decoded!.summary, isNot(contains('元')));
           }
-          final response = await service.signParsedRequest(accountId: originalId, request: request);
-          expect(_verifySr25519(signerPublicKeyHex: originalId, message: _messageForRequest(request),
-            signatureHex: response.body.signatureHex), isTrue);
+          final response = await service.signParsedRequest(
+              accountId: originalId, request: request);
+          expect(
+              _verifySr25519(
+                  signerPublicKeyHex: originalId,
+                  message: _messageForRequest(request),
+                  signatureHex: response.body.signatureHex),
+              isTrue);
         }
       }
-      AddressDisplayNetwork.selected.value = CitizenNetwork.china;
+      AddressDisplayNetwork.selected.value = ChainRegistry.defaultNetwork;
     });
 
     test('官方Utility27完整审阅与真实签名绑定全部子项，模式篡改拒签', () async {
-      final fixture=jsonDecode(File('test/signing/call.json').readAsStringSync()) as Map<String,dynamic>;
-      for(final name in ['batch','batch_all','force_batch']) {
-        final entry=(fixture['cases'] as List).singleWhere((v)=>v['name']==name) as Map<String,dynamic>;
-        final payload=signingPayloadHex(entry['expected_call_data_hex'] as String,specVersion:9);
-        final request=_buildTestRequest(requestId:'utility-$name',signerPublicKey:signingAccount.accountId,payloadHex:payload,action:QrActions.fromDecodedAction(name));
-        final verification=service.verifyPayload(request);
-        expect(verification.status,SignDecisionStatus.normal);
-        expect(verification.decoded!.reviewFields['account_id'],signingAccount.accountId);
-        expect(verification.decoded!.reviewFields['transfers'],contains('第8笔'));
-        final response=await service.signParsedRequest(accountId:signingAccount.accountId,request:request);
-        expect(_verifySr25519(signerPublicKeyHex:signingAccount.accountId,message:_messageForRequest(request),signatureHex:response.body.signatureHex),isTrue);
-        final wrong=_buildTestRequest(requestId:'wrong-$name',signerPublicKey:signingAccount.accountId,payloadHex:payload,action:QrActions.fromDecodedAction(name=='batch_all'?'force_batch':'batch_all'));
-        expect(service.verifyPayload(wrong).status,SignDecisionStatus.reject);
-        final bare=_buildTestRequest(requestId:'bare-$name',signerPublicKey:signingAccount.accountId,payloadHex:entry['expected_call_data_hex'] as String,action:QrActions.fromDecodedAction(name));
-        expect(service.verifyPayload(bare).status,SignDecisionStatus.reject);
+      final fixture =
+          jsonDecode(File('test/signing/call.json').readAsStringSync())
+              as Map<String, dynamic>;
+      for (final name in ['batch', 'batch_all', 'force_batch']) {
+        final entry = (fixture['cases'] as List)
+            .singleWhere((v) => v['name'] == name) as Map<String, dynamic>;
+        final payload = signingPayloadHex(
+            entry['expected_call_data_hex'] as String,
+            specVersion: 9);
+        final request = _buildTestRequest(
+            requestId: 'utility-$name',
+            signerPublicKey: signingAccount.accountId,
+            payloadHex: payload,
+            action: QrActions.fromDecodedAction(name));
+        final verification = service.verifyPayload(request);
+        expect(verification.status, SignDecisionStatus.normal);
+        expect(verification.decoded!.reviewFields['account_id'],
+            signingAccount.accountId);
+        expect(
+            verification.decoded!.reviewFields['transfers'], contains('第8笔'));
+        final response = await service.signParsedRequest(
+            accountId: signingAccount.accountId, request: request);
+        expect(
+            _verifySr25519(
+                signerPublicKeyHex: signingAccount.accountId,
+                message: _messageForRequest(request),
+                signatureHex: response.body.signatureHex),
+            isTrue);
+        final wrong = _buildTestRequest(
+            requestId: 'wrong-$name',
+            signerPublicKey: signingAccount.accountId,
+            payloadHex: payload,
+            action: QrActions.fromDecodedAction(
+                name == 'batch_all' ? 'force_batch' : 'batch_all'));
+        expect(service.verifyPayload(wrong).status, SignDecisionStatus.reject);
+        final bare = _buildTestRequest(
+            requestId: 'bare-$name',
+            signerPublicKey: signingAccount.accountId,
+            payloadHex: entry['expected_call_data_hex'] as String,
+            action: QrActions.fromDecodedAction(name));
+        expect(service.verifyPayload(bare).status, SignDecisionStatus.reject);
       }
-      expect(walletManager.signCallCount,3);
+      expect(walletManager.signCallCount, 3);
     });
 
     test('两阶段冷签完整审阅并真实验签，旧动作/错账户/过期/尾随与重放均拒绝', () async {
@@ -911,7 +1203,7 @@ void main() {
       expect(verification.decoded!.reviewFields['spec_version'], '1');
       expect(
         verification.decoded!.reviewFields['transaction_version'],
-        ChainConstants.transactionVersion.toString(),
+        8.toString(),
       );
     });
 
@@ -931,7 +1223,7 @@ void main() {
           .status;
 
       expect(
-        verify(signingPayloadHex(callData, transactionVersion: ChainConstants.transactionVersion)),
+        verify(signingPayloadHex(callData, transactionVersion: 8)),
         SignDecisionStatus.normal,
       );
       expect(
@@ -962,15 +1254,16 @@ void main() {
       expect(highSpec.decoded?.reviewFields['spec_version'], '9876');
       expect(
         highSpec.decoded?.reviewFields['transaction_version'],
-        ChainConstants.transactionVersion.toString(),
+        8.toString(),
       );
       expect(walletManager.signCallCount, 0);
     });
 
     test('自助占号完整审阅CID和签名账户，版本不固定为中国链', () {
       const cid = 'CN739-CTZN3-996321164-2026';
-      final callData = '0x${_toHex([10, 5, cid.length << 2, ...cid.codeUnits])}';
-      for (final version in [0, 6, 7, ChainConstants.transactionVersion, 9, 0xffffffff]) {
+      final callData =
+          '0x${_toHex([10, 5, cid.length << 2, ...cid.codeUnits])}';
+      for (final version in [0, 6, 7, 8, 9, 0xffffffff]) {
         final request = _buildTestRequest(
           requestId: 'offline-cid-version-$version',
           signerPublicKey: signingAccount.accountId,
@@ -984,16 +1277,19 @@ void main() {
         final verification = service.verifyPayload(request);
         expect(
           verification.status,
-          ChainConstants.supportsTransactionVersion(version) ? SignDecisionStatus.normal : SignDecisionStatus.reject,
+          ChainConstants.supportsTransactionVersion(version)
+              ? SignDecisionStatus.normal
+              : SignDecisionStatus.reject,
         );
-        if (version == ChainConstants.transactionVersion) {
+        if (version == 8) {
           expect(verification.decoded!.reviewFields['cid_number'], cid);
           expect(
             verification.decoded!.reviewFields['account_id'],
             signingAccount.accountId,
           );
           expect(verification.decoded!.reviewFields['spec_version'], '7');
-          expect(verification.decoded!.reviewFields['transaction_version'], ChainConstants.transactionVersion.toString());
+          expect(verification.decoded!.reviewFields['transaction_version'],
+              8.toString());
         }
       }
       expect(walletManager.signCallCount, 0);
@@ -1198,9 +1494,7 @@ void main() {
           genesisHash: variant == 'invalid_chain'
               ? '0x${'00' * 32}'
               : ChainConstants.genesisHash,
-          transactionVersion: variant == 'wrong_version'
-              ? 0
-              : ChainConstants.transactionVersion,
+          transactionVersion: variant == 'wrong_version' ? 0 : 8,
         );
         if (variant == 'bare') payload = '0x${_toHex(call)}';
         if (variant == 'truncated') {
@@ -1255,9 +1549,9 @@ void main() {
       });
     }
     test('公私权岗位治理和登记完整冷签，经真实原生验签并拒绝重放和错动作', () async {
-      final fixture = jsonDecode(
-              File('test/signing/call.json').readAsStringSync())
-          as Map<String, dynamic>;
+      final fixture =
+          jsonDecode(File('test/signing/call.json').readAsStringSync())
+              as Map<String, dynamic>;
       final rows = (fixture['cases'] as List)
           .cast<Map<String, dynamic>>()
           .where((row) => [30, 31].contains(row['pallet_index']));
@@ -1632,6 +1926,8 @@ String _toHex(List<int> bytes) {
 
 /// 假 WalletManager:按账户提供签名（不触存储/生物识别）。 / Fake WalletManager: Provide signatures by account (non-touch storage/biometrics).
 class _FakeWalletManager extends WalletManager {
+  _FakeWalletManager({this.pq = false});
+  final bool pq;
   static const int _cc58 = 2027;
   static const String _mnemonic =
       'bottom drive obey lake curtain smoke basket hold race lonely fit walk';
@@ -1646,11 +1942,13 @@ class _FakeWalletManager extends WalletManager {
       return existing;
     }
     final miniSecret = await WalletMiniSecret.fromMnemonic(_mnemonic);
-    final pair = ReferenceKeyring.sr25519.fromSeed(Uint8List.fromList(miniSecret));
+    final pair =
+        ReferenceKeyring.sr25519.fromSeed(Uint8List.fromList(miniSecret));
     pair.cc58Format = _cc58;
     // 中文注释：测试账户公钥与签名必须走生产唯一的原生 schnorrkel 实现； / Chinese annotation: The test account public key and signature must be implemented by producing the unique native schnorrkel;
     // 禁止用第三方纯 Dart keyring 出签、再拿原生实现验签形成双口径夹具。 / It is forbidden to sign with third-party pure Dart keyring, and then take the native signature verification to form double-caliber fixtures.
-    final accountId = '0x${_toHex(NativeSr25519.publicKeyOf(miniSecret))}';
+    final accountId =
+        '0x${_toHex(pq ? NativeMldsa.accountId(NativeMldsa.publicKey(miniSecret)) : NativeSr25519.publicKeyOf(miniSecret))}';
     _miniSecretHex = _toHex(miniSecret);
     _account = Account(
       masterId: accountId,
@@ -1678,6 +1976,10 @@ class _FakeWalletManager extends WalletManager {
     final message = transactionReview == null
         ? payload
         : NativeMldsa.reviewMessage(_hexToBytes(accountId), transactionReview);
+    if (pq) {
+      final signed = NativeMldsa.sign(_hexToBytes(_miniSecretHex!), message);
+      return NativeMldsa.encodeSignature(signed.publicKey, signed.signature);
+    }
     return NativeSr25519.sign(_hexToBytes(_miniSecretHex!), message);
   }
 }

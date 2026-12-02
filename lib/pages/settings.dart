@@ -151,6 +151,7 @@ class _SettingsPageState extends State<SettingsPage> {
             .where((network) =>
                 query.isEmpty ||
                 network.title.toLowerCase().contains(query) ||
+                network.countryName.values.any((name) => name.toLowerCase().contains(query)) ||
                 network.name.toLowerCase().contains(query) ||
                 network.countryCode.toLowerCase().contains(query) ||
                 (network.cc58Format?.toString().contains(query) ?? false))

@@ -1,3 +1,4 @@
+import 'package:citizenwallet/signing/registry.dart';
 // 验证PIN派生、防胁迫擦除及恢复。 / Verify PIN derivation, anti-coercion erasure and recovery.
 
 import 'dart:convert';
@@ -14,6 +15,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(ChainRegistry.load);
   group('pin', _registerPin);
   group('duress', _registerDuress);
 }

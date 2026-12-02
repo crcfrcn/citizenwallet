@@ -69,23 +69,23 @@ List<int> _u64Le(int value) =>
     List<int>.generate(8, (index) => (value >> (index * 8)) & 0xff);
 
 List<int> _occupyAuthorizationTemplate(String cid, int expiresAt) => [
-  ...List<int>.filled(32, 0x44),
-  cid.length << 2,
-  ...cid.codeUnits,
-  ...List<int>.filled(32, 0),
-  ..._u64Le(0),
-  ..._u64Le(expiresAt),
-];
+      ...List<int>.filled(32, 0x44),
+      cid.length << 2,
+      ...cid.codeUnits,
+      ...List<int>.filled(32, 0),
+      ..._u64Le(0),
+      ..._u64Le(expiresAt),
+    ];
 
 List<int> _rebindAuthorizationTemplate(String cid, int expiresAt) => [
-  ...List<int>.filled(32, 0x44),
-  cid.length << 2,
-  ...cid.codeUnits,
-  ...List<int>.filled(32, 0x55),
-  ...List<int>.filled(32, 0),
-  ..._u64Le(7),
-  ..._u64Le(expiresAt),
-];
+      ...List<int>.filled(32, 0x44),
+      cid.length << 2,
+      ...cid.codeUnits,
+      ...List<int>.filled(32, 0x55),
+      ...List<int>.filled(32, 0),
+      ..._u64Le(7),
+      ..._u64Le(expiresAt),
+    ];
 
 void _registerQr() {
   late QrSigner signer;
@@ -532,7 +532,8 @@ void _registerQr() {
       final account = List<int>.filled(32, 0xab);
       final body = SignRequestBody.fromHex(
         action: QrActions.citizenOccupy,
-        signerPublicKeyHex: testSignerPublicKeyHex, // 占号下 b.u 被忽略 / Under the occupied number, b.u is ignored
+        signerPublicKeyHex:
+            testSignerPublicKeyHex, // 占号下 b.u 被忽略 / Under the occupied number, b.u is ignored
         payloadHex: '0x${_hexBytes(template)}',
       );
       final exactAuthorization = List<int>.from(template)
@@ -773,10 +774,10 @@ void _registerDomain() {
   final file = File(_vectorsPath);
   final canonical = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
   final domain = canonical['domain'] as String;
-  final registered = (canonical['vectors'] as List)
-      .cast<Map<String, dynamic>>();
-  final rejected = (canonical['rejected_vectors'] as List)
-      .cast<Map<String, dynamic>>();
+  final registered =
+      (canonical['vectors'] as List).cast<Map<String, dynamic>>();
+  final rejected =
+      (canonical['rejected_vectors'] as List).cast<Map<String, dynamic>>();
   final vectors = [...registered, ...rejected];
   final gmbPrefix = utf8.encode(domain);
 
@@ -925,4 +926,24 @@ void _registerDomain() {
       expect(rejected.map((row) => row['op_tag']), ['0x25']);
     });
   });
+}
+
+/// 复用原生UR发送与接收，仅替代测试中的相机，不改二维码载荷。 / Reuse native UR transport in place of the test camera without changing payloads.
+String roundtripColdQr(String raw) {
+  final encoder = NativeQrTransport.encoder(raw),
+      decoder = NativeQrTransport.decoder();
+  try {
+    for (var i = 0; i < 2048; i++) {
+      final frame = encoder.next();
+      final result = decoder.next(frame.text);
+      if (result.complete) {
+        expect(result.text, raw);
+        return result.text;
+      }
+    }
+    fail('原生二维码传输未完成');
+  } finally {
+    encoder.close();
+    decoder.close();
+  }
 }
