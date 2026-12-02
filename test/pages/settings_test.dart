@@ -1,6 +1,5 @@
 // 验证手册、安装版本及生物识别文案。 / Verification manual, installation version and biometric copy.
 
-
 import 'dart:io';
 import 'dart:convert';
 import 'dart:ui' as ui;
@@ -106,6 +105,8 @@ void _registerManual() {
 
     final entry = find.widgetWithText(ListTile, '产品手册');
     expect(entry, findsOneWidget);
+    await tester.ensureVisible(entry);
+    await tester.pumpAndSettle();
     await tester.tap(entry);
     await tester.pumpAndSettle();
     expect(find.text('一个钱包，五层关系'), findsOneWidget);
@@ -173,12 +174,19 @@ void _registerManual() {
   });
 }
 
-
 void _registerNetwork() {
   test('国家名称完整消费六字段，缺项拒绝且不改变当前目录', () async {
     await ChainRegistry.load();
-    final source = await rootBundle.loadString('assets/chains/citizenchain-cn.json');
-    const fields = ['full_name', 'short_name', 'full_name_zh', 'short_name_zh', 'full_name_en', 'short_name_en'];
+    final source =
+        await rootBundle.loadString('assets/chains/citizenchain-cn.json');
+    const fields = [
+      'full_name',
+      'short_name',
+      'full_name_zh',
+      'short_name_zh',
+      'full_name_en',
+      'short_name_en'
+    ];
     final china = ChainRegistry.byId('citizenchain-cn')!;
     expect(china.countryName.keys.toSet(), fields.toSet());
     expect(china.title, '中华联邦公民链');
@@ -199,65 +207,160 @@ void _registerNetwork() {
     await tester.runAsync(ChainRegistry.load);
     AddressDisplayNetwork.selected.value = ChainRegistry.defaultNetwork;
     FlutterSecureStorage.setMockInitialValues({});
-    PackageInfo.setMockInitialValues(appName: '公民钱包',packageName:'com.crcfrcn.citizenwallet',version:'1.0.0',buildNumber:'1',buildSignature:'');
-    await tester.pumpWidget(MaterialApp(theme: AppTheme.darkTheme, home: const SettingsPage()));
+    PackageInfo.setMockInitialValues(
+        appName: '公民钱包',
+        packageName: 'com.crcfrcn.citizenwallet',
+        version: '1.0.0',
+        buildNumber: '1',
+        buildSignature: '');
+    await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.darkTheme, home: const SettingsPage()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('选择网络'));await tester.pumpAndSettle();
+    expect(find.text('仅影响账户地址显示，不影响签名'), findsNothing);
+    final networkTile = find.byKey(const ValueKey('network-setting-tile'));
+    final manualTile = find.byKey(const ValueKey('manual-setting-tile'));
+    expect(
+        tester.getSize(networkTile).height, tester.getSize(manualTile).height);
+    expect(tester.getTopLeft(networkTile).dy,
+        greaterThan(tester.getTopLeft(find.text('安全')).dy));
+    final application =
+        find.byKey(const ValueKey('application-settings-title'));
+    expect(tester.getTopLeft(application).dy,
+        greaterThan(tester.getTopLeft(find.text('安全')).dy));
+    expect(tester.getTopLeft(networkTile).dy,
+        greaterThan(tester.getTopLeft(application).dy));
+    expect(tester.getTopLeft(networkTile).dy,
+        lessThan(tester.getTopLeft(manualTile).dy));
+    final selected = tester.widget<Text>(find.descendant(
+        of: networkTile,
+        matching: find.text(ChainRegistry.defaultNetwork.title)));
+    expect(selected.style!.fontSize, 16);
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('network-setting-tile')), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('选择网络'));
+    await tester.pumpAndSettle();
+    expect(find.text('选择网络'), findsOneWidget); // 弹窗不再重复显示标题。
+    final list = find.byType(ListView).last;
+    final delegate = tester.widget<ListView>(list).childrenDelegate
+        as SliverChildBuilderDelegate;
+    final prefixes = <int>[];
+    for (var i = 0; i < ChainRegistry.networks.length; i++) {
+      final tile = delegate.builder(tester.element(list), i)! as ListTile;
+      final title = (tile.title! as Text).data;
+      prefixes.add(ChainRegistry.networks
+          .singleWhere((network) => network.title == title)
+          .cc58Format!);
+    }
+    expect(prefixes.take(4), [2027, 1, 2, 3]);
+    expect(prefixes.skip(1), orderedEquals(prefixes.skip(1).toList()..sort()));
     final us = ChainRegistry.byId('citizenchain-us')!;
     expect(us.cc58Format, 1);
-    expect(tester.widget<ListTile>(find.widgetWithText(ListTile, us.title)).enabled, isTrue);
-    expect(ChainRegistry.networks.every((network) => network.hasAddressFormat), isTrue);
+    expect(
+        tester
+            .widget<ListTile>(find.widgetWithText(ListTile, us.title))
+            .enabled,
+        isTrue);
+    expect(ChainRegistry.networks.every((network) => network.hasAddressFormat),
+        isTrue);
     expect(ChainRegistry.networks.length, 195);
     expect(AddressDisplayNetwork.selected.value.id, 'citizenchain-cn');
   });
 
-  tearDown(() { AddressDisplayNetwork.selected.value = ChainRegistry.defaultNetwork; });
-  for (final size in [const Size(375, 812), const Size(812, 375), const Size(390, 844)]) {
+  tearDown(() {
+    AddressDisplayNetwork.selected.value = ChainRegistry.defaultNetwork;
+  });
+  for (final size in [
+    const Size(375, 812),
+    const Size(812, 375),
+    const Size(390, 844)
+  ]) {
     testWidgets('设置网络仅改变地址显示并保存偏好 ${size.width}', (tester) async {
       await tester.binding.setSurfaceSize(size);
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.runAsync(ChainRegistry.load);
 
-
       SharedPreferences.setMockInitialValues({});
       await AddressDisplayNetwork.load();
       FlutterSecureStorage.setMockInitialValues({});
-      PackageInfo.setMockInitialValues(appName: '公民钱包', packageName: 'com.crcfrcn.citizenwallet',
-        version: '1.0.0',buildNumber: '1',buildSignature: '');
+      PackageInfo.setMockInitialValues(
+          appName: '公民钱包',
+          packageName: 'com.crcfrcn.citizenwallet',
+          version: '1.0.0',
+          buildNumber: '1',
+          buildSignature: '');
       var theme = AppTheme.darkTheme;
       const previewFont = String.fromEnvironment('WALLET_PREVIEW_FONT');
       if (previewFont.isNotEmpty) {
         await tester.runAsync(() async {
-          final fontBytes = ByteData.sublistView(await File(previewFont).readAsBytes());
-          await (FontLoader('WalletPreview')..addFont(Future.value(fontBytes))).load();
+          final fontBytes =
+              ByteData.sublistView(await File(previewFont).readAsBytes());
+          await (FontLoader('WalletPreview')..addFont(Future.value(fontBytes)))
+              .load();
           await (FontLoader('Roboto')..addFont(Future.value(fontBytes))).load();
           const icons = String.fromEnvironment('WALLET_PREVIEW_ICONS');
-          if (icons.isNotEmpty) await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(await File(icons).readAsBytes())))).load();
+          if (icons.isNotEmpty) {
+            await (FontLoader('MaterialIcons')
+                  ..addFont(Future.value(
+                      ByteData.sublistView(await File(icons).readAsBytes()))))
+                .load();
+          }
         });
-        theme = theme.copyWith(textTheme: theme.textTheme.apply(fontFamily: 'WalletPreview'));
+        theme = theme.copyWith(
+            textTheme: theme.textTheme.apply(fontFamily: 'WalletPreview'));
       }
       final boundaryKey = GlobalKey();
-      await tester.pumpWidget(RepaintBoundary(key: boundaryKey, child: MaterialApp(debugShowCheckedModeBanner: false, theme: theme,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: true,
-            textScaler: TextScaler.linear(size.width == 390 ? 3 : size.width < 400 ? 1 : 2)), child: child!),
-        home: const SettingsPage())));
+      await tester.pumpWidget(RepaintBoundary(
+          key: boundaryKey,
+          child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: theme,
+              builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                      disableAnimations: true,
+                      textScaler: TextScaler.linear(size.width == 390
+                          ? 3
+                          : size.width < 400
+                              ? 1
+                              : 2)),
+                  child: child!),
+              home: const SettingsPage())));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('network-setting-tile')), 200,
+          scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
       expect(find.text('中华联邦公民链'), findsOneWidget);
-      const account = Account(masterId: 'test',accountIndex: 0,
-        accountId: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', accountName: '账户');
+      const account = Account(
+          masterId: 'test',
+          accountIndex: 0,
+          accountId:
+              '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          accountName: '账户');
       final chineseAddress = account.cc58Address;
       Future<void> screenshot(String name) async {
-        if (!const bool.fromEnvironment('WALLET_NETWORK_SCREENSHOTS') || size.width != 375) return;
+        if (!const bool.fromEnvironment('WALLET_NETWORK_SCREENSHOTS') ||
+            size.width != 375) {
+          return;
+        }
         await tester.runAsync(() async {
-          final boundary = boundaryKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+          final boundary = boundaryKey.currentContext!.findRenderObject()!
+              as RenderRepaintBoundary;
           final image = await boundary.toImage();
           final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-          final file = File('build/$name.png');await file.parent.create(recursive: true);
-          await file.writeAsBytes(bytes!.buffer.asUint8List());image.dispose();
+          final file = File('build/$name.png');
+          await file.parent.create(recursive: true);
+          await file.writeAsBytes(bytes!.buffer.asUint8List());
+          image.dispose();
         });
       }
+
       await screenshot('network-settings');
+      await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('network-setting-tile')), 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('选择网络'));
       await tester.pumpAndSettle();
       expect(find.text('请输入国家或编号搜索'), findsOneWidget);
@@ -281,7 +384,8 @@ void _registerNetwork() {
       expect(find.text('美国公民链'), findsOneWidget);
       expect(account.cc58Address, encodeCc58Address(List.filled(32, 0xaa), 1));
       expect(account.cc58Address, isNot(chineseAddress));
-      expect(account.accountId, '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+      expect(account.accountId,
+          '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
       AddressDisplayNetwork.selected.value = ChainRegistry.defaultNetwork;
       await AddressDisplayNetwork.load();
       expect(AddressDisplayNetwork.selected.value.id, 'citizenchain-us');

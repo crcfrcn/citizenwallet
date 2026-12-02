@@ -151,11 +151,17 @@ class _SettingsPageState extends State<SettingsPage> {
             .where((network) =>
                 query.isEmpty ||
                 network.title.toLowerCase().contains(query) ||
-                network.countryName.values.any((name) => name.toLowerCase().contains(query)) ||
+                network.countryName.values
+                    .any((name) => name.toLowerCase().contains(query)) ||
                 network.name.toLowerCase().contains(query) ||
                 network.countryCode.toLowerCase().contains(query) ||
                 (network.cc58Format?.toString().contains(query) ?? false))
-            .toList();
+            .toList()
+          ..sort((a, b) {
+            if (a.cc58Format == 2027) return b.cc58Format == 2027 ? 0 : -1;
+            if (b.cc58Format == 2027) return 1;
+            return (a.cc58Format ?? 65535).compareTo(b.cc58Format ?? 65535);
+          });
         return SafeArea(
           child: SizedBox(
             height: (MediaQuery.sizeOf(sheetContext).height * 0.7 + 72)
@@ -169,11 +175,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       decoration: BoxDecoration(
                           color: AppTheme.textTertiary,
                           borderRadius: BorderRadius.circular(2)))),
-              const Padding(
-                  padding: EdgeInsets.all(20),
-                  child: Text('选择网络',
-                      style: TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.w600))),
+              const SizedBox(height: 16),
               Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                   child: TextField(
@@ -243,43 +245,6 @@ class _SettingsPageState extends State<SettingsPage> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Container(
-                  decoration:
-                      AppTheme.cardDecoration(radius: AppTheme.radiusLg),
-                  child: ValueListenableBuilder<CitizenNetwork>(
-                    valueListenable: AddressDisplayNetwork.selected,
-                    builder: (context, network, child) => ListTile(
-                      minTileHeight: 72,
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 14),
-                      leading: Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                              color: AppTheme.primary.withAlpha(20),
-                              borderRadius: BorderRadius.circular(8)),
-                          child: const Icon(Icons.public_rounded,
-                              size: 20, color: AppTheme.primaryLight)),
-                      title: const Text('选择网络',
-                          style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w500,
-                              color: AppTheme.textPrimary)),
-                      subtitle: const Text('仅影响账户地址显示，不影响签名',
-                          style: TextStyle(
-                              fontSize: 12, color: AppTheme.textTertiary)),
-                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                        ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 120),
-                            child: Text(network.title,
-                                overflow: TextOverflow.ellipsis)),
-                        const Icon(Icons.chevron_right_rounded),
-                      ]),
-                      onTap: _chooseNetwork,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
                 // 安全区标题 / Title of the safe zone
                 const Padding(
                   padding: EdgeInsets.only(left: 4, bottom: 12),
@@ -335,6 +300,62 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 const SizedBox(height: 24),
+                // 应用选项放在安全分组后；语言入口在下一阶段接入共用模块。
+                const Padding(
+                  key: ValueKey('application-settings-title'),
+                  padding: EdgeInsets.only(left: 4, bottom: 12),
+                  child: Row(
+                    children: [
+                      Icon(Icons.apps_rounded,
+                          size: 16, color: AppTheme.primaryLight),
+                      SizedBox(width: 8),
+                      Text('应用',
+                          style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.primaryLight,
+                              letterSpacing: 0.5)),
+                    ],
+                  ),
+                ),
+                Container(
+                  decoration:
+                      AppTheme.cardDecoration(radius: AppTheme.radiusLg),
+                  child: ValueListenableBuilder<CitizenNetwork>(
+                    valueListenable: AddressDisplayNetwork.selected,
+                    builder: (context, network, child) => ListTile(
+                      key: const ValueKey('network-setting-tile'),
+                      // 与当前主题下产品手册行的实际60px高度保持一致。
+                      minTileHeight: 60,
+                      contentPadding:
+                          const EdgeInsets.symmetric(horizontal: 16),
+                      leading: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                              color: AppTheme.primary.withAlpha(20),
+                              borderRadius: BorderRadius.circular(8)),
+                          child: const Icon(Icons.language_rounded,
+                              size: 20, color: AppTheme.primaryLight)),
+                      title: const Text('选择网络',
+                          style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                              color: AppTheme.textPrimary)),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 120),
+                            child: Text(network.title,
+                                style: const TextStyle(
+                                    fontSize: 16, fontWeight: FontWeight.w500),
+                                overflow: TextOverflow.ellipsis)),
+                        const Icon(Icons.chevron_right_rounded),
+                      ]),
+                      onTap: _chooseNetwork,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
                 const Padding(
                   padding: EdgeInsets.only(left: 4, bottom: 12),
                   child: Row(
@@ -361,6 +382,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   decoration:
                       AppTheme.cardDecoration(radius: AppTheme.radiusLg),
                   child: ListTile(
+                    key: const ValueKey('manual-setting-tile'),
                     minTileHeight: 64,
                     leading: const Icon(Icons.auto_stories_outlined),
                     title: const Text('产品手册'),
@@ -405,12 +427,15 @@ class _SettingsPageState extends State<SettingsPage> {
                           const Icon(Icons.shield_outlined,
                               size: 18, color: AppTheme.textSecondary),
                           const SizedBox(width: 12),
-                          const Text('公民钱包',
-                              style: TextStyle(
-                                  color: AppTheme.textPrimary,
-                                  fontWeight: FontWeight.w500)),
-                          const Spacer(),
-                          FutureBuilder<String>(
+                          const Expanded(
+                            child: Text('公民钱包',
+                                style: TextStyle(
+                                    color: AppTheme.textPrimary,
+                                    fontWeight: FontWeight.w500)),
+                          ),
+                          const SizedBox(width: 12),
+                          Flexible(
+                              child: FutureBuilder<String>(
                             future: _installedVersion,
                             builder: (context, snapshot) => Text(
                               snapshot.data ??
@@ -421,20 +446,21 @@ class _SettingsPageState extends State<SettingsPage> {
                               style: const TextStyle(
                                   color: AppTheme.textTertiary, fontSize: 13),
                             ),
-                          ),
+                          )),
                         ],
                       ),
                       const SizedBox(height: 8),
                       const Row(
                         children: [
                           SizedBox(width: 30),
-                          Text(
+                          Expanded(
+                              child: Text(
                             '离线签名，安全可靠',
                             style: TextStyle(
                               color: AppTheme.textTertiary,
                               fontSize: 12,
                             ),
-                          ),
+                          )),
                         ],
                       ),
                     ],
