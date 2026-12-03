@@ -1,3 +1,4 @@
+import 'package:citizenwallet/main.dart' show CitizenWalletApp;
 import 'package:citizenwallet/wallet/network.dart';
 // 展示钱包账户列表，管理账户并受保护地查看助记词备份。 / Display the list of wallet accounts, manage accounts and view mnemonic phrase backups in a protected manne.
 
@@ -105,10 +106,10 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
         SnackBar(
           content: Text(
             event == 'protection_failed'
-                ? '屏幕保护不可用，助记词已隐藏'
+                ? CitizenWalletApp.text("walletPhraseProtection")
                 : event == 'screenshot_taken'
-                    ? '检测到截屏，助记词已隐藏。请勿截屏保存助记词。'
-                    : '检测到屏幕录制，助记词已隐藏',
+                    ? CitizenWalletApp.text("walletPhraseScreenshot")
+                    : CitizenWalletApp.text("walletPhraseRecording"),
           ),
           duration: const Duration(seconds: 3),
         ),
@@ -120,17 +121,17 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('查看助记词'),
-        content: const Text('助记词可恢复本钱包全部账户，泄露将导致资产被盗。\n\n确认要查看吗？'),
+        title: Text(CitizenWalletApp.text("walletRevealPhrase")),
+        content: Text(CitizenWalletApp.text("walletPhraseWarning")),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
+            child: Text(CitizenWalletApp.text("取消")),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: TextButton.styleFrom(foregroundColor: AppTheme.danger),
-            child: const Text('查看'),
+            child: Text(CitizenWalletApp.text("uiView")),
           ),
         ],
       ),
@@ -164,7 +165,9 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('验证失败：${walletErrorMessage(e)}')));
+      ).showSnackBar(SnackBar(
+          content: Text(CitizenWalletApp.text(
+              "verificationFailed", {'arg0': walletErrorMessage(e)}))));
     }
   }
 
@@ -193,8 +196,8 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
                 if (NativeMldsa.defaultAlgorithm == 1) ...[
                   _sheetItem(
                     icon: Icons.person_add_alt_1_outlined,
-                    label: '添加经典账户',
-                    subtitle: '派生下一个经典账户',
+                    label: CitizenWalletApp.text("walletAddClassic"),
+                    subtitle: CitizenWalletApp.text("walletDeriveClassic"),
                     onTap: () {
                       Navigator.pop(context);
                       _doAdd(pq: false);
@@ -203,8 +206,9 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
                   const SizedBox(height: 8),
                   _sheetItem(
                     icon: Icons.tag_rounded,
-                    label: '指定经典账户',
-                    subtitle: '填 1–${WalletManager.maxAccountIndex}（恢复特定账户）',
+                    label: CitizenWalletApp.text("walletSpecifyClassic"),
+                    subtitle: CitizenWalletApp.text("walletIndexHint",
+                        {'arg0': WalletManager.maxAccountIndex}),
                     onTap: () {
                       Navigator.pop(context);
                       _promptIndexAndAdd(pq: false);
@@ -214,8 +218,8 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
                 ],
                 _sheetItem(
                   icon: Icons.memory_outlined,
-                  label: '添加量子账户',
-                  subtitle: '派生下一个量子账户',
+                  label: CitizenWalletApp.text("walletAddQuantum"),
+                  subtitle: CitizenWalletApp.text("walletDeriveQuantum"),
                   onTap: () {
                     Navigator.pop(context);
                     _doAdd(pq: true);
@@ -224,8 +228,9 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
                 const SizedBox(height: 8),
                 _sheetItem(
                   icon: Icons.radar_rounded,
-                  label: '指定量子账户',
-                  subtitle: '填 1–${WalletManager.maxAccountIndex}（恢复特定账户）',
+                  label: CitizenWalletApp.text("walletSpecifyQuantum"),
+                  subtitle: CitizenWalletApp.text("walletIndexHint",
+                      {'arg0': WalletManager.maxAccountIndex}),
                   onTap: () {
                     Navigator.pop(context);
                     _promptIndexAndAdd(pq: true);
@@ -305,7 +310,7 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
     final raw = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('指定账户序号'),
+        title: Text(CitizenWalletApp.text("walletSpecifyIndex")),
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -317,11 +322,11 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
+            child: Text(CitizenWalletApp.text("取消")),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(controller.text),
-            child: const Text('添加'),
+            child: Text(CitizenWalletApp.text("uiAdd")),
           ),
         ],
       ),
@@ -330,8 +335,8 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
     final index = int.tryParse(raw.trim());
     if (index == null) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('请输入有效序号')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(CitizenWalletApp.text("walletIndexInvalid"))));
       return;
     }
     await _doAdd(index: index, pq: pq);
@@ -347,7 +352,9 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('添加账户失败：${walletErrorMessage(e)}')),
+        SnackBar(
+            content: Text(CitizenWalletApp.text(
+                "walletAccountFailed", {'arg0': walletErrorMessage(e)}))),
       );
     } finally {
       if (mounted) setState(() => _addingAccount = false);
@@ -379,13 +386,14 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('钱包详情'),
+        title: Text(CitizenWalletApp.text("uiWalletDetails")),
         centerTitle: true,
         actions: [
           IconButton(
-            tooltip: '扫码签名',
+            tooltip: CitizenWalletApp.text("扫码签名"),
             onPressed: _openWalletScan,
             icon: SvgPicture.asset(
               'icons/scan-line.svg',
@@ -453,8 +461,8 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          '助记词（请绝对保密）',
+        Text(
+          CitizenWalletApp.text("walletPhraseSecret"),
           style: TextStyle(
             fontSize: 12,
             color: AppTheme.textSecondary,
@@ -479,7 +487,7 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
                   borderRadius: BorderRadius.circular(AppTheme.radiusSm),
                   border: Border.all(color: AppTheme.border),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
@@ -489,7 +497,7 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
                     ),
                     SizedBox(width: 8),
                     Text(
-                      '点击查看助记词',
+                      CitizenWalletApp.text("walletPhraseTap"),
                       style: TextStyle(
                         color: AppTheme.textTertiary,
                         fontSize: 13,
@@ -511,7 +519,7 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
             ),
             // 纯 Text（非 SelectableText）→ 不可复制。 / Pure Text (non-SelectableText) → Cannot be copied.
             child: Text(
-              _mnemonic ?? '无数据',
+              _mnemonic ?? CitizenWalletApp.text("walletNoData"),
               style: const TextStyle(
                 fontSize: 14,
                 fontFamily: 'monospace',
@@ -523,9 +531,9 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
           const SizedBox(height: 10),
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  '请手抄备份；若创建时设置密码，恢复时还必须输入原密码',
+                  CitizenWalletApp.text("walletPhraseBackup"),
                   style: TextStyle(
                     color: AppTheme.danger,
                     fontSize: 12,
@@ -539,7 +547,7 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
                   _mnemonic = null;
                 }),
                 icon: const Icon(Icons.visibility_off_rounded, size: 16),
-                label: const Text('隐藏'),
+                label: Text(CitizenWalletApp.text("walletHide")),
               ),
             ],
           ),
@@ -557,8 +565,8 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
             padding: const EdgeInsets.fromLTRB(16, 5, 8, 6),
             child: Row(
               children: [
-                const Text(
-                  '账户列表',
+                Text(
+                  CitizenWalletApp.text("账户列表"),
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
@@ -568,16 +576,16 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
                 const Spacer(),
                 TextButton(
                   onPressed: _addingAccount ? null : _showAddAccountSheet,
-                  child: const Text('添加账户'),
+                  child: Text(CitizenWalletApp.text("walletAddAccount")),
                 ),
               ],
             ),
           ),
           ..._accounts.map(_buildAccountRow),
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(16, 4, 16, 14),
             child: Text(
-              '提示:重装或换设备后,重导助记词只自动恢复账户0,其余账户需在此重新添加,可指定序号精确还原(离线设备无法链上探活)。',
+              CitizenWalletApp.text("walletRestoreAccounts"),
               style: TextStyle(fontSize: 11, color: AppTheme.textTertiary),
             ),
           ),
@@ -678,9 +686,9 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
               // 独立热区，点它不触发整行的 onTap。 / Independent hot zone, click it does not trigger the whole line of onTap.
               Semantics(
                 button: true,
-                label: '显示账户码',
+                label: CitizenWalletApp.text("walletAccountQr"),
                 child: IconButton(
-                  tooltip: '显示账户码',
+                  tooltip: CitizenWalletApp.text("walletAccountQr"),
                   visualDensity: VisualDensity.compact,
                   constraints: const BoxConstraints(
                     minWidth: 36,

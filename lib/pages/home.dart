@@ -1,5 +1,6 @@
 // 展示钱包列表并提供创建、导入及限定钱包范围的扫码入口。 / Display the list of wallets and provide a scanning entrance to create, import and limit the scope of the wallet.
 
+import 'package:citizenwallet/main.dart' show CitizenWalletApp;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -53,7 +54,9 @@ class _HomePageState extends State<HomePage> {
       setState(() => _loading = false);
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('加载钱包失败：$e')));
+      ).showSnackBar(SnackBar(
+          content:
+              Text(CitizenWalletApp.text("walletLoadFailed", {'arg0': e}))));
     }
   }
 
@@ -105,8 +108,8 @@ class _HomePageState extends State<HomePage> {
               ),
               _buildBottomSheetItem(
                 icon: Icons.add_circle_outline,
-                label: '创建钱包',
-                subtitle: '生成新的助记词和账户0',
+                label: CitizenWalletApp.text("uiCreateWallet"),
+                subtitle: CitizenWalletApp.text("walletCreateDescription"),
                 onTap: () {
                   Navigator.pop(context);
                   _openCreateWallet();
@@ -115,8 +118,8 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 8),
               _buildBottomSheetItem(
                 icon: Icons.download_rounded,
-                label: '导入钱包',
-                subtitle: '通过助记词恢复已有钱包',
+                label: CitizenWalletApp.text("walletImportTitle"),
+                subtitle: CitizenWalletApp.text("walletImportDescription"),
                 onTap: () {
                   Navigator.pop(context);
                   _openImportWallet();
@@ -201,20 +204,20 @@ class _HomePageState extends State<HomePage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('删除钱包'),
+        title: Text(CitizenWalletApp.text("uiDeleteWallet")),
         content: Text(
-          '确定删除「${wallet.walletName}」？\n'
-          '删除后该钱包全部账户与私钥将被清除，请确保已备份助记词。',
+          CitizenWalletApp.text(
+              "walletDeleteConfirm", {'arg0': wallet.walletName}),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
+            child: Text(CitizenWalletApp.text("取消")),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: TextButton.styleFrom(foregroundColor: AppTheme.danger),
-            child: const Text('删除'),
+            child: Text(CitizenWalletApp.text("删除")),
           ),
         ],
       ),
@@ -227,7 +230,8 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('删除失败：$e')));
+      ).showSnackBar(SnackBar(
+          content: Text(CitizenWalletApp.text("uiDeleteFailed", {'arg0': e}))));
     }
   }
 
@@ -236,24 +240,24 @@ class _HomePageState extends State<HomePage> {
     final newName = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('重命名钱包'),
+        title: Text(CitizenWalletApp.text("uiRenameWallet")),
         content: TextField(
           controller: controller,
           autofocus: true,
           maxLength: WalletManager.maxWalletNameLength,
-          decoration: const InputDecoration(
-            hintText: '请输入新名称',
+          decoration: InputDecoration(
+            hintText: CitizenWalletApp.text("walletNameHint"),
             counterText: '',
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
+            child: Text(CitizenWalletApp.text("取消")),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(controller.text),
-            child: const Text('确定'),
+            child: Text(CitizenWalletApp.text("确定")),
           ),
         ],
       ),
@@ -266,18 +270,20 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('重命名失败：$e')));
+      ).showSnackBar(SnackBar(
+          content: Text(CitizenWalletApp.text("uiRenameFailed", {'arg0': e}))));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     final hasWallets = _wallets.isNotEmpty;
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.settings_outlined, size: 22),
-          tooltip: '设置',
+          tooltip: CitizenWalletApp.text("settings"),
           onPressed: () => Navigator.of(
             context,
           ).push(MaterialPageRoute(builder: (_) => const SettingsPage())),
@@ -293,7 +299,7 @@ class _HomePageState extends State<HomePage> {
               fit: BoxFit.contain,
             ),
             const SizedBox(width: 8),
-            const Text('公民钱包'),
+            Text(CitizenWalletApp.text("citizenWallet")),
           ],
         ),
         centerTitle: true,
@@ -313,7 +319,7 @@ class _HomePageState extends State<HomePage> {
                   color: AppTheme.primaryLight,
                 ),
               ),
-              tooltip: '添加钱包',
+              tooltip: CitizenWalletApp.text("walletAddTitle"),
               onPressed: _showAddWalletMenu,
             ),
         ],
@@ -336,7 +342,7 @@ class _HomePageState extends State<HomePage> {
                       vertical: 10,
                     ),
                     decoration: AppTheme.bannerDecoration(AppTheme.danger),
-                    child: const Row(
+                    child: Row(
                       children: [
                         Icon(
                           Icons.warning_rounded,
@@ -346,7 +352,7 @@ class _HomePageState extends State<HomePage> {
                         SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            '检测到设备已 root/越狱，密钥安全无法保障',
+                            CitizenWalletApp.text("rootedDeviceWarning"),
                             style: TextStyle(
                               color: AppTheme.danger,
                               fontSize: 13,
@@ -404,8 +410,8 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  const Text(
-                    '还没有钱包',
+                  Text(
+                    CitizenWalletApp.text("walletEmptyTitle"),
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w700,
@@ -413,8 +419,8 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    '创建或导入钱包后开始使用',
+                  Text(
+                    CitizenWalletApp.text("walletEmptyDescription"),
                     style: TextStyle(
                       color: AppTheme.textSecondary,
                       fontSize: 14,
@@ -426,7 +432,7 @@ class _HomePageState extends State<HomePage> {
                     child: FilledButton.icon(
                       onPressed: _openCreateWallet,
                       icon: const Icon(Icons.add, size: 20),
-                      label: const Text('创建钱包'),
+                      label: Text(CitizenWalletApp.text("uiCreateWallet")),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -435,7 +441,7 @@ class _HomePageState extends State<HomePage> {
                     child: OutlinedButton.icon(
                       onPressed: _openImportWallet,
                       icon: const Icon(Icons.download_rounded, size: 20),
-                      label: const Text('导入钱包'),
+                      label: Text(CitizenWalletApp.text("walletImportTitle")),
                     ),
                   ),
                 ],
@@ -511,7 +517,9 @@ class _HomePageState extends State<HomePage> {
       setState(() => _wallets = previous);
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('保存排序失败：$e')));
+      ).showSnackBar(SnackBar(
+          content:
+              Text(CitizenWalletApp.text("walletSortFailed", {'arg0': e}))));
     }
   }
 
@@ -565,7 +573,7 @@ class _HomePageState extends State<HomePage> {
                       BlendMode.srcIn,
                     ),
                   ),
-                  tooltip: '扫码签名',
+                  tooltip: CitizenWalletApp.text("扫码签名"),
                   onPressed: () => _openWalletScan(wallet),
                 ),
                 PopupMenuButton<String>(
@@ -585,7 +593,7 @@ class _HomePageState extends State<HomePage> {
                     }
                   },
                   itemBuilder: (context) => [
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'rename',
                       child: Row(
                         children: [
@@ -595,11 +603,11 @@ class _HomePageState extends State<HomePage> {
                             color: AppTheme.textSecondary,
                           ),
                           SizedBox(width: 10),
-                          Text('重命名'),
+                          Text(CitizenWalletApp.text("uiRename")),
                         ],
                       ),
                     ),
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'detail',
                       child: Row(
                         children: [
@@ -609,11 +617,11 @@ class _HomePageState extends State<HomePage> {
                             color: AppTheme.textSecondary,
                           ),
                           SizedBox(width: 10),
-                          Text('钱包详情'),
+                          Text(CitizenWalletApp.text("uiWalletDetails")),
                         ],
                       ),
                     ),
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'delete',
                       child: Row(
                         children: [
@@ -624,7 +632,7 @@ class _HomePageState extends State<HomePage> {
                           ),
                           SizedBox(width: 10),
                           Text(
-                            '删除钱包',
+                            CitizenWalletApp.text("uiDeleteWallet"),
                             style: TextStyle(color: AppTheme.danger),
                           ),
                         ],

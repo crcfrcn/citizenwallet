@@ -50,6 +50,7 @@ dependencies:
   image_picker: ^1.2.3
 
 dev_dependencies:
+  shared_preferences_platform_interface: 2.4.2
   sr25519: 0.7.1
   flutter_test:
     sdk: flutter

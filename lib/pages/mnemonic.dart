@@ -1,5 +1,6 @@
 // 提供带BIP39单词补全和候选选择的助记词输入组件。 / Provide mnemonic phrase input components with BIP39 word completion and candidate selection.
 
+import 'package:citizenwallet/main.dart' show CitizenWalletApp;
 import 'package:bip39_mnemonic/bip39_mnemonic.dart' as bip39m;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -103,6 +104,7 @@ class _Bip39InputFieldState extends State<Bip39InputField> {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -123,9 +125,13 @@ class _Bip39InputFieldState extends State<Bip39InputField> {
             letterSpacing: 0.5,
           ),
           decoration: InputDecoration(
-            hintText: '输入助记词，选择匹配的单词',
-            counterText:
-                '$_enteredWordCount / ${widget.wordCount > 0 ? widget.wordCount : "12、18 或 24"} 个单词',
+            hintText: CitizenWalletApp.text("walletEnterTheRecoveryPhrase"),
+            counterText: CitizenWalletApp.text("ofWords", {
+              'arg0': _enteredWordCount,
+              'arg1': widget.wordCount > 0
+                  ? widget.wordCount
+                  : CitizenWalletApp.text("walletPhraseCounts")
+            }),
           ),
           textInputAction: TextInputAction.done,
           autocorrect: false,

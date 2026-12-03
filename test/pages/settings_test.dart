@@ -1,11 +1,14 @@
 // 验证手册、安装版本及生物识别文案。 / Verification manual, installation version and biometric copy.
 
+import 'package:citizenwallet/main.dart' show CitizenWalletApp;
 import 'dart:io';
 import 'dart:convert';
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+import 'package:citizenwallet/storage/store.dart';
 import 'package:citizenwallet/wallet/network.dart';
 import 'package:citizenwallet/wallet/manager.dart';
 import 'package:citizenwallet/signing/registry.dart';
@@ -22,15 +25,20 @@ import 'package:local_auth_darwin/local_auth_darwin.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(
+        {CitizenWalletApp.languageKey: 'zh'});
+    await CitizenWalletApp.loadLanguage();
+  });
   group('network', _registerNetwork);
   group('biometric', _registerBiometric);
   group('manual', _registerManual);
+  group('language', _registerLanguage);
 }
 
-// 验证生物识别弹窗的语言回退及禁用系统密码回退规则。 / Verify the language retroll of the biometric pop-up window and disable the system password retroll rules.
+// 验证原生认证跟随语言资源，且不提供设备密码回退。
 
-/// 生物识别对话框文案口径:默认中文,只有英文手机显示英文,其余语言一律回落中文。 / Biometric dialog box copy caliber: the default is Chinese, only English mobile phones display English, and the rest of the languages are all Chinese.
-/// 与 CitizenApp 热端同一条规则(双端一致铁律)。 / The same rule as the hot end of CitizenApp (two-end consistent iron rule).
 void _registerBiometric() {
   tearDown(() => BiometricAuthText.debugLocale = null);
 
@@ -40,23 +48,28 @@ void _registerBiometric() {
 
   test('中文手机 → 中文', () {
     setLocale('zh', countryCode: 'CN');
-    expect(BiometricAuthText.isEnglish, isFalse);
-    expect(BiometricAuthText.pick(zh: '中', en: 'en'), '中');
+    expect(BiometricAuthText.text('authenticationTitle'), '身份验证');
   });
 
   test('英文手机 → 英文(含各英语地区)', () {
     for (final country in <String?>[null, 'US', 'GB', 'AU']) {
       setLocale('en', countryCode: country);
-      expect(BiometricAuthText.isEnglish, isTrue, reason: 'en_$country');
-      expect(BiometricAuthText.pick(zh: '中', en: 'en'), 'en');
+      expect(BiometricAuthText.text('authenticationTitle'),
+          'Authentication required');
     }
   });
 
-  test('其它语言(日/法/德/韩/西)一律回落中文,不得漏成英文', () {
-    for (final code in <String>['ja', 'fr', 'de', 'ko', 'es']) {
-      setLocale(code);
-      expect(BiometricAuthText.isEnglish, isFalse, reason: '$code 应回落中文');
-      expect(BiometricAuthText.pick(zh: '中', en: 'en'), '中', reason: code);
+  test('原生认证使用所选语言的共享译文', () {
+    const expected = {
+      'ja': '本人確認が必要です',
+      'fr': 'Authentification requise',
+      'de': 'Authentifizierung erforderlich',
+      'ko': '본인 인증이 필요합니다',
+      'es': 'Autenticación requerida',
+    };
+    for (final entry in expected.entries) {
+      setLocale(entry.key);
+      expect(BiometricAuthText.text('authenticationTitle'), entry.value);
     }
   });
 
@@ -125,6 +138,8 @@ void _registerManual() {
       MaterialApp(theme: AppTheme.darkTheme, home: const SettingsPage()),
     );
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('v1.0.1'), 200,
+        scrollable: find.byType(Scrollable).first);
     expect(find.text('v1.0.1'), findsOneWidget);
     expect(find.text('v1.0.0'), findsNothing);
   });
@@ -142,6 +157,8 @@ void _registerManual() {
       MaterialApp(theme: AppTheme.darkTheme, home: const SettingsPage()),
     );
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('版本未知'), 200,
+        scrollable: find.byType(Scrollable).first);
     expect(find.text('版本未知'), findsOneWidget);
     expect(find.text('v1.0.0'), findsNothing);
   });
@@ -231,10 +248,14 @@ void _registerNetwork() {
         greaterThan(tester.getTopLeft(application).dy));
     expect(tester.getTopLeft(networkTile).dy,
         lessThan(tester.getTopLeft(manualTile).dy));
-    final selected = tester.widget<Text>(find.descendant(
-        of: networkTile,
-        matching: find.text(ChainRegistry.defaultNetwork.title)));
-    expect(selected.style!.fontSize, 16);
+    final selected = tester.widget<Text>(
+        find.descendant(of: networkTile, matching: find.text('中国公民链')));
+    expect(selected.style!.fontSize, 12);
+    expect(selected.style!.color, AppTheme.textTertiary);
+    final deviceSubtitle = tester.widget<Text>(find.text('启动应用时需要指纹或面容验证'));
+    expect(selected.style, deviceSubtitle.style);
+    final manualSubtitle = tester.widget<Text>(find.text('助记词、账户与扫码签名指南'));
+    expect(manualSubtitle.style, deviceSubtitle.style);
     await tester.scrollUntilVisible(
         find.byKey(const ValueKey('network-setting-tile')), 200,
         scrollable: find.byType(Scrollable).first);
@@ -248,11 +269,24 @@ void _registerNetwork() {
     final prefixes = <int>[];
     for (var i = 0; i < ChainRegistry.networks.length; i++) {
       final tile = delegate.builder(tester.element(list), i)! as ListTile;
-      final title = (tile.title! as Text).data;
+      final code = (tile.key! as ValueKey<String>)
+          .value
+          .substring('network-option-'.length);
       prefixes.add(ChainRegistry.networks
-          .singleWhere((network) => network.title == title)
+          .singleWhere((network) => network.countryCode == code)
           .cc58Format!);
+      expect(tile.subtitle, isNull);
+      expect(tile.minTileHeight, kMinInteractiveDimension);
+      expect(tile.contentPadding,
+          const EdgeInsetsDirectional.only(start: 16, end: 24));
+      expect(tile.horizontalTitleGap, 16);
+      expect(tile.title, isA<Row>());
     }
+    final cn = find.byKey(const ValueKey('network-option-CN'));
+    expect(
+        tester.getSize(
+            find.descendant(of: cn, matching: find.byType(ClipRect)).first),
+        const Size(20, 14));
     expect(prefixes.take(4), [2027, 1, 2, 3]);
     expect(prefixes.skip(1), orderedEquals(prefixes.skip(1).toList()..sort()));
     final us = ChainRegistry.byId('citizenchain-us')!;
@@ -331,7 +365,7 @@ void _registerNetwork() {
           find.byKey(const ValueKey('network-setting-tile')), 200,
           scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
-      expect(find.text('中华联邦公民链'), findsOneWidget);
+      expect(find.text('中国公民链'), findsOneWidget);
       const account = Account(
           masterId: 'test',
           accountIndex: 0,
@@ -392,4 +426,129 @@ void _registerNetwork() {
       expect(tester.takeException(), isNull);
     });
   }
+}
+
+class _LanguageStore extends InMemorySharedPreferencesStore {
+  _LanguageStore() : super.withData({'flutter.language_code': 'zh'});
+  bool fail = false;
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (fail) return false;
+    return super.setValue(valueType, key, value);
+  }
+}
+
+void _registerLanguage() {
+  test('语言选择持久化，重读恢复，跟随系统删除显式值，非法值拒绝', () async {
+    final dispatcher =
+        TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher;
+    dispatcher.localesTestValue = [const Locale('zh')];
+    addTearDown(dispatcher.clearLocalesTestValue);
+    await CitizenWalletApp.selectLanguage('en');
+    expect(CitizenWalletApp.locale.languageCode, 'en');
+    expect(
+        (await SharedPreferences.getInstance())
+            .getString(CitizenWalletApp.languageKey),
+        'en');
+    SharedPreferences.resetStatic();
+    await CitizenWalletApp.loadLanguage();
+    expect(CitizenWalletApp.languageCode.value, 'en');
+    await CitizenWalletApp.selectLanguage(null);
+    expect(
+        (await SharedPreferences.getInstance())
+            .containsKey(CitizenWalletApp.languageKey),
+        isFalse);
+    expect(CitizenWalletApp.locale.languageCode, 'zh');
+    await expectLater(CitizenWalletApp.selectLanguage('SYNTHETIC_INVALID'),
+        throwsFormatException);
+    expect(CitizenWalletApp.languageCode.value, isNull);
+  });
+
+  test('保存失败不切换语言，官方内存缓存同步读回真实旧值', () async {
+    final store = _LanguageStore()..fail = true;
+    SharedPreferencesStorePlatform.instance = store;
+    await expectLater(CitizenWalletApp.selectLanguage('en'), throwsStateError);
+    expect(CitizenWalletApp.languageCode.value, 'zh');
+    expect(
+        (await SharedPreferences.getInstance())
+            .getString(CitizenWalletApp.languageKey),
+        'zh');
+  });
+
+  testWidgets('设置语言实际切换全部页面，返回不丢状态，原生认证同步，RTL和系统跟随生效', (tester) async {
+    const security = MethodChannel('citizenwallet/security');
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(security, (call) async => false);
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(security, null));
+    await tester.runAsync(ChainRegistry.load);
+    await tester.runAsync(() => WalletIsar.instance.resetForTest());
+    addTearDown(
+        () => tester.runAsync(() => WalletIsar.instance.resetForTest()));
+    FlutterSecureStorage.setMockInitialValues({});
+    PackageInfo.setMockInitialValues(
+        appName: '公民钱包',
+        packageName: 'com.crcfrcn.citizenwallet',
+        version: '1.0.0',
+        buildNumber: '1',
+        buildSignature: '');
+    await tester.pumpWidget(const CitizenWalletApp());
+    for (var attempt = 0; attempt < 80; attempt++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+      if (find.text('创建或导入钱包后开始使用').evaluate().isNotEmpty) break;
+    }
+    expect(find.text('创建或导入钱包后开始使用'), findsOneWidget);
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    final pageState = tester.state(find.byType(SettingsPage));
+    final language = find.byKey(const ValueKey('language-setting-tile'));
+    final network = find.byKey(const ValueKey('network-setting-tile'));
+    expect(tester.getTopLeft(language).dy,
+        lessThan(tester.getTopLeft(network).dy));
+    final dropdown = find.byKey(const ValueKey('language-setting-dropdown'));
+    expect(
+        tester.widget<DropdownButton<String>>(dropdown).items, hasLength(117));
+    await tester.ensureVisible(dropdown);
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('English'), -300,
+        scrollable: find.byType(Scrollable).last);
+    await tester.tap(find.text('English').last);
+    await tester.pumpAndSettle();
+    expect(tester.state(find.byType(SettingsPage)), same(pageState));
+    expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('Device lock'), findsOneWidget);
+    expect(tester.widget<DropdownButton<String>>(dropdown).value, 'en');
+    expect(BiometricAuthText.text('authenticationTitle'),
+        'Authentication required');
+    final manual = find.byKey(const ValueKey('manual-setting-tile'));
+    await tester.ensureVisible(manual);
+    await tester.tap(manual);
+    await tester.pumpAndSettle();
+    expect(find.text('One wallet, five layers'), findsOneWidget);
+    await CitizenWalletApp.selectLanguage('zh');
+    await tester.pumpAndSettle();
+    expect(find.text('一个钱包，五层关系'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(tester.state(find.byType(SettingsPage)), same(pageState));
+    await CitizenWalletApp.selectLanguage('ar');
+    await tester.pumpAndSettle();
+    expect(Directionality.of(tester.element(find.byType(SettingsPage))),
+        TextDirection.rtl);
+    tester.binding.platformDispatcher.localesTestValue = [const Locale('zh')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    await CitizenWalletApp.selectLanguage(null);
+    await tester.pumpAndSettle();
+    expect(find.text('设置'), findsOneWidget);
+    expect(tester.widget<DropdownButton<String>>(dropdown).value, '');
+    expect(
+        (await SharedPreferences.getInstance())
+            .containsKey(CitizenWalletApp.languageKey),
+        isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
 }

@@ -1,5 +1,6 @@
 // 验证启动、首页、创建导入及助记词规格交互。 / Verify startup, home page, create import and mnemonic phrase specification interaction.
 
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -14,6 +15,12 @@ import 'package:citizenwallet/pages/home.dart';
 import 'package:citizenwallet/helpers/sensitive.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(
+        {CitizenWalletApp.languageKey: 'zh'});
+    await CitizenWalletApp.loadLanguage();
+  });
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   const securityChannel = MethodChannel('citizenwallet/security');
   const securityEvents = MethodChannel('citizenwallet/security_events');

@@ -1,5 +1,6 @@
 // 验证离线请求、账户绑定及重放拒绝。 / Verify offline requests, account binding and replay rejection.
 
+import 'package:citizenwallet/main.dart' show CitizenWalletApp;
 import 'dart:typed_data';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -189,6 +190,12 @@ List<int> _nodeDeployPayload(int expiresAt) => <int>[
     ];
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(
+        {CitizenWalletApp.languageKey: 'zh'});
+    await CitizenWalletApp.loadLanguage();
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ChainRegistry.load);
   TestWidgetsFlutterBinding.ensureInitialized();

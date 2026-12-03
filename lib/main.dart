@@ -1,10 +1,13 @@
 // 启动钱包应用，处理主题、应用锁和未完成的数据擦除恢复。 / Start the wallet application to handle the theme, application lock and unfinished data erasure recovery.
 
+import 'package:language/language.dart';
 import 'dart:async';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:citizenwallet/signing/registry.dart';
 import 'package:citizenwallet/wallet/network.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 
@@ -24,6 +27,7 @@ Future<void> main() async {
     runApp(_DataWipeRecoveryApp(initialResult: wipeStartupResult));
     return;
   }
+  await CitizenWalletApp.loadLanguage();
   await ChainRegistry.load();
   await AddressDisplayNetwork.load();
   // 深色状态栏 / Dark status bar
@@ -46,7 +50,11 @@ class _DataWipeRecoveryApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: '公民钱包',
+      title: CitizenWalletApp.text('citizenWallet'),
+      supportedLocales: Language.supportedLocales,
+      localizationsDelegates: Language.delegates,
+      localeListResolutionCallback: (locales, _) =>
+          Language.resolveDeviceLocales(locales ?? []),
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
       home: _DataWipeRecoveryPage(initialResult: initialResult),
@@ -101,6 +109,7 @@ class _DataWipeRecoveryPageState extends State<_DataWipeRecoveryPage> {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     final preflightBlocked =
         _result == AppDataWipeStartupResult.preflightBlocked;
     if (!preflightBlocked) {
@@ -123,23 +132,23 @@ class _DataWipeRecoveryPageState extends State<_DataWipeRecoveryPage> {
                   color: AppTheme.danger,
                 ),
                 const SizedBox(height: 20),
-                const Text(
-                  '安全状态无法确认',
+                Text(
+                  CitizenWalletApp.text("securityStateUnknown"),
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  '应用不会进入钱包页面。请退出后重新启动。',
+                Text(
+                  CitizenWalletApp.text("walletRecoveryBlocked"),
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppTheme.textSecondary),
                 ),
                 const SizedBox(height: 24),
                 TextButton(
                   onPressed: () => SystemNavigator.pop(),
-                  child: const Text('退出'),
+                  child: Text(CitizenWalletApp.text("exitApp")),
                 ),
               ],
             ),
@@ -153,13 +162,62 @@ class _DataWipeRecoveryPageState extends State<_DataWipeRecoveryPage> {
 class CitizenWalletApp extends StatelessWidget {
   const CitizenWalletApp({super.key});
 
+  // 仅保存本产品偏好；地区解析、资源及格式化使用language公开接口。
+  static const languageKey = 'language_code';
+  static final _languageCode = ValueNotifier<String?>(null);
+  static ValueListenable<String?> get languageCode => _languageCode;
+  static Locale get locale => _languageCode.value == null
+      ? Language.resolveDeviceLocales(
+          WidgetsBinding.instance.platformDispatcher.locales)
+      : Language.parseTag(_languageCode.value!);
+  static String text(String key, [Map<String, Object?> values = const {}]) =>
+      Language.message(locale, key, values);
+
+  static void _checkLanguage(String? code) {
+    if (code != null &&
+        !Language.supportedLocales.any((v) => v.toLanguageTag() == code)) {
+      throw FormatException('Unsupported language', code);
+    }
+  }
+
+  static Future<void> loadLanguage() async {
+    final preferences = await SharedPreferences.getInstance();
+    final code = preferences.getString(languageKey);
+    _checkLanguage(code);
+    _languageCode.value = code;
+  }
+
+  static Future<void> selectLanguage(String? code) async {
+    _checkLanguage(code);
+    final preferences = await SharedPreferences.getInstance();
+    try {
+      final saved = code == null
+          ? await preferences.remove(languageKey)
+          : await preferences.setString(languageKey, code);
+      if (!saved) throw StateError('Language preference was not saved');
+    } catch (_) {
+      // 官方SharedPreferences会先改内存缓存；失败时从真实存储读回。
+      await preferences.reload();
+      rethrow;
+    }
+    _languageCode.value = code;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: '公民钱包',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.darkTheme,
-      home: const _AppLockGate(),
+    return ValueListenableBuilder<String?>(
+      valueListenable: languageCode,
+      builder: (context, code, child) => MaterialApp(
+        title: text('citizenWallet'),
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.darkTheme,
+        locale: code == null ? null : Language.parseTag(code),
+        supportedLocales: Language.supportedLocales,
+        localizationsDelegates: Language.delegates,
+        localeListResolutionCallback: (locales, _) =>
+            Language.resolveDeviceLocales(locales ?? []),
+        home: const _AppLockGate(),
+      ),
     );
   }
 }
@@ -268,10 +326,7 @@ class _AppLockGateState extends State<_AppLockGate>
   Future<void> _authenticateDevice() async {
     try {
       final success = await _localAuth.authenticate(
-        localizedReason: BiometricAuthText.pick(
-          zh: '请用生物识别验证身份以进入应用',
-          en: 'Verify with biometrics to open CitizenWallet',
-        ),
+        localizedReason: BiometricAuthText.text('walletOpenReason'),
         authMessages: BiometricAuthText.messages(),
         biometricOnly: true,
         persistAcrossBackgrounding: true,
@@ -286,6 +341,7 @@ class _AppLockGateState extends State<_AppLockGate>
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     if (_checking) {
       // 启动锁检查(读 PIN/设备锁)期间只显示中性加载,不再闪现品牌盾牌图标, / During the startup lock check (read PIN/device lock), only neutral loading is displayed, and the brand shield icon is no longer flashed.
       // 无锁时快速进入钱包列表,避免"蓝盾牌一闪"的突兀过渡。 / Quickly enter the wallet list when there is no lock to avoid the sudden transition of "blue shield flash".
@@ -334,8 +390,8 @@ class _AppLockGateState extends State<_AppLockGate>
                 ),
               ),
               const SizedBox(height: 32),
-              const Text(
-                '应用已锁定',
+              Text(
+                CitizenWalletApp.text("appLocked"),
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w700,
@@ -344,8 +400,8 @@ class _AppLockGateState extends State<_AppLockGate>
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                '请验证身份以继续',
+              Text(
+                CitizenWalletApp.text("authenticateToContinue"),
                 style: TextStyle(fontSize: 14, color: AppTheme.textSecondary),
               ),
               const SizedBox(height: 40),
@@ -354,7 +410,7 @@ class _AppLockGateState extends State<_AppLockGate>
                 child: FilledButton.icon(
                   onPressed: _authenticateDevice,
                   icon: const Icon(Icons.fingerprint, size: 22),
-                  label: const Text('验证身份'),
+                  label: Text(CitizenWalletApp.text("verifyIdentity")),
                 ),
               ),
             ],

@@ -1,5 +1,6 @@
 // 扫描相机或相册二维码，仅接受当前钱包所属账户的签名请求。 / Scan the QR code of the camera or album, and only accept the signature request of the account to which the current wallet belongs.
 
+import 'package:citizenwallet/main.dart' show CitizenWalletApp;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -125,7 +126,7 @@ class _ScanPageState extends State<ScanPage> {
     // 避免两套解析逻辑漂移。 / Avoid two sets of analysis logic drift.
     final body = _parseSignRequest(raw);
     if (body == null) {
-      await _showErrorAndResume('无法识别签名请求二维码');
+      await _showErrorAndResume(CitizenWalletApp.text("walletScanInvalid"));
       return;
     }
 
@@ -147,19 +148,21 @@ class _ScanPageState extends State<ScanPage> {
       );
       if (!mounted) return;
       if (account == null) {
-        await _showErrorAndResume('本设备没有该签名请求指定的账户，无法签名');
+        await _showErrorAndResume(CitizenWalletApp.text("walletSignerMissing"));
         return;
       }
       if (!accountBelongsToWallet(account.masterId, widget.wallet.masterId)) {
         await _showErrorAndResume(
-          '该签名请求的账户不属于「${widget.wallet.walletName}」，无法在此钱包签名',
+          CitizenWalletApp.text(
+              "walletSignerMismatch", {'arg0': widget.wallet.walletName}),
         );
         return;
       }
     }
 
     final walletName = widget.wallet.walletName;
-    final signingAccount = account; // 上方两支均已对 null 提前 return,此处必非空。 / The above two have been returned to null in advance, and it must not be empty here.
+    final signingAccount =
+        account; // 上方两支均已对 null 提前 return,此处必非空。 / The above two have been returned to null in advance, and it must not be empty here.
 
     final isLogin = body.action == QrActions.login;
     await Navigator.of(context).push(
@@ -188,7 +191,8 @@ class _ScanPageState extends State<ScanPage> {
     final accounts = await _walletManager.getAccounts(widget.wallet.masterId);
     if (!mounted) return null;
     if (accounts.isEmpty) {
-      await _showErrorAndResume('本钱包没有可绑定的账户');
+      await _showErrorAndResume(
+          CitizenWalletApp.text("walletBindingUnavailable"));
       return null;
     }
     return showModalBottomSheet<Account>(
@@ -197,10 +201,10 @@ class _ScanPageState extends State<ScanPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(16),
               child: Text(
-                '选择要绑定到该身份CID号的账户',
+                CitizenWalletApp.text("uiSelectTheAccountTo"),
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
               ),
             ),
@@ -225,12 +229,12 @@ class _ScanPageState extends State<ScanPage> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('无法签名'),
+        title: Text(CitizenWalletApp.text("walletCannotSign")),
         content: Text(message),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('继续扫描'),
+            child: Text(CitizenWalletApp.text("scanAgain")),
           ),
         ],
       ),
@@ -248,7 +252,7 @@ class _ScanPageState extends State<ScanPage> {
   void _showScannerFailure(ScannerFailure failure) {
     if (!mounted || _closing) return;
     final message = failure.kind == ScannerFailureKind.noQrCode
-        ? '未识别到二维码'
+        ? CitizenWalletApp.text("walletQrMissing")
         : failure.message;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
@@ -256,11 +260,12 @@ class _ScanPageState extends State<ScanPage> {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        title: const Text('扫码签名'),
+        title: Text(CitizenWalletApp.text("扫码签名")),
         centerTitle: true,
       ),
       body: Column(
@@ -298,7 +303,8 @@ class _ScanPageState extends State<ScanPage> {
                       scanBoxOffsetY + scanBoxSize / 2 + 28,
                     ),
                     child: Text(
-                      '扫描「${widget.wallet.walletName}」的签名请求',
+                      CitizenWalletApp.text("walletScanRequest",
+                          {'arg0': widget.wallet.walletName}),
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Colors.white60,
@@ -330,7 +336,7 @@ class _ScanPageState extends State<ScanPage> {
                       children: [
                         _buildToolButton(
                           icon: Icons.photo_library_outlined,
-                          label: '相册',
+                          label: CitizenWalletApp.text("gallery"),
                           onTap: _scanFromGallery,
                           active: false,
                         ),
@@ -339,7 +345,9 @@ class _ScanPageState extends State<ScanPage> {
                           icon: _torchOn
                               ? Icons.flashlight_on_rounded
                               : Icons.flashlight_off_outlined,
-                          label: _torchOn ? '关闭' : '手电筒',
+                          label: _torchOn
+                              ? CitizenWalletApp.text("关闭")
+                              : CitizenWalletApp.text("flashlight"),
                           onTap: _toggleTorch,
                           active: _torchOn,
                         ),
@@ -360,7 +368,8 @@ class _ScanPageState extends State<ScanPage> {
                   liveRegion: true,
                   child: Text(
                     _progress > 0 && _progress < 100
-                        ? '正在接收签名请求 $_progress%'
+                        ? CitizenWalletApp.text(
+                            "walletReceivingRequest", {'arg0': _progress})
                         : '',
                     style: const TextStyle(
                       fontSize: 13,

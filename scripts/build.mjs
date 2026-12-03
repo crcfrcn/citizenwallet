@@ -121,7 +121,7 @@ async function prepare(platform){
  await language.prepareLanguage({source:languageOwner,output:join(project,'language'),flutterRoot:process.env.FLUTTER_ROOT});
  writeFileSync(pub,readFileSync(pub,'utf8').replace(/(^  language:\n    path:) [^\n]+/mu,'$1 language'));
  const lock=join(project,'pubspec.lock'),original=readFileSync(lock,'utf8');
- const records=value=>value.replace(/^  (?:citizen_protocol|language):\n(?: {4}.*\n)*/m,'').split(/\r?\n/).filter(v=>v.trim()).join('\n');
+ const records=value=>value.replace(/^  (?:citizen_protocol|language):\n(?: {4}.*\n)*/gm,'').split(/\r?\n/).filter(v=>v.trim()).join('\n');
  run(flutterBin,['pub','get',...(ci?[]:['--offline'])],process.env,project);
  if(records(original)!==records(readFileSync(lock,'utf8')))throw Error('公共协议装配改变其它钱包锁定依赖');
 

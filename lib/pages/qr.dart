@@ -1,5 +1,6 @@
 // 统一扫描框布局，绘制遮罩挖空区域和边角标记。 / Unify the layout of the scanning box and draw the masked hollow area and corner marks.
 
+import 'package:citizenwallet/main.dart' show CitizenWalletApp;
 import 'package:citizenwallet/pages/theme.dart';
 import 'package:citizenwallet/scanner/scanner.dart' show NativeQrTransport;
 import 'package:citizenwallet/protocol/envelope.dart';
@@ -162,7 +163,8 @@ Future<void> showWalletQrDialog(
                       version: QrVersions.auto,
                       errorCorrectionLevel: QrErrorCorrectLevel.M,
                     ).qrCode;
-                    if (code == null) return const Text('二维码生成失败');
+                    if (code == null)
+                      return Text(CitizenWalletApp.text("walletQrFailed"));
                     final ratio = MediaQuery.devicePixelRatioOf(context),
                         quiet = NativeQrTransport.quietZone;
                     final modules = code.moduleCount + 2 * quiet;
@@ -218,7 +220,7 @@ Future<void> showWalletQrDialog(
                 Expanded(
                   child: TextButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('关闭'),
+                    child: Text(CitizenWalletApp.text("关闭")),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -227,13 +229,13 @@ Future<void> showWalletQrDialog(
                     onPressed: () {
                       Clipboard.setData(ClipboardData(text: cc58Address));
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('账户地址已复制'),
+                        SnackBar(
+                          content: Text(CitizenWalletApp.text("addressCopied")),
                           duration: Duration(seconds: 1),
                         ),
                       );
                     },
-                    child: const Text('复制'),
+                    child: Text(CitizenWalletApp.text("walletCopy")),
                   ),
                 ),
               ],

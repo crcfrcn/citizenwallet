@@ -1,5 +1,6 @@
 // 展示钱包手册，以密钥关系图解释派生过程和公开与保密边界。 / Display the wallet manual and explain the derived process and the boundaries of disclosure and confidentiality with the key relationship diagram.
 
+import 'package:citizenwallet/main.dart' show CitizenWalletApp;
 import 'package:flutter/material.dart';
 
 import 'package:citizenwallet/pages/theme.dart';
@@ -10,9 +11,10 @@ class ProductManualPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('产品手册'),
+        title: Text(CitizenWalletApp.text("productManual")),
         centerTitle: true,
         actions: const [
           Padding(
@@ -41,6 +43,7 @@ class _ManualHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -59,11 +62,11 @@ class _ManualHero extends StatelessWidget {
           ),
         ],
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '一个钱包，五层关系',
+            CitizenWalletApp.text("walletLayersTitle"),
             style: TextStyle(
               color: AppTheme.textPrimary,
               fontSize: 24,
@@ -84,7 +87,7 @@ class _ManualHero extends StatelessWidget {
               SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  '箭头只表示单向派生，不能反推',
+                  CitizenWalletApp.text("walletOneWayDerivation"),
                   style: TextStyle(
                     color: AppTheme.textSecondary,
                     fontSize: 14,
@@ -102,47 +105,49 @@ class _ManualHero extends StatelessWidget {
 class _KeyMap extends StatelessWidget {
   const _KeyMap();
 
-  static const _steps = <_KeyStep>[
-    _KeyStep(
-      title: '助记词',
-      subtitle: '钱包根备份',
-      icon: Icons.menu_book_rounded,
-      secret: true,
-      left: true,
-    ),
-    _KeyStep(
-      title: '种子',
-      subtitle: '32 字节主种子',
-      icon: Icons.spa_outlined,
-      secret: true,
-      left: false,
-    ),
-    _KeyStep(
-      title: '私钥',
-      subtitle: '账户独立硬派生',
-      detail: '//0   //1   //2   …',
-      icon: Icons.key_rounded,
-      secret: true,
-      left: true,
-    ),
-    _KeyStep(
-      title: '公钥 / AccountId',
-      subtitle: 'sr25519 · 签名验证',
-      icon: Icons.verified_user_outlined,
-      secret: false,
-      left: false,
-    ),
-    _KeyStep(
-      title: '账户地址',
-      subtitle: '展示与扫码编码',
-      icon: Icons.qr_code_2_rounded,
-      secret: false,
-      left: true,
-    ),
-  ];
+  List<_KeyStep> get _steps => <_KeyStep>[
+        _KeyStep(
+          title: CitizenWalletApp.text("walletRecoveryPhrase"),
+          subtitle: CitizenWalletApp.text("walletRootBackup"),
+          icon: Icons.menu_book_rounded,
+          secret: true,
+          left: true,
+        ),
+        _KeyStep(
+          title: CitizenWalletApp.text("walletSeed"),
+          subtitle: CitizenWalletApp.text("walletMasterSeed"),
+          icon: Icons.spa_outlined,
+          secret: true,
+          left: false,
+        ),
+        _KeyStep(
+          title: CitizenWalletApp.text("walletPrivateKey"),
+          subtitle: CitizenWalletApp.text("walletHardDerivation"),
+          detail: '//0   //1   //2   …',
+          icon: Icons.key_rounded,
+          secret: true,
+          left: true,
+        ),
+        _KeyStep(
+          title: CitizenWalletApp.text("walletPublicKey"),
+          subtitle: CitizenWalletApp.text("walletSignatureVerification"),
+          icon: Icons.verified_user_outlined,
+          secret: false,
+          left: false,
+        ),
+        _KeyStep(
+          title: CitizenWalletApp.text("walletAddress"),
+          subtitle: CitizenWalletApp.text("walletAddressEncoding"),
+          icon: Icons.qr_code_2_rounded,
+          secret: false,
+          left: true,
+        ),
+      ];
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
+    final steps = _steps;
     return Stack(
       children: [
         Positioned.fill(
@@ -174,16 +179,16 @@ class _KeyMap extends StatelessWidget {
         ),
         Column(
           children: [
-            for (var i = 0; i < _steps.length; i++) ...[
-              _KeyStepRow(step: _steps[i]),
+            for (var i = 0; i < steps.length; i++) ...[
+              _KeyStepRow(step: steps[i]),
               // 保密/公开的分界:上一步仍是 secret、下一步已公开时插入分界线。 / Confidential/public boundary: insert the dividing line when the previous step is still secret, and the next step is made public.
               // 判据取自 _steps 的 secret 字段本身,不写死索引 —— / The judgment is taken from the secret field itself of _steps, and the dead index is not written--
               // 日后增删步骤或调整顺序,分界线自动跟着走。 / In the future, if you add or delete steps or adjust the order, the dividing line will automatically follow.
-              if (i != _steps.length - 1 &&
-                  _steps[i].secret &&
-                  !_steps[i + 1].secret)
+              if (i != steps.length - 1 &&
+                  steps[i].secret &&
+                  !steps[i + 1].secret)
                 const _SecrecyBoundary()
-              else if (i != _steps.length - 1)
+              else if (i != steps.length - 1)
                 const SizedBox(height: 10),
             ],
           ],
@@ -202,7 +207,8 @@ class _SecrecyBoundary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
+    Localizations.localeOf(context);
+    return Padding(
       padding: EdgeInsets.symmetric(vertical: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -210,7 +216,7 @@ class _SecrecyBoundary extends StatelessWidget {
           Align(
             alignment: Alignment.centerRight,
             child: Text(
-              '以上保密',
+              CitizenWalletApp.text("walletSecretAbove"),
               style: TextStyle(
                 color: AppTheme.gold,
                 fontSize: 12,
@@ -228,7 +234,7 @@ class _SecrecyBoundary extends StatelessWidget {
           Align(
             alignment: Alignment.centerLeft,
             child: Text(
-              '以下公开',
+              CitizenWalletApp.text("walletPublicBelow"),
               style: TextStyle(
                 color: AppTheme.accent,
                 fontSize: 12,
@@ -278,6 +284,7 @@ class _KeyStepRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     final accent = step.secret ? AppTheme.gold : AppTheme.accent;
     final card = _StepCard(step: step, accent: accent);
     final badge = _BoundaryBadge(secret: step.secret);
@@ -336,6 +343,7 @@ class _StepCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     return Expanded(
       child: Container(
         height: double.infinity,
@@ -430,11 +438,14 @@ class _BoundaryBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     final color = secret ? AppTheme.gold : AppTheme.accent;
     return SizedBox(
       width: 38,
       child: Text(
-        secret ? '必须\n保密' : '可以\n公开',
+        secret
+            ? CitizenWalletApp.text("walletKeepSecret")
+            : CitizenWalletApp.text("walletMayDisclose"),
         textAlign: TextAlign.center,
         style: TextStyle(
           color: color,
@@ -452,6 +463,7 @@ class _BackupNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -459,14 +471,14 @@ class _BackupNotice extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppTheme.radiusLg),
         border: Border.all(color: const Color(0xFF29486D)),
       ),
-      child: const Row(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(Icons.info_outline_rounded, color: AppTheme.accent, size: 26),
           SizedBox(width: 10),
           Expanded(
             child: Text(
-              '备份助记词，就能重新派生全部账户；\n备份地址不能恢复钱包。',
+              CitizenWalletApp.text("walletBackupGuidance"),
               style: TextStyle(
                 color: AppTheme.textPrimary,
                 fontSize: 13,

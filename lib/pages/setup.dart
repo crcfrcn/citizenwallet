@@ -1,5 +1,6 @@
 // 选择助记词规格并创建钱包，在受保护页面完成助记词备份。 / Select the mnemonic phrase specification and create a wallet to complete the mnemonic phrase backup on the protected page.
 
+import 'package:citizenwallet/main.dart' show CitizenWalletApp;
 import 'package:citizenwallet/helpers/sensitive.dart';
 import 'package:citizenwallet/pages/mnemonic.dart';
 import 'package:citizenwallet/pages/theme.dart';
@@ -43,8 +44,8 @@ class _CreateWalletPageState extends State<CreateWalletPage>
     if (!await confirmWalletPasswordUse(context, password) || !mounted) return;
     if (!await ensureScreenshotProtection()) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('屏幕保护不可用，无法创建钱包')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(CitizenWalletApp.text("walletCreateProtection"))));
       }
       return;
     }
@@ -60,8 +61,9 @@ class _CreateWalletPageState extends State<CreateWalletPage>
       setState(() => _result = result);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('创建失败：$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content:
+              Text(CitizenWalletApp.text("walletCreateFailed", {'arg0': e}))));
     } finally {
       if (mounted) setState(() => _creating = false);
     }
@@ -74,11 +76,12 @@ class _CreateWalletPageState extends State<CreateWalletPage>
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     final page = _result != null && sensitiveContentHidden
         ? _buildProtectedPlaceholder()
         : Scaffold(
             appBar: AppBar(
-              title: const Text('创建钱包'),
+              title: Text(CitizenWalletApp.text("uiCreateWallet")),
               centerTitle: true,
               automaticallyImplyLeading: _result == null,
             ),
@@ -93,7 +96,7 @@ class _CreateWalletPageState extends State<CreateWalletPage>
   Widget _buildProtectedPlaceholder() {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('创建钱包'),
+        title: Text(CitizenWalletApp.text("uiCreateWallet")),
         centerTitle: true,
         automaticallyImplyLeading: _result == null,
       ),
@@ -105,21 +108,21 @@ class _CreateWalletPageState extends State<CreateWalletPage>
             const SizedBox(height: 16),
             Text(
               sensitiveProtectionFailed
-                  ? '屏幕保护不可用，助记词已隐藏'
-                  : '助记词已隐藏；如尚未备份，请稍后在钱包详情中验证查看',
+                  ? CitizenWalletApp.text("walletPhraseProtection")
+                  : CitizenWalletApp.text("walletPhraseHidden"),
             ),
             if (sensitiveProtectionFailed) ...[
               const SizedBox(height: 20),
               FilledButton(
                 onPressed: retryScreenshotProtection,
-                child: const Text('重试屏幕保护'),
+                child: Text(CitizenWalletApp.text("walletProtectionRetry")),
               ),
             ],
             if (_result != null) ...[
               const SizedBox(height: 20),
               FilledButton(
                 onPressed: _confirmBackup,
-                child: const Text('已备份，完成'),
+                child: Text(CitizenWalletApp.text("walletBackupDone")),
               ),
             ],
           ],
@@ -156,8 +159,8 @@ class _CreateWalletPageState extends State<CreateWalletPage>
               ),
             ),
             const SizedBox(height: 24),
-            const Text(
-              '选择助记词数量',
+            Text(
+              CitizenWalletApp.text("walletChooseCount"),
               style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
@@ -170,10 +173,16 @@ class _CreateWalletPageState extends State<CreateWalletPage>
               width: double.infinity,
               child: SegmentedButton<int>(
                 showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: 12, label: Text('12 个单词')),
-                  ButtonSegment(value: 18, label: Text('18 个单词')),
-                  ButtonSegment(value: 24, label: Text('24 个单词')),
+                segments: [
+                  ButtonSegment(
+                      value: 12,
+                      label: Text(CitizenWalletApp.text("walletWords12"))),
+                  ButtonSegment(
+                      value: 18,
+                      label: Text(CitizenWalletApp.text("walletWords18"))),
+                  ButtonSegment(
+                      value: 24,
+                      label: Text(CitizenWalletApp.text("walletWords24"))),
                 ],
                 selected: {_wordCount},
                 onSelectionChanged: (v) => setState(() => _wordCount = v.first),
@@ -183,10 +192,10 @@ class _CreateWalletPageState extends State<CreateWalletPage>
             Text(
               // 18 词说明与实际 192 位熵一致；12/24 词说明保持原样。 / The 18-word description is consistent with the actual 192-bit entropy; the 12-24-word description remains the same.
               _wordCount == 24
-                  ? '256 位熵，安全性更高'
+                  ? CitizenWalletApp.text("walletEntropy256")
                   : _wordCount == 18
-                      ? '192 位熵，词数与安全性平衡'
-                      : '128 位熵，标准安全强度',
+                      ? CitizenWalletApp.text("walletEntropy192")
+                      : CitizenWalletApp.text("walletEntropy128"),
               style: const TextStyle(
                 color: AppTheme.textTertiary,
                 fontSize: 12,
@@ -211,7 +220,7 @@ class _CreateWalletPageState extends State<CreateWalletPage>
                           color: Colors.white,
                         ),
                       )
-                    : const Text('创建钱包'),
+                    : Text(CitizenWalletApp.text("uiCreateWallet")),
               ),
             ),
           ],
@@ -230,7 +239,7 @@ class _CreateWalletPageState extends State<CreateWalletPage>
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: AppTheme.bannerDecoration(AppTheme.warning),
-          child: const Row(
+          child: Row(
             children: [
               Icon(
                 Icons.warning_amber_rounded,
@@ -240,7 +249,7 @@ class _CreateWalletPageState extends State<CreateWalletPage>
               SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  '请安全保存助记词；设置密码时还必须单独记住密码',
+                  CitizenWalletApp.text("walletPhrasePassword"),
                   style: TextStyle(
                     color: AppTheme.warning,
                     fontWeight: FontWeight.w600,
@@ -259,7 +268,7 @@ class _CreateWalletPageState extends State<CreateWalletPage>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
                   Icon(
                     Icons.key_rounded,
@@ -268,7 +277,7 @@ class _CreateWalletPageState extends State<CreateWalletPage>
                   ),
                   SizedBox(width: 8),
                   Text(
-                    '助记词（请手抄备份，不支持复制）',
+                    CitizenWalletApp.text("walletPhraseHandwrite"),
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -369,7 +378,9 @@ class _CreateWalletPageState extends State<CreateWalletPage>
           ),
         ),
         const SizedBox(height: 28),
-        FilledButton(onPressed: _confirmBackup, child: const Text('已备份，完成')),
+        FilledButton(
+            onPressed: _confirmBackup,
+            child: Text(CitizenWalletApp.text("walletBackupDone"))),
       ],
     );
   }
@@ -403,7 +414,7 @@ class _ImportWalletPageState extends State<ImportWalletPage>
     final mnemonic = _mnemonicController.text.trim();
     if (mnemonic.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请输入助记词')),
+        SnackBar(content: Text(CitizenWalletApp.text("walletPhraseInput"))),
       );
       return;
     }
@@ -412,7 +423,7 @@ class _ImportWalletPageState extends State<ImportWalletPage>
     final wordCount = mnemonic.split(RegExp(r'\s+')).length;
     if (wordCount != 12 && wordCount != 18 && wordCount != 24) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('助记词必须为 12、18 或 24 个单词')),
+        SnackBar(content: Text(CitizenWalletApp.text("walletPhraseLength"))),
       );
       return;
     }
@@ -431,13 +442,17 @@ class _ImportWalletPageState extends State<ImportWalletPage>
       _passwordController.clear();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已导入「${result.wallet.walletName}」')),
+        SnackBar(
+            content: Text(CitizenWalletApp.text(
+                "walletImportedName", {'arg0': result.wallet.walletName}))),
       );
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('导入失败：$e')),
+        SnackBar(
+            content:
+                Text(CitizenWalletApp.text("walletImportFailed", {'arg0': e}))),
       );
     } finally {
       if (mounted) setState(() => _importing = false);
@@ -446,12 +461,14 @@ class _ImportWalletPageState extends State<ImportWalletPage>
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     if (sensitiveContentHidden) {
-      return buildHiddenPlaceholder(message: '助记词输入已隐藏');
+      return buildHiddenPlaceholder(
+          message: CitizenWalletApp.text("walletInputHidden"));
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('输入助记词'),
+        title: Text(CitizenWalletApp.text("walletEnterRecoveryPhrase")),
         centerTitle: true,
       ),
       // 候选词 Wrap 位于输入框**下方**，键盘升起时最容易被盖住。 / The Candidate Wrap Is Located Below The Input Box **, And The Keyboard Is Most Easily Covered When It Is Raised.
@@ -475,7 +492,7 @@ class _ImportWalletPageState extends State<ImportWalletPage>
                       color: Colors.white,
                     ),
                   )
-                : const Text('导入钱包'),
+                : Text(CitizenWalletApp.text("walletImportTitle")),
           ),
         ],
       ),

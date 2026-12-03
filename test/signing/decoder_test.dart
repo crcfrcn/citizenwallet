@@ -1,3 +1,5 @@
+import 'package:citizenwallet/main.dart' show CitizenWalletApp;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:citizenwallet/signing/labels.dart' show hasFieldLabel;
 // 验证载荷解码、权限审阅及SCALE边界。 / Verify load decoding, permission review and SCALE boundary.
 
@@ -17,6 +19,12 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/reference_keyring.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(
+        {CitizenWalletApp.languageKey: 'zh'});
+    await CitizenWalletApp.loadLanguage();
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ChainRegistry.load);
   group('decoder', _registerDecoder);

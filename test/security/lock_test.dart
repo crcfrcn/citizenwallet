@@ -1,3 +1,5 @@
+import 'package:citizenwallet/main.dart' show CitizenWalletApp;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:citizenwallet/signing/registry.dart';
 // 验证PIN派生、防胁迫擦除及恢复。 / Verify PIN derivation, anti-coercion erasure and recovery.
 
@@ -15,6 +17,12 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(
+        {CitizenWalletApp.languageKey: 'zh'});
+    await CitizenWalletApp.loadLanguage();
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ChainRegistry.load);
   group('pin', _registerPin);

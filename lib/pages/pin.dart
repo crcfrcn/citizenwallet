@@ -1,5 +1,6 @@
 // 提供六位PIN输入和设置界面，并处理防共匪密码的擦除入口。 / Provide a six-digit PIN input and setting interface, and handle the erasure entrance of anti-communit bandit password.
 
+import 'package:citizenwallet/main.dart' show CitizenWalletApp;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,7 +8,6 @@ import 'package:flutter/services.dart';
 
 import 'package:citizenwallet/pages/theme.dart';
 import 'package:citizenwallet/security/lock.dart';
-
 
 Future<bool> showDuressModeSetupDialog(BuildContext context) async {
   return await showDialog<bool>(
@@ -42,11 +42,11 @@ class _DuressModeSetupDialogState extends State<_DuressModeSetupDialog> {
     final pin = _pinController.text;
     if (!RegExp(r'^\d{6}$').hasMatch(pin) ||
         !RegExp(r'^\d{6}$').hasMatch(_confirmController.text)) {
-      setState(() => _error = '请输入两次 6 位数字密码');
+      setState(() => _error = CitizenWalletApp.text("walletPinTwice"));
       return;
     }
     if (pin != _confirmController.text) {
-      setState(() => _error = '两次输入不一致');
+      setState(() => _error = CitizenWalletApp.text("walletPinMismatch"));
       return;
     }
     setState(() {
@@ -59,7 +59,7 @@ class _DuressModeSetupDialogState extends State<_DuressModeSetupDialog> {
       if (!saved) {
         setState(() {
           _saving = false;
-          _error = '防共匪密码不能与应用锁密码相同';
+          _error = CitizenWalletApp.text("walletDuressDifferent");
         });
         return;
       }
@@ -68,13 +68,14 @@ class _DuressModeSetupDialogState extends State<_DuressModeSetupDialog> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = '保存失败，请重试';
+        _error = CitizenWalletApp.text("walletSaveRetry");
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     final formatters = <TextInputFormatter>[
       FilteringTextInputFormatter.digitsOnly,
       LengthLimitingTextInputFormatter(6),
@@ -82,7 +83,7 @@ class _DuressModeSetupDialogState extends State<_DuressModeSetupDialog> {
     return PopScope(
       canPop: !_saving,
       child: AlertDialog(
-        title: const Text('设置防共匪密码'),
+        title: Text(CitizenWalletApp.text("walletDuressSetup")),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -93,7 +94,8 @@ class _DuressModeSetupDialogState extends State<_DuressModeSetupDialog> {
               obscureText: true,
               keyboardType: TextInputType.number,
               inputFormatters: formatters,
-              decoration: const InputDecoration(labelText: '输入 6 位数字密码'),
+              decoration: InputDecoration(
+                  labelText: CitizenWalletApp.text("walletPinInput")),
             ),
             const SizedBox(height: 16),
             TextField(
@@ -102,7 +104,8 @@ class _DuressModeSetupDialogState extends State<_DuressModeSetupDialog> {
               obscureText: true,
               keyboardType: TextInputType.number,
               inputFormatters: formatters,
-              decoration: const InputDecoration(labelText: '再次输入密码'),
+              decoration: InputDecoration(
+                  labelText: CitizenWalletApp.text("walletPinAgain")),
               onSubmitted: (_) => _saving ? null : _save(),
             ),
             if (_error != null) ...[
@@ -114,11 +117,13 @@ class _DuressModeSetupDialogState extends State<_DuressModeSetupDialog> {
         actions: [
           TextButton(
             onPressed: _saving ? null : () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
+            child: Text(CitizenWalletApp.text("取消")),
           ),
           FilledButton(
             onPressed: _saving ? null : _save,
-            child: Text(_saving ? '保存中…' : '保存'),
+            child: Text(_saving
+                ? CitizenWalletApp.text("walletSaving")
+                : CitizenWalletApp.text("walletSave")),
           ),
         ],
       ),
@@ -179,18 +184,22 @@ class _PinInputPageState extends State<PinInputPage> {
     switch (widget.mode) {
       case PinInputMode.setup:
         setState(() {
-          _title = _firstPin == null ? '设置应用密码' : '请再次输入';
-          _subtitle = _firstPin == null ? '请输入 6 位数字密码' : '确认您的密码';
+          _title = _firstPin == null
+              ? CitizenWalletApp.text("walletPinSetup")
+              : CitizenWalletApp.text("walletEnterAgain");
+          _subtitle = _firstPin == null
+              ? CitizenWalletApp.text("walletPinHint")
+              : CitizenWalletApp.text("walletPinConfirm");
         });
       case PinInputMode.verify:
         setState(() {
-          _title = '输入应用密码';
-          _subtitle = '请输入 6 位数字密码';
+          _title = CitizenWalletApp.text("walletPinEnter");
+          _subtitle = CitizenWalletApp.text("walletPinHint");
         });
       case PinInputMode.remove:
         setState(() {
-          _title = '关闭应用锁';
-          _subtitle = '请输入当前密码以关闭';
+          _title = CitizenWalletApp.text("walletLockDisable");
+          _subtitle = CitizenWalletApp.text("walletPinCurrent");
         });
     }
   }
@@ -264,7 +273,7 @@ class _PinInputPageState extends State<PinInputPage> {
       if (!mounted) return;
       setState(() {
         _pin = '';
-        _error = '操作未完成，请稍后重试';
+        _error = CitizenWalletApp.text("walletOperationRetry");
       });
     } finally {
       if (mounted && !_wipeTerminal) setState(() => _submitting = false);
@@ -285,7 +294,7 @@ class _PinInputPageState extends State<PinInputPage> {
         _firstPin = null;
         setState(() {
           _pin = '';
-          _error = '两次输入不一致，请重新设置';
+          _error = CitizenWalletApp.text("walletPinRestart");
         });
         _updateTitle();
       }
@@ -340,7 +349,7 @@ class _PinInputPageState extends State<PinInputPage> {
         (AppLockService.maxFailAttempts - failCount).clamp(0, 999);
     setState(() {
       _pin = '';
-      _error = '密码错误，还可尝试 $remaining 次';
+      _error = CitizenWalletApp.text("walletPinAttempts", {'arg0': remaining});
     });
   }
 
@@ -387,12 +396,12 @@ class _PinInputPageState extends State<PinInputPage> {
       builder: (_) => PopScope(
         canPop: false,
         child: AlertDialog(
-          title: const Text('数据已清空'),
-          content: const Text('应用数据已全部清空。请退出并重新启动应用。'),
+          title: Text(CitizenWalletApp.text("dataErased")),
+          content: Text(CitizenWalletApp.text("restartAfterErasure")),
           actions: [
             TextButton(
               onPressed: () => SystemNavigator.pop(),
-              child: const Text('退出'),
+              child: Text(CitizenWalletApp.text("exitApp")),
             ),
           ],
         ),
@@ -414,16 +423,16 @@ class _PinInputPageState extends State<PinInputPage> {
       builder: (dialogContext) => PopScope(
         canPop: false,
         child: AlertDialog(
-          title: const Text('数据清理未完成'),
-          content: const Text('为保护本机数据，只能退出并在下次启动时继续擦除。'),
+          title: Text(CitizenWalletApp.text("dataErasureIncomplete")),
+          content: Text(CitizenWalletApp.text("walletWipeExit")),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('退出'),
+              child: Text(CitizenWalletApp.text("exitApp")),
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('重试擦除'),
+              child: Text(CitizenWalletApp.text("retryDataErasure")),
             ),
           ],
         ),
@@ -445,13 +454,18 @@ class _PinInputPageState extends State<PinInputPage> {
     final hours = totalSeconds ~/ 3600;
     final minutes = (totalSeconds % 3600) ~/ 60;
     final seconds = totalSeconds % 60;
-    if (hours > 0) return '$hours 小时 $minutes 分 $seconds 秒';
-    if (minutes > 0) return '$minutes 分 $seconds 秒';
-    return '$seconds 秒';
+    if (hours > 0)
+      return CitizenWalletApp.text("walletDurationHours",
+          {'arg0': hours, 'arg1': minutes, 'arg2': seconds});
+    if (minutes > 0)
+      return CitizenWalletApp.text(
+          "walletDurationMinutes", {'arg0': minutes, 'arg1': seconds});
+    return CitizenWalletApp.text("walletDurationSeconds", {'arg0': seconds});
   }
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     if (_wipeTerminal) {
       return const PopScope(
         canPop: false,
@@ -486,8 +500,8 @@ class _PinInputPageState extends State<PinInputPage> {
                   size: 40, color: AppTheme.danger),
             ),
             const SizedBox(height: 28),
-            const Text(
-              '应用已锁定',
+            Text(
+              CitizenWalletApp.text("appLocked"),
               style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
@@ -496,7 +510,8 @@ class _PinInputPageState extends State<PinInputPage> {
             ),
             const SizedBox(height: 12),
             Text(
-              '连续验证错误次数过多\n请在 ${_formatDuration(_remainingSeconds)} 后重试',
+              CitizenWalletApp.text("walletLockRetry",
+                  {'arg0': _formatDuration(_remainingSeconds)}),
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 14,
@@ -548,8 +563,8 @@ class _PinInputPageState extends State<PinInputPage> {
             margin: const EdgeInsets.symmetric(horizontal: 48),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: AppTheme.bannerDecoration(AppTheme.warning),
-            child: const Text(
-              '请牢记密码。忘记密码将清空所有数据。',
+            child: Text(
+              CitizenWalletApp.text("pinLossWarning"),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12,
@@ -648,7 +663,7 @@ class _PinInputPageState extends State<PinInputPage> {
     return Semantics(
       button: true,
       enabled: enabled,
-      label: '数字 $digit',
+      label: CitizenWalletApp.text("walletDigitLabel", {'arg0': digit}),
       onTap: enabled ? () => _onDigit(digit) : null,
       excludeSemantics: true,
       child: SizedBox(

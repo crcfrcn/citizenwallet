@@ -1,3 +1,5 @@
+import 'package:citizenwallet/main.dart' show CitizenWalletApp;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:citizenwallet/signing/registry.dart';
 // 验证账户信息、私钥保护及账户码。 / Verify account information, private key protection and account code.
 
@@ -12,6 +14,12 @@ import 'package:citizenwallet/pages/qr.dart';
 import 'package:citizenwallet/wallet/manager.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(
+        {CitizenWalletApp.languageKey: 'zh'});
+    await CitizenWalletApp.loadLanguage();
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ChainRegistry.load);
   const account = Account(

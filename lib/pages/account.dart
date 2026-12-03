@@ -1,3 +1,4 @@
+import 'package:citizenwallet/main.dart' show CitizenWalletApp;
 import 'package:citizenwallet/wallet/network.dart';
 // 展示单个账户的公开信息、账户码和受生物识别保护的私钥。 / Display the public information, account code and private key protected by biometric identification of a single account.
 
@@ -96,10 +97,10 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
         SnackBar(
           content: Text(
             event == 'protection_failed'
-                ? '屏幕保护不可用，私钥已隐藏'
+                ? CitizenWalletApp.text("walletKeyProtection")
                 : event == 'screenshot_taken'
-                    ? '检测到截屏，私钥已隐藏。请勿截屏保存私钥。'
-                    : '检测到屏幕录制，私钥已隐藏',
+                    ? CitizenWalletApp.text("walletKeyScreenshot")
+                    : CitizenWalletApp.text("walletKeyRecording"),
           ),
           duration: const Duration(seconds: 3),
         ),
@@ -111,17 +112,17 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('查看私钥'),
-        content: const Text('私钥泄露将导致该账户资产被盗（仅该账户，不影响本钱包其他账户）。\n\n确认要查看吗？'),
+        title: Text(CitizenWalletApp.text("walletViewPrivateKey")),
+        content: Text(CitizenWalletApp.text("anyoneWhoObtainsThis110")),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
+            child: Text(CitizenWalletApp.text("取消")),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: TextButton.styleFrom(foregroundColor: AppTheme.danger),
-            child: const Text('查看'),
+            child: Text(CitizenWalletApp.text("uiView")),
           ),
         ],
       ),
@@ -155,7 +156,9 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('验证失败：${walletErrorMessage(e)}')));
+      ).showSnackBar(SnackBar(
+          content: Text(CitizenWalletApp.text(
+              "verificationFailed", {'arg0': walletErrorMessage(e)}))));
     }
   }
 
@@ -164,24 +167,24 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     final newName = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('重命名账户'),
+        title: Text(CitizenWalletApp.text("uiRenameAccount")),
         content: TextField(
           controller: controller,
           autofocus: true,
           maxLength: WalletManager.maxAccountNameLength,
-          decoration: const InputDecoration(
-            hintText: '请输入新名称',
+          decoration: InputDecoration(
+            hintText: CitizenWalletApp.text("walletNameHint"),
             counterText: '',
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
+            child: Text(CitizenWalletApp.text("取消")),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(controller.text),
-            child: const Text('确定'),
+            child: Text(CitizenWalletApp.text("确定")),
           ),
         ],
       ),
@@ -193,8 +196,8 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
       setState(() => _accountName = newName.trim());
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('重命名失败：$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(CitizenWalletApp.text("uiRenameFailed", {'arg0': e}))));
     }
   }
 
@@ -202,20 +205,20 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('删除账户'),
+        title: Text(CitizenWalletApp.text("deleteAccount")),
         content: Text(
-          '确定删除「$_accountName」？\n'
-          '该账户可用钱包助记词重新派生找回。',
+          CitizenWalletApp.text(
+              "walletAccountDeletion", {'arg0': _accountName}),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
+            child: Text(CitizenWalletApp.text("取消")),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: TextButton.styleFrom(foregroundColor: AppTheme.danger),
-            child: const Text('删除'),
+            child: Text(CitizenWalletApp.text("删除")),
           ),
         ],
       ),
@@ -227,8 +230,8 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('删除失败：$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(CitizenWalletApp.text("uiDeleteFailed", {'arg0': e}))));
     }
   }
 
@@ -236,7 +239,8 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$label已复制'),
+        content:
+            Text(CitizenWalletApp.text("walletCopiedValue", {'arg0': label})),
         duration: const Duration(seconds: 1),
       ),
     );
@@ -254,9 +258,12 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     final account = widget.account;
     return Scaffold(
-      appBar: AppBar(title: const Text('账户详情'), centerTitle: true),
+      appBar: AppBar(
+          title: Text(CitizenWalletApp.text("accountDetails")),
+          centerTitle: true),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -276,7 +283,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                       // 账户名可点击改名（编辑图标示意）。 / The account name can be renamed by clicking (edit the icon).
                       Semantics(
                         button: true,
-                        label: '重命名账户',
+                        label: CitizenWalletApp.text("uiRenameAccount"),
                         onTap: _renameAccount,
                         child: Material(
                           color: Colors.transparent,
@@ -325,9 +332,9 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 ),
                 Semantics(
                   button: true,
-                  label: '显示账户码',
+                  label: CitizenWalletApp.text("walletAccountQr"),
                   child: IconButton(
-                    tooltip: '显示账户码',
+                    tooltip: CitizenWalletApp.text("walletAccountQr"),
                     onPressed: _showWalletQr,
                     icon: Container(
                       width: 36,
@@ -353,9 +360,15 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
             decoration: AppTheme.cardDecoration(radius: AppTheme.radiusLg),
             child: Column(
               children: [
-                _infoTile('账户标识', '（给电脑看的）', account.accountId),
+                _infoTile(
+                    CitizenWalletApp.text("walletAccountIdentifier"),
+                    CitizenWalletApp.text("walletComputerLabel"),
+                    account.accountId),
                 const Divider(height: 1, indent: 16, endIndent: 16),
-                _infoTile('账户地址', '（给人看的）', account.cc58Address),
+                _infoTile(
+                    CitizenWalletApp.text("walletAddress"),
+                    CitizenWalletApp.text("walletHumanLabel"),
+                    account.cc58Address),
                 const Divider(height: 1, indent: 16, endIndent: 16),
                 _buildPrivateKeyTile(),
               ],
@@ -370,7 +383,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 side: const BorderSide(color: AppTheme.danger),
               ),
               icon: const Icon(Icons.delete_outline, size: 18),
-              label: const Text('删除该账户'),
+              label: Text(CitizenWalletApp.text("walletDeleteAccount")),
             ),
         ],
       ),
@@ -383,9 +396,9 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text.rich(
+          Text.rich(
             TextSpan(
-              text: '私钥',
+              text: CitizenWalletApp.text("walletPrivateKey"),
               style: TextStyle(
                 fontSize: 12,
                 color: AppTheme.textSecondary,
@@ -394,7 +407,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
               children: [
                 // 与账户标识、账户地址的括号副标题使用同一视觉层级。 / Use the same visual hierarchy as the parenthesis subtitle of the account identification and account address.
                 TextSpan(
-                  text: '（只能自己悄悄看）',
+                  text: CitizenWalletApp.text("walletPrivateLabel"),
                   style: TextStyle(
                     fontSize: 10,
                     color: AppTheme.textTertiary,
@@ -422,7 +435,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                     borderRadius: BorderRadius.circular(AppTheme.radiusSm),
                     border: Border.all(color: AppTheme.border),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
@@ -432,7 +445,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                       ),
                       SizedBox(width: 8),
                       Text(
-                        '点击查看私钥',
+                        CitizenWalletApp.text("walletRevealKey"),
                         style: TextStyle(
                           color: AppTheme.textTertiary,
                           fontSize: 13,
@@ -454,7 +467,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
               ),
               // 纯 Text（非 SelectableText）→ 不可复制。 / Pure Text (non-SelectableText) → Cannot be copied.
               child: Text(
-                _privateKey ?? '无数据',
+                _privateKey ?? CitizenWalletApp.text("walletNoData"),
                 style: const TextStyle(
                   fontSize: 13,
                   fontFamily: 'monospace',
@@ -466,9 +479,9 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
             const SizedBox(height: 10),
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
-                    '请手抄备份，不支持复制；导出即等于该账户控制权',
+                    CitizenWalletApp.text("uiPleaseMakeABackup"),
                     style: TextStyle(
                       color: AppTheme.danger,
                       fontSize: 12,
@@ -482,7 +495,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                     _privateKey = null;
                   }),
                   icon: const Icon(Icons.visibility_off_rounded, size: 16),
-                  label: const Text('隐藏'),
+                  label: Text(CitizenWalletApp.text("walletHide")),
                 ),
               ],
             ),
@@ -540,7 +553,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                   color: AppTheme.primaryLight,
                 ),
                 onPressed: () => _copy(value, label),
-                tooltip: '复制',
+                tooltip: CitizenWalletApp.text("walletCopy"),
               ),
             ],
           ),
