@@ -7,6 +7,8 @@ environment:
   sdk: ">=3.3.0 <4.0.0"
 
 dependencies:
+  language:
+    path: ../citizenchain/crates/language
   citizen_protocol:
     path: ../citizenchain/crates/protocol
   flutter:

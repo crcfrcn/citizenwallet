@@ -100,7 +100,7 @@ function prepareChains(){
 function run(command,args,env=process.env,cwd=root){execFileSync(command,args,{cwd,env,stdio:'inherit'});}
 function put(file,value){mkdirSync(dirname(file),{recursive:true});writeFileSync(file,Array.isArray(value)?value.join(''):value);}
 function copy(source,destination){mkdirSync(dirname(destination),{recursive:true});cpSync(source,destination,{recursive:true});}
-function prepare(platform){
+async function prepare(platform){
  const project=ci?join(work,'project'):join(root,'build',platform);
  mkdirSync(project,{recursive:true});
  // 逐项复制所需输入，绝不把整个检出复制进它自己的构建子目录。 / Copy individual inputs, never the checkout into its own build subdirectory.
@@ -113,8 +113,15 @@ function prepare(platform){
  const protocol=resolve(root,declared);
  for(const name of ['pubspec.yaml','lib'])copy(join(protocol,name),join(project,'protocol',name));
  const pub=join(project,'pubspec.yaml');writeFileSync(pub,readFileSync(pub,'utf8').replace(/(  citizen_protocol:\n    path:) [^\n]+/u,'$1 protocol'));
+ const languageDeclaration=/^  language:\n    path: ([^\n]+)/mu.exec(readFileSync(join(root,'pubspec.yaml'),'utf8'))?.[1];
+ if(!languageDeclaration)throw Error('钱包未声明language共享包');
+ const languageOwner=resolve(root,languageDeclaration),languageDescriptor=JSON.parse(readFileSync(join(languageOwner,'package.json'),'utf8'));
+ if(languageDescriptor.name!=='language')throw Error('language包身份不符');
+ const language=await import(pathToFileURL(resolve(languageOwner,languageDescriptor.exports['./prepare'])).href);
+ await language.prepareLanguage({source:languageOwner,output:join(project,'language'),flutterRoot:process.env.FLUTTER_ROOT});
+ writeFileSync(pub,readFileSync(pub,'utf8').replace(/(^  language:\n    path:) [^\n]+/mu,'$1 language'));
  const lock=join(project,'pubspec.lock'),original=readFileSync(lock,'utf8');
- const records=value=>value.replace(/^  citizen_protocol:\n(?: {4}.*\n)*/m,'').split(/\r?\n/).filter(v=>v.trim()).join('\n');
+ const records=value=>value.replace(/^  (?:citizen_protocol|language):\n(?: {4}.*\n)*/m,'').split(/\r?\n/).filter(v=>v.trim()).join('\n');
  run(flutterBin,['pub','get',...(ci?[]:['--offline'])],process.env,project);
  if(records(original)!==records(readFileSync(lock,'utf8')))throw Error('公共协议装配改变其它钱包锁定依赖');
 
@@ -190,7 +197,7 @@ async function build(){try{
  prepareSigner();
  const artifacts=[];
  for(const platform of platforms){
-  const project=prepare(platform);
+  const project=await prepare(platform);
   const signer=nativeSigner(platform);
   const env={...process.env};
   if(platform==='android')env.CITIZENWALLET_NATIVE_ANDROID_DIR=ci?join(work,'native'):join(root,'build/native/android');
