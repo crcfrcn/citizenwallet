@@ -393,9 +393,10 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
       _screenshotGuardActive = true;
       _parseRequest(widget.raw);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() =>
             _parseError = CitizenWalletApp.text("walletSigningProtection"));
+      }
     }
   }
 

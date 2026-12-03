@@ -44,9 +44,10 @@ class _SettingsPageState extends State<SettingsPage> {
     try {
       await CitizenWalletApp.selectLanguage(code);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(CitizenWalletApp.text('walletSaveRetry'))));
+      }
     } finally {
       if (mounted) setState(() => _languageSaving = false);
     }
@@ -135,8 +136,9 @@ class _SettingsPageState extends State<SettingsPage> {
                   onChanged: _languageSaving
                       ? null
                       : (value) async {
-                          if (value != null)
+                          if (value != null) {
                             await _selectLanguage(value.isEmpty ? null : value);
+                          }
                         },
                 )),
           );
@@ -252,8 +254,9 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   String _networkTitle(CitizenNetwork network) {
-    if (network.countryCode == 'CN')
+    if (network.countryCode == 'CN') {
       return CitizenWalletApp.text('chinaCitizenChain');
+    }
     final code = CitizenWalletApp.locale.languageCode;
     final field = code == 'zh'
         ? 'short_name_zh'

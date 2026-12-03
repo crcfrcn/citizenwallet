@@ -4423,8 +4423,9 @@ void _registerDecoder() {
     final file = File(
       'test/signing/binary.json',
     );
-    if (!file.existsSync())
+    if (!file.existsSync()) {
       throw StateError('缺少链端权威金标：test/signing/binary.json');
+    }
     final root = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
     final vectors = (root['vectors'] as List).cast<Map<String, dynamic>>();
     final byTag = {for (final v in vectors) v['op_tag'] as String: v};
@@ -4633,9 +4634,37 @@ void _registerScale() {
 }
 
 List<Map<String, dynamic>> exchangeReviewVectors() {
-  final rows = (jsonDecode(File('test/signing/call.json').readAsStringSync())
-      as Map<String, dynamic>)['exchange_review'] as List;
-  return rows.cast<Map<String, dynamic>>();
+  // 钱包审阅场景由本产品持有，公共call.json始终与协议所有者原件相同。
+  return const [
+    {
+      "name": "crosschain_send",
+      "action_code": 7170,
+      "expected_call_data_hex":
+          "0x1c02bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb18847a5dfd263272f2e7727836fe6582f8c4463ff48609df7b96d5e4d9dd24ddababababababababababababababababababababababababababababababababa08601000000000000000000000000000038d360ba010000",
+      "expected_byte_length": 122
+    },
+    {
+      "name": "transfer_foreign",
+      "action_code": 7174,
+      "expected_call_data_hex":
+          "0x1c06ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccabababababababababababababababababababababababababababababababab0000a0dec5adc9353600000000000000",
+      "expected_byte_length": 82
+    },
+    {
+      "name": "swap_exact_in",
+      "action_code": 7427,
+      "expected_call_data_hex":
+          "0x1d030800012a0000001027000000000000000000000000000001000000000000000000000000000000abababababababababababababababababababababababababababababababab01",
+      "expected_byte_length": 74
+    },
+    {
+      "name": "swap_exact_out",
+      "action_code": 7428,
+      "expected_call_data_hex":
+          "0x1d0408012a00000000e803000000000000000000000000000010270000000000000000000000000000abababababababababababababababababababababababababababababababab01",
+      "expected_byte_length": 74
+    }
+  ];
 }
 
 List<int> exchangeCallBytes(String action) {

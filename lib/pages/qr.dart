@@ -163,8 +163,9 @@ Future<void> showWalletQrDialog(
                       version: QrVersions.auto,
                       errorCorrectionLevel: QrErrorCorrectLevel.M,
                     ).qrCode;
-                    if (code == null)
+                    if (code == null) {
                       return Text(CitizenWalletApp.text("walletQrFailed"));
+                    }
                     final ratio = MediaQuery.devicePixelRatioOf(context),
                         quiet = NativeQrTransport.quietZone;
                     final modules = code.moduleCount + 2 * quiet;

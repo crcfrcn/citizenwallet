@@ -454,12 +454,14 @@ class _PinInputPageState extends State<PinInputPage> {
     final hours = totalSeconds ~/ 3600;
     final minutes = (totalSeconds % 3600) ~/ 60;
     final seconds = totalSeconds % 60;
-    if (hours > 0)
+    if (hours > 0) {
       return CitizenWalletApp.text("walletDurationHours",
           {'arg0': hours, 'arg1': minutes, 'arg2': seconds});
-    if (minutes > 0)
+    }
+    if (minutes > 0) {
       return CitizenWalletApp.text(
           "walletDurationMinutes", {'arg0': minutes, 'arg1': seconds});
+    }
     return CitizenWalletApp.text("walletDurationSeconds", {'arg0': seconds});
   }
 

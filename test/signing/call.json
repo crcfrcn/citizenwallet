@@ -149,7 +149,51 @@
     }
   ],
   "description": "跨端 SCALE 字节一致性金标。联合公投交易只包含 proposal_id 和 approve,投票资格与人口作用域由 runtime 链上公民身份读取。CitizenWallet 与 CitizenApp 测试读取本文件,任何一端编码漂移都会让测试断言失败。",
-  "generated_by": "runtime/tests/golden.rs: runtime_fixture_contracts",
+  "exchange": [
+    {
+      "call_index": 0,
+      "expected_byte_length": 8,
+      "expected_call_data_hex": "0x1d0000012a000000",
+      "name": "create_pool",
+      "pallet_index": 29
+    },
+    {
+      "call_index": 1,
+      "expected_byte_length": 104,
+      "expected_call_data_hex": "0x1d0100012a00000010270000000000000000000000000000204e00000000000000000000000000002823000000000000000000000000000050460000000000000000000000000000abababababababababababababababababababababababababababababababab",
+      "name": "add_liquidity",
+      "pallet_index": 29
+    },
+    {
+      "call_index": 2,
+      "expected_byte_length": 88,
+      "expected_call_data_hex": "0x1d0200012a000000e80300000000000000000000000000000100000000000000000000000000000001000000000000000000000000000000abababababababababababababababababababababababababababababababab",
+      "name": "remove_liquidity",
+      "pallet_index": 29
+    },
+    {
+      "call_index": 3,
+      "expected_byte_length": 74,
+      "expected_call_data_hex": "0x1d030800012a0000001027000000000000000000000000000001000000000000000000000000000000abababababababababababababababababababababababababababababababab01",
+      "name": "swap_exact_tokens_for_tokens",
+      "pallet_index": 29
+    },
+    {
+      "call_index": 4,
+      "expected_byte_length": 74,
+      "expected_call_data_hex": "0x1d0408012a00000000e803000000000000000000000000000010270000000000000000000000000000abababababababababababababababababababababababababababababababab01",
+      "name": "swap_tokens_for_exact_tokens",
+      "pallet_index": 29
+    },
+    {
+      "call_index": 5,
+      "expected_byte_length": 8,
+      "expected_call_data_hex": "0x1d0500012a000000",
+      "name": "touch",
+      "pallet_index": 29
+    }
+  ],
+  "generated_by": "runtime/tests/golden.rs: runtime_fixture_contracts; exchange_call_golden_contracts; runtime/primitives/tests/fees.rs: crosschain_fee_fixture_contracts",
   "institution_extensions": [
     {
       "call_index": 11,
@@ -218,12 +262,6 @@
       "pallet_index": 31
     }
   ],
-  "rejected_calls": [
-    {
-      "name": "propose_issuance_without_role",
-      "expected_call_data_hex": "0x0800684c4e3030312d4e524330472d3934343830353136352d3230323630e7b4a7e680a5e69591e781be80f0fa0200000000000000000000000008a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a100000000000000000000000000000000a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a200000000000000000000000000000000"
-    }
-  ],
   "institution_names": [
     {
       "call_index": 6,
@@ -262,30 +300,47 @@
       "pallet_index": 31
     }
   ],
-  "exchange_review": [
+  "rejected_calls": [
     {
-      "name": "crosschain_send",
-      "action_code": 7170,
-      "expected_call_data_hex": "0x1c02bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb18847a5dfd263272f2e7727836fe6582f8c4463ff48609df7b96d5e4d9dd24ddababababababababababababababababababababababababababababababababa08601000000000000000000000000000038d360ba010000",
-      "expected_byte_length": 122
+      "expected_call_data_hex": "0x0800684c4e3030312d4e524330472d3934343830353136352d3230323630e7b4a7e680a5e69591e781be80f0fa0200000000000000000000000008a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a100000000000000000000000000000000a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a200000000000000000000000000000000",
+      "name": "propose_issuance_without_role"
+    }
+  ],
+  "crosschain_fees": [
+    {
+      "amount": "1",
+      "asset_decimals": 18,
+      "native_decimals": 2,
+      "expected_base": "0",
+      "expected_fee": "10"
     },
     {
-      "name": "transfer_foreign",
-      "action_code": 7174,
-      "expected_call_data_hex": "0x1c06ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccabababababababababababababababababababababababababababababababab0000a0dec5adc9353600000000000000",
-      "expected_byte_length": 82
+      "amount": "1000000000000000000000",
+      "asset_decimals": 18,
+      "native_decimals": 2,
+      "expected_base": "100000",
+      "expected_fee": "100"
     },
     {
-      "name": "swap_exact_in",
-      "action_code": 7427,
-      "expected_call_data_hex": "0x1d030800012a0000001027000000000000000000000000000001000000000000000000000000000000abababababababababababababababababababababababababababababababab01",
-      "expected_byte_length": 74
+      "amount": "1000",
+      "asset_decimals": 0,
+      "native_decimals": 2,
+      "expected_base": "100000",
+      "expected_fee": "100"
     },
     {
-      "name": "swap_exact_out",
-      "action_code": 7428,
-      "expected_call_data_hex": "0x1d0408012a00000000e803000000000000000000000000000010270000000000000000000000000000abababababababababababababababababababababababababababababababab01",
-      "expected_byte_length": 74
+      "amount": "10500000000",
+      "asset_decimals": 8,
+      "native_decimals": 2,
+      "expected_base": "10500",
+      "expected_fee": "11"
+    },
+    {
+      "amount": "10500",
+      "asset_decimals": 2,
+      "native_decimals": 2,
+      "expected_base": "10500",
+      "expected_fee": "11"
     }
   ]
 }

@@ -340,10 +340,13 @@ class QrSigner {
       {Uint8List? selfAccountId}) {
     // 登录会话包含i/e，由登录入口调用公共会话签名规则；本原语只处理动作载荷。
     // Session-bound login signing is owned by the login entry; this primitive handles action payloads.
-    if (body.action == QrActions.login) { return body.payloadBytes; }
+    if (body.action == QrActions.login) {
+      return body.payloadBytes;
+    }
     final self = QrActions.isSelfAccountDomainAction(body.action);
-    if (self && (selfAccountId == null || selfAccountId.length != 32))
+    if (self && (selfAccountId == null || selfAccountId.length != 32)) {
       return Uint8List(0);
+    }
     final account = self
         ? '0x${selfAccountId!.map((v) => v.toRadixString(16).padLeft(2, '0')).join()}'
         : body.signerPublicKeyHex;

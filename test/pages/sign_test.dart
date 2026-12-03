@@ -294,8 +294,9 @@ void main() {
       final call = exchangeCallBytes(swap
           ? (action == 'swap_exact_out' ? 'swap_exact_out' : 'swap_exact_in')
           : 'crosschain_send');
-      if (action != 'mismatch')
+      if (action != 'mismatch') {
         call.setRange(swap ? 41 : 66, (swap ? 41 : 66) + 32, receiver);
+      }
       final request = QrEnvelope<SignRequestBody>(
           kind: QrKind.signRequest,
           id: QrSigner.generateRequestId(),
