@@ -283,6 +283,7 @@ void _registerNetwork() {
       expect(tile.title, isA<Row>());
     }
     final cn = find.byKey(const ValueKey('network-option-CN'));
+    expect(find.text('中国公民链（#2027）'), findsOneWidget);
     expect(
         tester.getSize(
             find.descendant(of: cn, matching: find.byType(ClipRect)).first),
@@ -293,7 +294,7 @@ void _registerNetwork() {
     expect(us.cc58Format, 1);
     expect(
         tester
-            .widget<ListTile>(find.widgetWithText(ListTile, us.title))
+            .widget<ListTile>(find.widgetWithText(ListTile, '${us.title}（#1）'))
             .enabled,
         isTrue);
     expect(ChainRegistry.networks.every((network) => network.hasAddressFormat),
@@ -401,18 +402,21 @@ void _registerNetwork() {
       await tester.enterText(find.byType(TextField), '不存在的国家');
       await tester.pumpAndSettle();
       expect(find.text('未找到匹配网络'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '#2027');
+      await tester.pumpAndSettle();
+      expect(find.text('中国公民链（#2027）'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '1');
       await tester.pumpAndSettle();
-      expect(find.text('美国公民链'), findsOneWidget);
+      expect(find.text('美国公民链（#1）'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '美国');
       await tester.pumpAndSettle();
-      expect(find.text('美国公民链'), findsOneWidget);
+      expect(find.text('美国公民链（#1）'), findsOneWidget);
       expect(ChainRegistry.networks.length, 195);
       await screenshot('network-picker');
       expect(tester.takeException(), isNull);
-      await tester.ensureVisible(find.text('美国公民链'));
+      await tester.ensureVisible(find.text('美国公民链（#1）'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('美国公民链'));
+      await tester.tap(find.text('美国公民链（#1）'));
       await tester.pumpAndSettle();
       expect(AddressDisplayNetwork.selected.value.id, 'citizenchain-us');
       expect(find.text('美国公民链'), findsOneWidget);

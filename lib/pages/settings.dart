@@ -267,6 +267,11 @@ class _SettingsPageState extends State<SettingsPage> {
         'citizenChain', {'country': network.countryName[field]!});
   }
 
+  String _networkOptionTitle(CitizenNetwork network) {
+    final title = _networkTitle(network), number = network.cc58Format;
+    return number == null ? title : '$title（#$number）';
+  }
+
   Future<void> _chooseNetwork() async {
     var query = '';
     final chosen = await showModalBottomSheet<CitizenNetwork>(
@@ -277,7 +282,7 @@ class _SettingsPageState extends State<SettingsPage> {
         final networks = ChainRegistry.networks
             .where((network) =>
                 query.isEmpty ||
-                _networkTitle(network).toLowerCase().contains(query) ||
+                _networkOptionTitle(network).toLowerCase().contains(query) ||
                 network.countryName.values
                     .any((name) => name.toLowerCase().contains(query)) ||
                 network.name.toLowerCase().contains(query) ||
@@ -338,7 +343,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       titleTextStyle: const TextStyle(
                           fontSize: 13, color: AppTheme.textSecondary),
                       title: _flagLabel(
-                          network.countryCode, _networkTitle(network),
+                          network.countryCode, _networkOptionTitle(network),
                           fit: BoxFit.contain),
                       selected: selected,
                       trailing: selected
