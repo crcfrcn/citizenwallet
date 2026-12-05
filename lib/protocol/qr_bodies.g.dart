@@ -1,4 +1,4 @@
-// 从统一注册表生成QR_V1码型和信封字段校验器，禁止手改。 / Generate QR_V1 code type and envelope field checker from the unified registration form, and manual modification is prohibited.
+// 从统一注册表生成QR_V1码型和信封字段校验器，禁止手改。
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -57,10 +57,7 @@ class GeneratedQrBodySchema {
       {
         "allowed_ints": [],
         "constraint": "signer_public_key",
-        "empty_for_action_codes": [
-          10,
-          11
-        ],
+        "empty_for_action_codes": [],
         "exact_bytes": null,
         "field_key": "signer_public_key",
         "min_bytes": null,

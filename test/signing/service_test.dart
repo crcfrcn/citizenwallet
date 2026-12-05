@@ -12,8 +12,11 @@ import 'qr_test.dart' show roundtripColdQr;
 import 'decoder_test.dart'
     show
         topupText,
+        cidBindingPayload,
+        cidRegistrarRebindPayload,
         cidRebindPayload,
         selfRebindCall,
+        selfOccupyCall,
         exchangeCallBytes,
         exchangePayload;
 
@@ -116,25 +119,6 @@ List<int> _squareAccountActionPayload({
       ..._scaleString(accountId),
       ..._scaleString('sqa_test'),
       ..._u64Le(expiresAt * 1000),
-    ];
-
-List<int> _occupyAuthorizationTemplate(String cid, int expiresAt) => [
-      ..._hexToBytes(ChainConstants.genesisHash),
-      cid.length << 2,
-      ...cid.codeUnits,
-      ...List<int>.filled(32, 0),
-      ..._u64Le(0),
-      ..._u64Le(expiresAt),
-    ];
-
-List<int> _rebindAuthorizationTemplate(String cid, int expiresAt) => [
-      ..._hexToBytes(ChainConstants.genesisHash),
-      cid.length << 2,
-      ...cid.codeUnits,
-      ...List<int>.filled(32, 0x55),
-      ...List<int>.filled(32, 0),
-      ..._u64Le(7),
-      ..._u64Le(expiresAt),
     ];
 
 List<int> _switchDefaultAccountPayload({
@@ -737,13 +721,14 @@ void main() {
       );
       expect(walletManager.signCallCount, 1);
     });
-    test('首次绑定/换绑仅接受完整授权模板且展示防重放字段', () {
+    test('首次绑定和注册局换绑审阅明确账户、槽位和防重放字段', () {
       final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90;
       const cid = 'CN220-CTZN2-198805200-2026';
+      final signer = signingAccount.accountId;
       final occupyRequest = _buildTestRequest(
         requestId: 'offline-cid-occupy-template',
-        signerPublicKey: '',
-        payloadHex: '0x${_toHex(_occupyAuthorizationTemplate(cid, expiresAt))}',
+        signerPublicKey: signer,
+        payloadHex: '0x${_toHex(cidBindingPayload(cid, expiresAt, signer: signer))}',
         action: QrActions.citizenOccupy,
         expiresAt: expiresAt,
       );
@@ -755,11 +740,12 @@ void main() {
       );
       expect(occupy.decoded?.fields['expected_binding_revision'], '0');
       expect(occupy.decoded?.fields['expires_at'], expiresAt.toString());
+      expect(occupy.decoded?.fields['backup_accounts'], '$signer / 0x${'55' * 32}');
 
       final rebindRequest = _buildTestRequest(
         requestId: 'offline-cid-rebind-template',
-        signerPublicKey: '',
-        payloadHex: '0x${_toHex(_rebindAuthorizationTemplate(cid, expiresAt))}',
+        signerPublicKey: signer,
+        payloadHex: '0x${_toHex(cidRegistrarRebindPayload(cid, expiresAt, signer: signer, slot: 2))}',
         action: QrActions.citizenRebind,
         expiresAt: expiresAt,
       );
@@ -767,27 +753,30 @@ void main() {
       expect(rebind.status, SignDecisionStatus.normal);
       expect(rebind.decoded?.fields['current_account_id'], '0x${'55' * 32}');
       expect(rebind.decoded?.fields['expected_binding_revision'], '7');
+      expect(rebind.decoded?.fields['new_account_id'], signer);
+      expect(rebind.decoded?.fields['slot'], '3');
     });
 
-    test('域签名拒绝 envelope expiry 不一致和已废弃的 CID-only 载荷', () {
-      final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90;
+    test('域签名拒绝已过期的链上授权和已废弃的 CID-only 载荷', () {
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      final signer = signingAccount.accountId;
       const cid = 'CN220-CTZN2-198805200-2026';
       final mismatch = _buildTestRequest(
         requestId: 'offline-cid-expiry-mismatch',
-        signerPublicKey: '',
-        payloadHex: '0x${_toHex(_occupyAuthorizationTemplate(cid, expiresAt))}',
+        signerPublicKey: signer,
+        payloadHex: '0x${_toHex(cidBindingPayload(cid, now - 1, signer: signer))}',
         action: QrActions.citizenOccupy,
-        expiresAt: expiresAt + 1,
+        expiresAt: now + 90,
       );
       expect(service.verifyPayload(mismatch).status, SignDecisionStatus.reject);
-      expect(service.verifyPayload(mismatch).rejectReason, contains('过期时间'));
+      expect(service.verifyPayload(mismatch).rejectReason, contains('有效期'));
 
       final legacy = _buildTestRequest(
         requestId: 'offline-cid-legacy-payload',
-        signerPublicKey: '',
+        signerPublicKey: signer,
         payloadHex: '0x${_toHex([cid.length << 2, ...cid.codeUnits])}',
         action: QrActions.citizenOccupy,
-        expiresAt: expiresAt,
+        expiresAt: now + 90,
       );
       expect(service.verifyPayload(legacy).status, SignDecisionStatus.reject);
     });
@@ -1019,27 +1008,33 @@ void main() {
           SignDecisionStatus.reject);
     });
 
-    test('首次绑定按所选账户签署精确授权并在响应带回 account_id', () async {
+    test('副账户按指定账户签署补绑授权，主账户不能替副账户授权', () async {
       final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90;
       const cid = 'CN220-CTZN2-198805200-2026';
+      final signer = signingAccount.accountId;
+      final payload = cidBindingPayload(cid, expiresAt, signer: signer, revision: 7);
       final request = _buildTestRequest(
         requestId: 'offline-cid-occupy-sign',
-        signerPublicKey: '',
-        payloadHex: '0x${_toHex(_occupyAuthorizationTemplate(cid, expiresAt))}',
+        signerPublicKey: signer,
+        payloadHex: '0x${_toHex(payload)}',
         action: QrActions.citizenOccupy,
         expiresAt: expiresAt,
       );
+      final main = _buildTestRequest(
+        requestId: 'offline-cid-owner-cannot-consent',
+        signerPublicKey: '0x${'44' * 32}',
+        payloadHex: request.body.payloadHex,
+        action: QrActions.citizenOccupy,
+        expiresAt: expiresAt,
+      );
+      expect(service.verifyPayload(main).canSign, isFalse);
       final response = await service.signParsedRequest(
         accountId: signingAccount.accountId,
         request: request,
       );
       expect(response.body.signerPublicKeyHex, signingAccount.accountId);
-      final signingBytes = QrSigner.signingBytesFor(
-        request.body,
-        selfAccountId: Uint8List.fromList(
-          _hexToBytes(signingAccount.accountId),
-        ),
-      );
+      expect(request.body.payloadBytes, payload);
+      final signingBytes = QrSigner.signingBytesFor(request.body);
       expect(
         _verifySr25519(
           signerPublicKeyHex: response.body.signerPublicKeyHex,
@@ -1268,8 +1263,7 @@ void main() {
 
     test('自助占号完整审阅CID和签名账户，版本不固定为中国链', () {
       const cid = 'CN739-CTZN3-996321164-2026';
-      final callData =
-          '0x${_toHex([10, 5, cid.length << 2, ...cid.codeUnits])}';
+      final callData = '0x${_toHex(selfOccupyCall(cid))}';
       for (final version in [0, 6, 7, 8, 9, 0xffffffff]) {
         final request = _buildTestRequest(
           requestId: 'offline-cid-version-$version',
@@ -1451,7 +1445,7 @@ void main() {
     for (final kind in ['CTZN', 'NATP']) {
       test('verifyPayload 严格支持自助注册 $kind CID', () {
         final cid = 'CN202-$kind${kind == 'CTZN' ? 6 : 9}-123456789-1234';
-        final call = <int>[10, 5, ..._scaleString(cid)];
+        final call = selfOccupyCall(cid);
         final request = _buildTestRequest(
           requestId: 'self-occupy-$kind',
           signerPublicKey: signingAccount.accountId,
@@ -1482,19 +1476,19 @@ void main() {
     ]) {
       test('verifyPayload 自助注册拒绝 $variant 载荷', () {
         const cid = 'CN202-CTZN6-123456789-1234';
-        var call = <int>[10, 5, ..._scaleString(cid)];
+        var call = selfOccupyCall(cid);
         if (variant == 'wrong_checksum') {
-          call = [10, 5, ..._scaleString('CN202-CTZN7-123456789-1234')];
+          call = selfOccupyCall('CN202-CTZN7-123456789-1234');
         }
         if (variant == 'extra') call.add(0);
         if (variant == 'old') {
-          call.addAll([..._u64Le(1800000000), ...List.filled(64, 1)]);
+          call = [10, 5, ..._scaleString(cid), ..._u64Le(1800000000), ...List.filled(64, 1)];
         }
         if (variant == 'wrong_type') {
-          call = [10, 5, ..._scaleString('CN202-SMTP6-123456789-1234')];
+          call = selfOccupyCall('CN202-SMTP6-123456789-1234');
         }
         if (variant == 'noncanonical') {
-          call = [10, 5, (cid.length << 2) | 1, 0, ...cid.codeUnits];
+          call = [10, 5, (cid.length << 2) | 1, 0, ...call.skip(3)];
         }
         var payload = signingPayloadHex(
           '0x${_toHex(call)}',
@@ -1526,11 +1520,7 @@ void main() {
               ? '0x${'aa' * 32}'
               : signingAccount.accountId,
           payloadHex: signingPayloadHex(
-            '0x${_toHex([
-                  10,
-                  5,
-                  ..._scaleString('CN202-CTZN6-123456789-1234')
-                ])}',
+            '0x${_toHex(selfOccupyCall('CN202-CTZN6-123456789-1234'))}',
           ),
           action: 0x0a05,
           expiresAt: invalid == 'expired'
@@ -1727,7 +1717,7 @@ void main() {
         requestId: 'self-occupy-signed-once',
         signerPublicKey: signingAccount.accountId,
         payloadHex: signingPayloadHex(
-          '0x${_toHex([10, 5, ..._scaleString('CN202-CTZN6-123456789-1234')])}',
+          '0x${_toHex(selfOccupyCall('CN202-CTZN6-123456789-1234'))}',
         ),
         action: 0x0a05,
       );

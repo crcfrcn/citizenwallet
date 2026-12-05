@@ -16,7 +16,8 @@ import 'package:citizenwallet/scanner/scanner.dart' show NativeQrTransport;
 import 'package:pointycastle/digests/blake2b.dart';
 import '../support/reference_keyring.dart';
 
-import 'decoder_test.dart' show topupText, cidRebindPayload;
+import 'decoder_test.dart'
+    show topupText, cidBindingPayload, cidRegistrarRebindPayload, cidRebindPayload;
 
 void main() {
   testWidgets('公共400字节UR以字母数字模式显示绿色二维码，每800毫秒切帧并可暂停查看', (tester) async {
@@ -68,25 +69,6 @@ String _hexBytes(List<int> bytes) =>
 List<int> _u64Le(int value) =>
     List<int>.generate(8, (index) => (value >> (index * 8)) & 0xff);
 
-List<int> _occupyAuthorizationTemplate(String cid, int expiresAt) => [
-      ...List<int>.filled(32, 0x44),
-      cid.length << 2,
-      ...cid.codeUnits,
-      ...List<int>.filled(32, 0),
-      ..._u64Le(0),
-      ..._u64Le(expiresAt),
-    ];
-
-List<int> _rebindAuthorizationTemplate(String cid, int expiresAt) => [
-      ...List<int>.filled(32, 0x44),
-      cid.length << 2,
-      ...cid.codeUnits,
-      ...List<int>.filled(32, 0x55),
-      ...List<int>.filled(32, 0),
-      ..._u64Le(7),
-      ..._u64Le(expiresAt),
-    ];
-
 void _registerQr() {
   late QrSigner signer;
   late String testSignerPublicKeyHex;
@@ -123,22 +105,23 @@ void _registerQr() {
       payloadHex: '0x${_hexBytes(payload)}',
     );
     final digest = QrSigner.signingBytesFor(body);
-    expect(payload.length, 131);
+    expect(payload.length, 133);
     expect(
       _hexBytes(digest),
-      '648df90f231b32d1e0665fd54a9dca94381a739689a665a69d83857941520d4d',
+      '4b6fc09ba6ff144008ed1e729f9488cbc8f1c33791f53a8bdbd8645bcf13d77d',
+    );
+    final registrarAccount = '0x${'11' * 32}';
+    final registrarPayload = cidRegistrarRebindPayload(
+      'CN951-CTZN1-539598435-2026', 0x11121314,
+      signer: registrarAccount, genesisHash: '0x${'22' * 32}',
     );
     final registrar = SignRequestBody.fromHex(
       action: QrActions.citizenRebind,
-      signerPublicKeyHex: '',
-      payloadHex:
-          '0x${_hexBytes(_rebindAuthorizationTemplate('CN951-CTZN1-539598435-2026', 0x11121314))}',
+      signerPublicKeyHex: registrarAccount,
+      payloadHex: '0x${_hexBytes(registrarPayload)}',
     );
     expect(
-      QrSigner.signingBytesFor(
-        registrar,
-        selfAccountId: Uint8List.fromList(List.filled(32, 0x11)),
-      ),
+      QrSigner.signingBytesFor(registrar),
       isNot(digest),
     );
   });
@@ -525,57 +508,48 @@ void _registerQr() {
       expect(actual.toList(), isNot(body.payloadBytes.toList()));
     });
 
-    test('注册局首次绑定按精确 CidOccupyAuthorization 槽位签名', () {
+    test('首次绑定按原样签署三账户名单', () {
       const cid = 'CN220-CTZN2-198805200-2026';
       const expiresAt = 1800000000;
-      final template = _occupyAuthorizationTemplate(cid, expiresAt);
-      final account = List<int>.filled(32, 0xab);
+      final payload = cidBindingPayload(cid, expiresAt,
+          signer: testSignerPublicKeyHex, genesisHash: '0x${'22' * 32}');
       final body = SignRequestBody.fromHex(
         action: QrActions.citizenOccupy,
-        signerPublicKeyHex:
-            testSignerPublicKeyHex, // 占号下 b.u 被忽略 / Under the occupied number, b.u is ignored
-        payloadHex: '0x${_hexBytes(template)}',
+        signerPublicKeyHex: testSignerPublicKeyHex,
+        payloadHex: '0x${_hexBytes(payload)}',
       );
-      final exactAuthorization = List<int>.from(template)
-        ..setRange(32 + 1 + cid.length, 32 + 1 + cid.length + 32, account);
       final input = Uint8List.fromList([
         0x47,
         0x4d,
         0x42,
         0x12,
-        ...exactAuthorization,
+        ...payload,
       ]);
       final digest = Blake2bDigest(digestSize: 32)
         ..update(input, 0, input.length);
       final expected = Uint8List(32);
       digest.doFinal(expected, 0);
 
-      final actual = QrSigner.signingBytesFor(
-        body,
-        selfAccountId: Uint8List.fromList(account),
-      );
+      final actual = QrSigner.signingBytesFor(body);
       expect(actual.toList(), expected.toList());
     });
 
     test('注册局换绑域签名用 OP_SIGN_CID_ADMIN_REBIND(0x1F)', () {
       const cid = 'CN220-CTZN2-198805200-2026';
       const expiresAt = 1800000000;
-      final template = _rebindAuthorizationTemplate(cid, expiresAt);
-      final account = List<int>.filled(32, 0xcd);
+      final payload = cidRegistrarRebindPayload(cid, expiresAt,
+          signer: testSignerPublicKeyHex, slot: 1, genesisHash: '0x${'22' * 32}');
       final body = SignRequestBody.fromHex(
         action: QrActions.citizenRebind,
         signerPublicKeyHex: testSignerPublicKeyHex,
-        payloadHex: '0x${_hexBytes(template)}',
+        payloadHex: '0x${_hexBytes(payload)}',
       );
-      const accountOffset = 32 + 1 + cid.length + 32;
-      final exactAuthorization = List<int>.from(template)
-        ..setRange(accountOffset, accountOffset + 32, account);
       final input = Uint8List.fromList([
         0x47,
         0x4d,
         0x42,
         0x1f,
-        ...exactAuthorization,
+        ...payload,
       ]);
       final digest = Blake2bDigest(digestSize: 32)
         ..update(input, 0, input.length);
@@ -583,68 +557,41 @@ void _registerQr() {
       digest.doFinal(expected, 0);
 
       expect(
-        QrSigner.signingBytesFor(
-          body,
-          selfAccountId: Uint8List.fromList(account),
-        ).toList(),
+        QrSigner.signingBytesFor(body).toList(),
         expected.toList(),
       );
     });
 
     test('占号缺少本账户时返回空(不盲签)', () {
       const cid = 'CN220-CTZN2-198805200-2026';
-      final template = _occupyAuthorizationTemplate(cid, 1800000000);
-      final body = SignRequestBody.fromHex(
+      final payload = cidBindingPayload(cid, 1800000000,
+          signer: testSignerPublicKeyHex, genesisHash: '0x${'22' * 32}');
+      final body = SignRequestBody(
         action: QrActions.citizenOccupy,
-        signerPublicKeyHex: testSignerPublicKeyHex,
-        payloadHex: '0x${_hexBytes(template)}',
+        signerPublicKey: '',
+        payload: base64Url.encode(payload).replaceAll('=', ''),
       );
       expect(QrSigner.signingBytesFor(body).isEmpty, isTrue);
     });
 
-    test('域签名拒绝非零占位、旧尾拼接与换绑到当前账户', () {
+    test('扫码解析拒绝占号和换绑请求中的空白签名账户', () {
       const cid = 'CN220-CTZN2-198805200-2026';
-      final malformedOccupy = _occupyAuthorizationTemplate(cid, 1800000000);
-      malformedOccupy[32 + 1 + cid.length] = 1;
-      final occupyBody = SignRequestBody.fromHex(
-        action: QrActions.citizenOccupy,
-        signerPublicKeyHex: testSignerPublicKeyHex,
-        payloadHex: '0x${_hexBytes(malformedOccupy)}',
-      );
-      expect(
-        QrSigner.signingBytesFor(
-          occupyBody,
-          selfAccountId: Uint8List.fromList(List<int>.filled(32, 0xab)),
-        ),
-        isEmpty,
-      );
-
-      final legacyBody = SignRequestBody.fromHex(
-        action: QrActions.citizenOccupy,
-        signerPublicKeyHex: testSignerPublicKeyHex,
-        payloadHex: '0x${_hexBytes([cid.length << 2, ...cid.codeUnits])}',
-      );
-      expect(
-        QrSigner.signingBytesFor(
-          legacyBody,
-          selfAccountId: Uint8List.fromList(List<int>.filled(32, 0xab)),
-        ),
-        isEmpty,
-      );
-
-      final rebindBody = SignRequestBody.fromHex(
-        action: QrActions.citizenRebind,
-        signerPublicKeyHex: testSignerPublicKeyHex,
-        payloadHex:
-            '0x${_hexBytes(_rebindAuthorizationTemplate(cid, 1800000000))}',
-      );
-      expect(
-        QrSigner.signingBytesFor(
-          rebindBody,
-          selfAccountId: Uint8List.fromList(List<int>.filled(32, 0x55)),
-        ),
-        isEmpty,
-      );
+      for (final action in [QrActions.citizenOccupy, QrActions.citizenRebind]) {
+        final envelope = QrEnvelope<SignRequestBody>(
+          kind: QrKind.signRequest,
+          id: QrSigner.generateRequestId(),
+          expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 60,
+          body: SignRequestBody(
+            action: action,
+            signerPublicKey: '',
+            payload: base64Url.encode(cid.codeUnits).replaceAll('=', ''),
+          ),
+        );
+        expect(
+          () => signer.parseRequest(signer.encodeRequest(envelope)),
+          throwsA(isA<QrSignException>()),
+        );
+      }
     });
   });
 

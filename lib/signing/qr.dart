@@ -288,20 +288,16 @@ class QrSigner {
   SignResponseEnvelope buildResponse({
     required SignRequestEnvelope request,
     required String signatureHex,
-    String? signerPublicKeyHexOverride,
     int? nowEpochSeconds,
   }) {
     final requestBody = request.body;
     _validateHexField(signatureHex, 'signature');
-    // 占号/换绑:请求 b.u 留空,响应 b.u 用钱包自选账户(override)带回,供 OnChina 取 account_id。 / Account number/change binding: request b.u to leave it blank, and respond to b.u to bring it back with the wallet's self-selected account (override) for OnChina to get account_id.
-    final responseSignerPublicKeyHex =
-        signerPublicKeyHexOverride ?? requestBody.signerPublicKeyHex;
     return QrEnvelope<SignResponseBody>(
       kind: QrKind.signResponse,
       id: request.id,
       expiresAt: request.expiresAt,
       body: SignResponseBody.fromHex(
-        signerPublicKeyHex: responseSignerPublicKeyHex,
+        signerPublicKeyHex: requestBody.signerPublicKeyHex,
         signatureHex: signatureHex,
       ),
     );
@@ -336,27 +332,19 @@ class QrSigner {
 
   /// 保留业务签名域；普通链交易由账户签名端将完整审阅材料转换为 V5 摘要。 / Keep the business signature domain; for ordinary chain transactions, the account signature terminal converts the complete review materials into V5 abstracts.
   /// Runtime 升级的 hash-only 请求已携带最终摘要，不再次转换。 / The hash-only request of the Runtime upgrade has carried the final summary and will not be converted again.
-  static Uint8List signingBytesFor(SignRequestBody body,
-      {Uint8List? selfAccountId}) {
+  static Uint8List signingBytesFor(SignRequestBody body) {
     // 登录会话包含i/e，由登录入口调用公共会话签名规则；本原语只处理动作载荷。
     // Session-bound login signing is owned by the login entry; this primitive handles action payloads.
     if (body.action == QrActions.login) {
       return body.payloadBytes;
     }
-    final self = body.signerPublicKeyBytes.isEmpty &&
-        QrActions.isSelfAccountDomainAction(body.action);
-    if (self && (selfAccountId == null || selfAccountId.length != 32)) {
-      return Uint8List(0);
-    }
-    final account = self
-        ? '0x${selfAccountId!.map((v) => v.toRadixString(16).padLeft(2, '0')).join()}'
-        : body.signerPublicKeyHex;
     try {
+      final account = body.signerPublicKeyHex;
       return protocol.qrSigningBytes(
           protocol.SignReviewRequest(
               action: body.action,
               payloadBytes: body.payloadBytes,
-              signerAccountId: body.signerPublicKeyHex,
+              signerAccountId: account,
               expiresAt: null),
           accountId: account);
     } on FormatException {

@@ -10,7 +10,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../signing/decoder_test.dart'
-    show cidRebindPayload, selfRebindCall, exchangeCallBytes, exchangePayload;
+    show
+        cidBindingPayload,
+        cidRebindPayload,
+        selfRebindCall,
+        exchangeCallBytes,
+        exchangePayload;
 import '../signing/service_test.dart' show signingPayloadHex;
 
 import 'package:flutter/material.dart';
@@ -341,40 +346,21 @@ void main() {
     }
   });
 
-  testWidgets('占号请求(空 b.u)渲染签名页不崩溃,展示自选绑定账户', (tester) async {
-    // 回归:占号/换绑请求 b.u 留空,曾因展示行无条件求值 signerPublicKeyHex / Regression testing: occupy number/change binding request b.u leave blank, used to unconditionally value signerPublicKeyHex due to the display line
-    // (对空 u 抛 FormatException)导致整页崩溃。 / (Throw FormatException to empty u) causes the whole page to crash.
+  testWidgets('占号授权显示 CID 和指定的副账户', (tester) async {
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     const cid = 'CN220-CTZN2-198805200-2026';
     final expiresAt = now + 90;
-    final u64Expiry = List<int>.generate(
-      8,
-      (index) => (expiresAt >> (index * 8)) & 0xff,
-    );
-    final authorizationTemplate = <int>[
-      ...List<int>.generate(
-          32,
-          (index) => int.parse(
-              ChainConstants.genesisHash
-                  .substring(2 + index * 2, 4 + index * 2),
-              radix: 16)),
-      cid.length << 2,
-      ...cid.codeUnits,
-      ...List<int>.filled(32, 0),
-      ...List<int>.filled(8, 0), // expected_binding_revision=0
-      ...u64Expiry,
-    ];
+    final authorization = cidBindingPayload(cid, expiresAt, signer: signerPk);
     final payloadB64 =
-        base64Url.encode(authorizationTemplate).replaceAll('=', '');
+        base64Url.encode(authorization).replaceAll('=', '');
     final request = QrEnvelope<SignRequestBody>(
       kind: QrKind.signRequest,
       id: 'offline-req-occupy-0001',
       expiresAt: expiresAt,
-      body: SignRequestBody(
+      body: SignRequestBody.fromHex(
         action: QrActions.citizenOccupy,
-        signerPublicKey:
-            '', // 占号:b.u 留空,钱包自填本账户 / Account number: b.u Leave blank, the wallet fills in this account by yourself
-        payload: payloadB64,
+        signerPublicKeyHex: signerPk,
+        payloadHex: '0x${authorization.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}',
       ),
     );
     final raw = QrSigner().encodeRequest(request);
@@ -390,11 +376,11 @@ void main() {
     expect(find.text('身份CID号'), findsOneWidget);
     expect(find.text('CN220-CTZN2-198805200'), findsOneWidget);
     expect(find.text(cid), findsNothing);
-    expect(request.body.payloadBytes, authorizationTemplate);
+    expect(request.body.payloadBytes, authorization);
+    expect(request.body.payload, payloadB64);
 
-    // 核心断言:渲染过程不抛异常(修复前此处 FormatException 使整页红屏)。 / Core assertions: The rendering process does not throw anomalies (formatException here makes the whole page red screen before repair).
     expect(tester.takeException(), isNull);
-    // 展示「签名账户」行 + 自选绑定账户(account.accountId 截断),不是空 u。 / Display the "signature account" line + self-selected binding account (account.accountId truncated), not empty u.
+    expect(find.text('拒绝签名'), findsNothing);
     expect(
       find.text('签名账户'),
       findsOneWidget,

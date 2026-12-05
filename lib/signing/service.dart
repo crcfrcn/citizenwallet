@@ -1,6 +1,5 @@
 // 核验离线请求与解码动作，决定是否允许签名并组织确认结果。 / Verify offline requests and decoding actions, decide whether to allow signatures and organize confirmation results.
 
-import 'dart:typed_data';
 import 'package:citizen_protocol/review.dart' as protocol;
 export 'package:citizen_protocol/review.dart'
     show OfflineSignVerification, SignDecisionStatus;
@@ -89,10 +88,8 @@ class OfflineSignService {
       );
     }
 
-    // 首次绑定/换绑:b.u 留空,账户由用户自选并填入授权模板的零槽,跳过 b.u 相等校验。 / First binding/rebinding: b.u leave blank, the account is selected by the user and filled in the zero slot of the authorization template, skipping b.u equal check.
-    // 其余动作逐字核对所选 AccountId 与兼容字段 u，不把 PQ 账户哈希当作公钥。 / The rest of the actions check the selected AccountId word by word with the compatible field u, and do not treat the PQ account hash as a public key.
-    if (body.signerPublicKeyBytes.isNotEmpty &&
-        account.accountId != body.signerPublicKeyHex) {
+    // 每个请求均指定签名账户。 / Every request identifies its signing account.
+    if (account.accountId != body.signerPublicKeyHex) {
       throw const OfflineSignException(
         OfflineSignErrorCode.accountMismatch,
         '签名请求指定的账户与所选账户不一致',
@@ -111,13 +108,7 @@ class OfflineSignService {
         );
     }
 
-    final selfAccountId = body.signerPublicKeyBytes.isEmpty
-        ? _accountIdBytes(account.accountId)
-        : null;
-    final payloadBytes = QrSigner.signingBytesFor(
-      body,
-      selfAccountId: selfAccountId,
-    );
+    final payloadBytes = QrSigner.signingBytesFor(body);
     if (payloadBytes.isEmpty) {
       throw const OfflineSignException(
         OfflineSignErrorCode.invalidPayload,
@@ -162,24 +153,7 @@ class OfflineSignService {
     return _signer.buildResponse(
       request: request,
       signatureHex: '0x${_toHex(signature)}',
-      // 占号/换绑:请求 b.u 空,响应 b.u 用钱包自选账户带回,供 OnChina 取 account_id。 / Account number/change binding: request b.u empty, respond b.u to bring back with the wallet's self-selected account, for OnChina to take account_id.
-      signerPublicKeyHexOverride:
-          body.signerPublicKeyBytes.isEmpty
-              ? account.accountId
-              : null,
     );
-  }
-
-  /// 把规范 AccountId 文本(0x + 64 hex)转成 32 字节,供授权模板原位填槽。 / Convert the standard AccountId text (0x + 64 hex) into 32 bytes for the authorization template to fill in the slot in place.
-  Uint8List _accountIdBytes(String accountIdHex) {
-    final hex = accountIdHex.startsWith('0x')
-        ? accountIdHex.substring(2)
-        : accountIdHex;
-    final out = Uint8List(hex.length ~/ 2);
-    for (var i = 0; i < out.length; i++) {
-      out[i] = int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16);
-    }
-    return out;
   }
 
   String _toHex(List<int> bytes) {

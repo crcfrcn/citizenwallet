@@ -3,7 +3,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:citizenwallet/protocol/envelope.dart';
-import 'package:citizenwallet/protocol/qr.dart';
 import 'package:citizenwallet/protocol/qr_bodies.g.dart';
 import 'package:citizenwallet/wallet/mldsa.dart';
 
@@ -64,16 +63,11 @@ class SignRequestBody implements QrBody {
     required String signerPublicKeyHex,
     required String payloadHex,
   }) {
-    // 注册局占号/换绑请求按协议把 u 留空，由离线钱包选择账户后原位填授权模板零槽。 / The registry occupies the number/change the binding request to leave u blank according to the agreement, and fill in the authorization template zero slot in place after the offline wallet selects the account.
-    // 测试/本地构造入口必须与 fromJson 遵守同一规则，不能强迫伪造 32 字节账户。 / The test/local construction entrance must follow the same rules as fromJson, and the 32-byte account cannot be forced to be forged.
-    final signerPublicKeyBytes = signerPublicKeyHex.isEmpty &&
-            QrActions.isSelfAccountDomainAction(action)
-        ? Uint8List(0)
-        : _strictHexBytes(
-            signerPublicKeyHex,
-            field: 'signer_public_key',
-            expectedBytes: 32,
-          );
+    final signerPublicKeyBytes = _strictHexBytes(
+      signerPublicKeyHex,
+      field: 'signer_public_key',
+      expectedBytes: 32,
+    );
     return SignRequestBody(
       action: action,
       signerPublicKey: _b64NoPad(signerPublicKeyBytes),

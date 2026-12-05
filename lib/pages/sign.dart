@@ -6,7 +6,6 @@ import 'dart:async';
 import 'package:citizenwallet/helpers/format.dart';
 import 'package:citizenwallet/helpers/sensitive.dart';
 import 'package:citizenwallet/pages/theme.dart';
-import 'package:citizenwallet/protocol/qr.dart';
 import 'package:citizenwallet/signing/labels.dart';
 import 'package:citizenwallet/signing/login.dart';
 import 'package:citizenwallet/signing/qr.dart';
@@ -737,13 +736,7 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
                   CitizenWalletApp.text("walletRequestId"), request.id ?? ''),
               _detailRow(
                 CitizenWalletApp.text("reviewSigningAccount"),
-                // 占号/换绑:请求 b.u 留空(signerPublicKeyHex getter 对空 u 会抛), / Occupy number/change binding: request b.u to leave blank (signerPublicKeyHex getter will throw empty u),
-                // 按动作判断展示用户自选的绑定账户,不触碰会抛异常的 getter。 / Display the binding account of the user's choice according to the action judgment, and throw an abnormal getter without touching it.
-                _truncate(
-                  QrActions.isSelfAccountDomainAction(request.body.action)
-                      ? widget.account.accountId
-                      : request.body.signerPublicKeyHex,
-                ),
+                _truncate(request.body.signerPublicKeyHex),
               ),
             ],
           ),
