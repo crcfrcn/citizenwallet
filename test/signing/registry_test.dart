@@ -99,24 +99,17 @@ void _registerLabels() {
       expect(fieldLabelText('effective_at'), '生效时间戳');
     });
 
-    test('链上资产全部 reviewFields key 有中文标签', () {
-      const keys = [
-        'actor_cid_number',
-        'execution_account_id',
-        'asset_id',
-        'asset_class',
-        'asset_name',
-        'asset_symbol',
-        'asset_description',
-        'decimals',
-        'initial_supply_raw',
-        'amount_raw',
-        'sender_account_id',
-        'recipient_account_id',
-        'account_id',
-        'reason_hash',
-      ];
-      for (final key in keys) {
+    test('退役用户代币专用字段不再登记，共用协议字段保留', () {
+      for (final key in [
+        'execution_account_id', 'asset_id', 'asset_class', 'asset_name',
+        'asset_symbol', 'decimals', 'initial_supply_raw', 'amount_raw',
+        'sender_account_id', 'reason_hash',
+      ]) {
+        expect(hasFieldLabel(key), isFalse, reason: key);
+      }
+      for (final key in [
+        'actor_cid_number', 'asset_description', 'recipient_account_id', 'account_id',
+      ]) {
         expect(hasFieldLabel(key), isTrue, reason: key);
       }
     });
@@ -125,7 +118,7 @@ void _registerLabels() {
       // 历史上 `amount_` 前缀规则把 `amount_yuan` 误拆成「yuan金额」； / Historically, the `amount_` prefix rule mistakenly splits `amount_yuan` into "yuan amount";
       // 现全部走生成表,未登记的 amount_* 一律拒绝,不再泄漏英文 key。 / Now all of them are generated in the form, and the unregistered amount_* will be rejected, and the English key will no longer be leaked.
       expect(fieldLabelText('amount_yuan'), '金额');
-      expect(fieldLabelText('amount_raw'), '资产数量(raw)');
+      expect(fieldLabelTextOrNull('amount_raw'), isNull);
       expect(fieldLabelTextOrNull('amount_'), isNull);
       expect(fieldLabelTextOrNull('amount_主账户'), isNull);
     });
@@ -235,12 +228,11 @@ void _registerRegistry() {
         PalletRegistry.offchainPallet,
         PalletRegistry.identityPallet,
         PalletRegistry.electionVotePallet,
-        PalletRegistry.onchainIssuePallet,
         PalletRegistry.addressPallet,
         PalletRegistry.squarePallet,
       };
       // 个人治理保留7号，新28／29号来自同一动作注册表。 / Personal governance stays at 7; indices 28/29 come from the same action registry.
-      expect(pallets.length, 18);
+      expect(pallets.length, 17);
       expect(pallets, contains(7));
       expect(pallets, containsAll([28, 29]));
     });
@@ -317,20 +309,6 @@ void _registerRegistry() {
       // 统一收口至 VotingEngine 的 4/5 两个 call_index。 / Unify the two call_indexes of 4/5 of VotingEngine.
       expect(PalletRegistry.retryPassedProposalCall, 4);
       expect(PalletRegistry.cancelPassedProposalCall, 5);
-    });
-
-    test('OnchainIssue 十个调用与 runtime ABI 对齐', () {
-      expect(PalletRegistry.onchainIssuePallet, 23);
-      expect(PalletRegistry.proposeIssueCall, 0);
-      expect(PalletRegistry.proposeMintCall, 1);
-      expect(PalletRegistry.proposeBurnCall, 2);
-      expect(PalletRegistry.proposeCloseAssetCall, 3);
-      expect(PalletRegistry.proposeAssetTransferCall, 4);
-      expect(PalletRegistry.proposeMonitorFreezeCall, 10);
-      expect(PalletRegistry.proposeMonitorUnfreezeCall, 11);
-      expect(PalletRegistry.proposeMonitorConfiscateCall, 12);
-      expect(PalletRegistry.proposeMonitorForceTransferCall, 13);
-      expect(PalletRegistry.proposeMonitorForceCloseCall, 14);
     });
 
     test('清算行 Offchain call_index 与 runtime 对齐', () {

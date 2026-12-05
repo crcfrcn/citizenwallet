@@ -8,8 +8,8 @@ import 'package:citizenwallet/scanner/scanner.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:citizenwallet/protocol/qr.dart';
-import 'package:citizenwallet/protocol/envelope.dart';
 import 'package:citizenwallet/protocol/sign.dart';
+import 'package:citizenwallet/signing/qr.dart' show QrSignException, QrSigner;
 import 'package:citizenwallet/wallet/manager.dart';
 import 'package:citizenwallet/pages/theme.dart';
 import 'package:citizenwallet/pages/sign.dart';
@@ -42,6 +42,7 @@ class _ScanPageState extends State<ScanPage> {
   late final ScannerController _controller =
       widget.scannerController ?? ScannerController();
   final WalletManager _walletManager = WalletManager();
+  final QrSigner _signer = QrSigner();
   bool _handled = false;
   NativeQrTransport? _transport;
   int _progress = 0;
@@ -81,18 +82,6 @@ class _ScanPageState extends State<ScanPage> {
     }
   }
 
-  /// 单次解析签名请求信封;非签名请求返回 null。 / Single parsing signature request envelopes; non-signature requests return null.
-  SignRequestBody? _parseSignRequest(String raw) {
-    try {
-      final env = QrEnvelope.parse(raw);
-      final body = env.body;
-      if (env.kind == QrKind.signRequest && body is SignRequestBody) {
-        return body;
-      }
-    } catch (_) {}
-    return null;
-  }
-
   Future<void> _handleCode(String raw) async {
     if (_handled) return;
     if (raw.toLowerCase().startsWith('ur:')) {
@@ -122,60 +111,51 @@ class _ScanPageState extends State<ScanPage> {
     }
     if (!mounted) return;
 
-    // 只解析一次:signerPublicKey(目标账户)与 action(登录/普通)同源取自 body, / Analyze only once: signerPublicKey (target account) and action (login/ordinary) from the same source taken from body,
-    // 避免两套解析逻辑漂移。 / Avoid two sets of analysis logic drift.
-    final body = _parseSignRequest(raw);
-    if (body == null) {
-      await _showErrorAndResume(CitizenWalletApp.text("walletScanInvalid"));
+    final SignRequestBody body;
+    try {
+      body = _signer.parseRequest(raw).body;
+    } on QrSignException catch (error) {
+      await _showErrorAndResume(error.message);
       return;
     }
 
-    final Account? account;
-    if (QrActions.isSelfAccountDomainAction(body.action) &&
-        body.signerPublicKeyBytes.isEmpty) {
-      // 注册局占号/换绑:b.u 留空,由用户从本钱包账户中自选一个绑定到该 CID。 / Registry account number/change binding: b.u leave blank, and the user chooses one from this wallet account to bind to the CID.
-      account = await _pickBindingAccount();
-      if (!mounted) return;
-      if (account == null) {
-        // 用户取消选择,恢复扫描。 / The user cancels the selection and resumes the scan.
-        _handled = false;
-        _controller.resetDetection();
-        await _controller.start();
-        return;
-      }
-    } else {
-      account = await _walletManager.getAccountByAccountId(
+    final Account? foundAccount;
+    try {
+      foundAccount = await _walletManager.getAccountByAccountId(
         body.signerPublicKeyHex,
       );
-      if (!mounted) return;
-      if (account == null) {
-        await _showErrorAndResume(CitizenWalletApp.text("walletSignerMissing"));
-        return;
-      }
-      if (!accountBelongsToWallet(account.masterId, widget.wallet.masterId)) {
-        await _showErrorAndResume(
-          CitizenWalletApp.text(
-              "walletSignerMismatch", {'arg0': widget.wallet.walletName}),
-        );
-        return;
-      }
+    } on Object {
+      if (mounted) await _showErrorAndResume('无法读取本机签名账户，请重试');
+      return;
+    }
+    if (!mounted) return;
+    final account = foundAccount;
+    if (account == null) {
+      await _showErrorAndResume(CitizenWalletApp.text("walletSignerMissing"));
+      return;
+    }
+    if (!accountBelongsToWallet(account.masterId, widget.wallet.masterId)) {
+      await _showErrorAndResume(
+        CitizenWalletApp.text(
+          "walletSignerMismatch", {'arg0': widget.wallet.walletName},
+        ),
+      );
+      return;
     }
 
     final walletName = widget.wallet.walletName;
-    final signingAccount =
-        account; // 上方两支均已对 null 提前 return,此处必非空。 / The above two have been returned to null in advance, and it must not be empty here.
 
     final isLogin = body.action == QrActions.login;
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => isLogin
             ? LoginSignPage(
-                account: signingAccount,
+                account: account,
                 walletName: walletName,
                 raw: raw,
               )
             : OfflineSignPage(
-                account: signingAccount,
+                account: account,
                 walletName: walletName,
                 raw: raw,
               ),
@@ -186,45 +166,6 @@ class _ScanPageState extends State<ScanPage> {
     _closing = true;
     Navigator.of(context).pop();
   }
-
-  /// 占号/换绑:从本钱包账户中选一个绑定到该 CID(占即绑一账户)。返回 null=取消。 / Occupy number/change binding: Choose one from this wallet account and bind it to the CID (occupy that is, bind an account). Return null=cancel.
-  Future<Account?> _pickBindingAccount() async {
-    final accounts = await _walletManager.getAccounts(widget.wallet.masterId);
-    if (!mounted) return null;
-    if (accounts.isEmpty) {
-      await _showErrorAndResume(
-          CitizenWalletApp.text("walletBindingUnavailable"));
-      return null;
-    }
-    return showModalBottomSheet<Account>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                CitizenWalletApp.text("uiSelectTheAccountTo"),
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-              ),
-            ),
-            for (final account in accounts)
-              ListTile(
-                title: Text(account.accountName),
-                subtitle: Text(_shortAccountId(account.accountId)),
-                onTap: () => Navigator.of(sheetContext).pop(account),
-              ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _shortAccountId(String accountId) => accountId.length <= 14
-      ? accountId
-      : '${accountId.substring(0, 8)}…${accountId.substring(accountId.length - 6)}';
 
   Future<void> _showErrorAndResume(String message) async {
     await showDialog<void>(
