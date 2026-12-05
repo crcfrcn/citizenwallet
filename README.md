@@ -1,12 +1,12 @@
 <!-- readme-language-menu:start -->
 <div align="right">
 <p>
-<img src="assets/readme/language.svg" width="18" height="18" alt="语言"> <a href="README.md" lang="zh-CN" hreflang="zh-CN"><strong>简体中文 ✓</strong></a> · <a href="assets/readme/i18n/zh-TW/README.md" lang="zh-TW" hreflang="zh-TW">繁體中文</a> · <a href="assets/readme/i18n/en/README.md" lang="en" hreflang="en">English</a> · <a href="assets/readme/i18n/de/README.md" lang="de" hreflang="de">Deutsch</a> · <a href="assets/readme/i18n/fr/README.md" lang="fr" hreflang="fr">Français</a> · <a href="assets/readme/i18n/ja/README.md" lang="ja" hreflang="ja">日本語</a> · <a href="assets/readme/i18n/ko/README.md" lang="ko" hreflang="ko">한국어</a> · <a href="assets/readme/i18n/hi/README.md" lang="hi" hreflang="hi">हिन्दी</a> · <a href="assets/readme/i18n/th/README.md" lang="th" hreflang="th">ไทย</a> · <a href="assets/readme/i18n/id/README.md" lang="id" hreflang="id">Bahasa Indonesia</a> · <a href="assets/readme/i18n/ar/README.md" lang="ar" hreflang="ar">العربية</a> · <a href="assets/readme/i18n/es/README.md" lang="es" hreflang="es">Español</a> · <a href="assets/readme/i18n/it/README.md" lang="it" hreflang="it">Italiano</a> · <a href="assets/readme/i18n/pt/README.md" lang="pt" hreflang="pt">Português</a> · <a href="assets/readme/i18n/ru/README.md" lang="ru" hreflang="ru">Русский</a> · <a href="assets/readme/i18n/tr/README.md" lang="tr" hreflang="tr">Türkçe</a> · <a href="assets/readme/i18n/vi/README.md" lang="vi" hreflang="vi">Tiếng Việt</a>
+<img src="assets/readme/language.svg" width="18" height="18" alt="语言"> <a href="README.md" lang="zh-CN" hreflang="zh-CN"><strong>简体中文 ✓</strong></a> · <a href="assets/i18n/zh-TW/README.md" lang="zh-TW" hreflang="zh-TW">繁體中文</a> · <a href="assets/i18n/en/README.md" lang="en" hreflang="en">English</a> · <a href="assets/i18n/de/README.md" lang="de" hreflang="de">Deutsch</a> · <a href="assets/i18n/fr/README.md" lang="fr" hreflang="fr">Français</a> · <a href="assets/i18n/ja/README.md" lang="ja" hreflang="ja">日本語</a> · <a href="assets/i18n/ko/README.md" lang="ko" hreflang="ko">한국어</a> · <a href="assets/i18n/hi/README.md" lang="hi" hreflang="hi">हिन्दी</a> · <a href="assets/i18n/th/README.md" lang="th" hreflang="th">ไทย</a> · <a href="assets/i18n/id/README.md" lang="id" hreflang="id">Bahasa Indonesia</a> · <a href="assets/i18n/ar/README.md" lang="ar" hreflang="ar">العربية</a> · <a href="assets/i18n/es/README.md" lang="es" hreflang="es">Español</a> · <a href="assets/i18n/it/README.md" lang="it" hreflang="it">Italiano</a> · <a href="assets/i18n/pt/README.md" lang="pt" hreflang="pt">Português</a> · <a href="assets/i18n/ru/README.md" lang="ru" hreflang="ru">Русский</a> · <a href="assets/i18n/tr/README.md" lang="tr" hreflang="tr">Türkçe</a> · <a href="assets/i18n/vi/README.md" lang="vi" hreflang="vi">Tiếng Việt</a>
 </p>
 </div>
 <!-- readme-language-menu:end -->
 
-<p align="center"><img src="icons/citizen-logo.png" width="96" alt="公民钱包标志"></p>
+<p align="center"><img src="assets/icons/citizen-logo.png" width="96" alt="公民钱包标志"></p>
 
 # CitizenWallet · 公民钱包
 
@@ -16,7 +16,7 @@
 
 [开始使用](#start) · [扫码签名](#signing) · [审阅边界](#review) · [开发与构建](#build) · [源码导航](#source)
 
-![离线钱包管理、审阅和确认的产品体验示意](icons/story.gif)
+![离线钱包管理、审阅和确认的产品体验示意](assets/icons/story.gif)
 
 ## 产品分工
 
@@ -107,7 +107,7 @@ node scripts/build.mjs compile ios
 | [`android/`](android/)、[`ios/`](ios/) | 移动平台输入与设备能力 |
 | [`test/`](test/) | 钱包、审阅、设备保护及构建合同回归 |
 | [`scripts/`](scripts/) | 工具声明、固定依赖核对与独立工程装配 |
-| [`icons/`](icons/) | 本钱包图标及产品体验示意 |
+| [`assets/icons/`](assets/icons/) | 本钱包图标及产品体验示意 |
 
 ## 文档与许可证
 

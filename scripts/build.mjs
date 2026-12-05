@@ -104,7 +104,7 @@ async function prepare(platform){
  const project=ci?join(work,'project'):join(root,'build',platform);
  mkdirSync(project,{recursive:true});
  // 逐项复制所需输入，绝不把整个检出复制进它自己的构建子目录。 / Copy individual inputs, never the checkout into its own build subdirectory.
- for(const name of ['pubspec.yaml','pubspec.lock','lib','icons'])copy(join(root,name),join(project,name));
+ for(const name of ['pubspec.yaml','pubspec.lock','lib','assets/icons'])copy(join(root,name),join(project,name));
  run(flutterBin,['create','--no-pub','--platforms='+platform,'--project-name=citizenwallet','--org=com.crcfrcn','.'],process.env,project);
  for(const name of ['pubspec.yaml','pubspec.lock'])copy(join(root,name),join(project,name));
  bundleChains(project,chainSource);
@@ -149,7 +149,7 @@ async function prepare(platform){
  }
  if(platform==='android'){
   rmSync(join(project,'android/app/src/main/res/values/styles.xml'),{force:true});
-  copy(join(root,'icons/android-foreground.png'),join(project,'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png'));
+  copy(join(root,'assets/icons/android-foreground.png'),join(project,'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png'));
   copy(join(root,'android/build.gradle.kts'),join(project,'android/app/build.gradle.kts'));
   const settings=join(root,'android/settings.gradle.kts');
   if(ci&&existsSync(settings))copy(settings,join(project,'android/settings.gradle.kts'));
@@ -168,7 +168,7 @@ async function prepare(platform){
   const iconManifest=JSON.parse(readFileSync(join(root,'ios/icons.json'),'utf8'));
   const iconDir=join(assets,'AppIcon.appiconset');mkdirSync(iconDir,{recursive:true});
   for(const image of new Map(iconManifest.images.map(image=>[image.filename,image])).values()){
-   const size=String(Math.round(parseFloat(image.size)*parseFloat(image.scale)));run('/usr/bin/sips',['--resampleHeightWidth',size,size,join(root,'icons/app-icon.png'),'--out',join(iconDir,image.filename)]);
+   const size=String(Math.round(parseFloat(image.size)*parseFloat(image.scale)));run('/usr/bin/sips',['--resampleHeightWidth',size,size,join(root,'assets/icons/app-icon.png'),'--out',join(iconDir,image.filename)]);
   }
   put(join(iconDir,'Contents.json'),JSON.stringify(iconManifest,null,2)+'\n');
  }

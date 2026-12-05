@@ -292,7 +292,7 @@ class _HomePageState extends State<HomePage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Image.asset(
-              'icons/citizen-logo.png',
+              'assets/icons/citizen-logo.png',
               key: const Key('citizenLogo'),
               width: 22,
               height: 22,
@@ -565,7 +565,7 @@ class _HomePageState extends State<HomePage> {
                 // 本钱包扫码签名(只扫本钱包账户)。 / Scan the code of this wallet to sign (only scan the account of this wallet).
                 IconButton(
                   icon: SvgPicture.asset(
-                    'icons/scan-line.svg',
+                    'assets/icons/scan-line.svg',
                     width: 20,
                     height: 20,
                     colorFilter: const ColorFilter.mode(

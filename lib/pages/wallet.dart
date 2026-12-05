@@ -396,7 +396,7 @@ class _WalletDetailPageState extends State<WalletDetailPage> {
             tooltip: CitizenWalletApp.text("扫码签名"),
             onPressed: _openWalletScan,
             icon: SvgPicture.asset(
-              'icons/scan-line.svg',
+              'assets/icons/scan-line.svg',
               width: 20,
               height: 20,
               colorFilter: const ColorFilter.mode(
