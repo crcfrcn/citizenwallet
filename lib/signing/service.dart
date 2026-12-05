@@ -91,7 +91,7 @@ class OfflineSignService {
 
     // 首次绑定/换绑:b.u 留空,账户由用户自选并填入授权模板的零槽,跳过 b.u 相等校验。 / First binding/rebinding: b.u leave blank, the account is selected by the user and filled in the zero slot of the authorization template, skipping b.u equal check.
     // 其余动作逐字核对所选 AccountId 与兼容字段 u，不把 PQ 账户哈希当作公钥。 / The rest of the actions check the selected AccountId word by word with the compatible field u, and do not treat the PQ account hash as a public key.
-    if (!QrActions.isSelfAccountDomainAction(body.action) &&
+    if (body.signerPublicKeyBytes.isNotEmpty &&
         account.accountId != body.signerPublicKeyHex) {
       throw const OfflineSignException(
         OfflineSignErrorCode.accountMismatch,
@@ -111,7 +111,7 @@ class OfflineSignService {
         );
     }
 
-    final selfAccountId = QrActions.isSelfAccountDomainAction(body.action)
+    final selfAccountId = body.signerPublicKeyBytes.isEmpty
         ? _accountIdBytes(account.accountId)
         : null;
     final payloadBytes = QrSigner.signingBytesFor(
@@ -164,7 +164,7 @@ class OfflineSignService {
       signatureHex: '0x${_toHex(signature)}',
       // 占号/换绑:请求 b.u 空,响应 b.u 用钱包自选账户带回,供 OnChina 取 account_id。 / Account number/change binding: request b.u empty, respond b.u to bring back with the wallet's self-selected account, for OnChina to take account_id.
       signerPublicKeyHexOverride:
-          QrActions.isSelfAccountDomainAction(body.action)
+          body.signerPublicKeyBytes.isEmpty
               ? account.accountId
               : null,
     );

@@ -131,7 +131,8 @@ class _ScanPageState extends State<ScanPage> {
     }
 
     final Account? account;
-    if (QrActions.isSelfAccountDomainAction(body.action)) {
+    if (QrActions.isSelfAccountDomainAction(body.action) &&
+        body.signerPublicKeyBytes.isEmpty) {
       // 注册局占号/换绑:b.u 留空,由用户从本钱包账户中自选一个绑定到该 CID。 / Registry account number/change binding: b.u leave blank, and the user chooses one from this wallet account to bind to the CID.
       account = await _pickBindingAccount();
       if (!mounted) return;

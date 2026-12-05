@@ -291,12 +291,15 @@ class _HomePageState extends State<HomePage> {
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Image.asset(
-              'assets/icons/citizen-logo.png',
-              key: const Key('citizenLogo'),
-              width: 22,
-              height: 22,
-              fit: BoxFit.contain,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: Image.asset(
+                'assets/icons/citizen-logo.png',
+                key: const Key('citizenLogo'),
+                width: 22,
+                height: 22,
+                fit: BoxFit.contain,
+              ),
             ),
             const SizedBox(width: 8),
             Text(CitizenWalletApp.text("citizenWallet")),

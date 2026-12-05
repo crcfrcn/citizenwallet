@@ -343,7 +343,8 @@ class QrSigner {
     if (body.action == QrActions.login) {
       return body.payloadBytes;
     }
-    final self = QrActions.isSelfAccountDomainAction(body.action);
+    final self = body.signerPublicKeyBytes.isEmpty &&
+        QrActions.isSelfAccountDomainAction(body.action);
     if (self && (selfAccountId == null || selfAccountId.length != 32)) {
       return Uint8List(0);
     }
