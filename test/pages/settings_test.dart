@@ -1,6 +1,7 @@
 // 验证手册、安装版本及生物识别文案。 / Verification manual, installation version and biometric copy.
 
 import 'package:citizenwallet/main.dart' show CitizenWalletApp;
+import 'package:language/language.dart';
 import 'dart:io';
 import 'dart:convert';
 import 'dart:ui' as ui;
@@ -512,6 +513,11 @@ void _registerLanguage() {
     expect(tester.getTopLeft(language).dy,
         lessThan(tester.getTopLeft(network).dy));
     final dropdown = find.byKey(const ValueKey('language-setting-dropdown'));
+    final options = tester.widget<DropdownButton<String>>(dropdown).items!;
+    expect(options.first.value, '');
+    expect(options.skip(1).map((item) => item.value),
+        Language.menuLocales.map((locale) => locale.toLanguageTag()));
+    expect(options[1].value, 'zh');
     expect(
         tester.widget<DropdownButton<String>>(dropdown).items, hasLength(117));
     await tester.ensureVisible(dropdown);

@@ -125,7 +125,7 @@
       "    <string name=\"app_name\">公民钱包</string>\n",
       "\n",
       "    <!-- 启动器前景由本轮图标任务生成；圆形入口复用同一图标。 -->\n",
-      "    <color name=\"ic_launcher_background\">#18787D</color>\n",
+      "    <color name=\"ic_launcher_background\">#019473</color>\n",
       "    <item type=\"mipmap\" name=\"ic_launcher_round\">@mipmap/ic_launcher</item>\n",
       "\n",
       "    <!-- 白天模式的原生启动窗口；Flutter 首帧出现后切换为常规窗口。 -->\n",

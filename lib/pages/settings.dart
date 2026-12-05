@@ -81,7 +81,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _languageTile() => ValueListenableBuilder<String?>(
         valueListenable: CitizenWalletApp.languageCode,
         builder: (context, code, child) {
-          final locales = Language.supportedLocales;
+          final locales = Language.menuLocales;
           final labels = [
             CitizenWalletApp.text('followSystem'),
             ...locales.map((locale) => Language.forLocale(locale).languageName)
@@ -592,7 +592,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                     fontWeight: FontWeight.w500)),
                           ),
                           const SizedBox(width: 12),
-                          Flexible(
+                          Expanded(
                               child: FutureBuilder<String?>(
                             future: _installedVersion,
                             builder: (context, snapshot) => Text(
@@ -601,6 +601,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                           ConnectionState.done
                                       ? CitizenWalletApp.text("unknownVersion")
                                       : CitizenWalletApp.text("readingStatus")),
+                              textAlign: TextAlign.right,
                               style: const TextStyle(
                                   color: AppTheme.textTertiary, fontSize: 13),
                             ),

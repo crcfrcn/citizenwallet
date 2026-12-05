@@ -1,28 +1,8 @@
 <!-- readme-language-menu:start -->
 <div align="right">
-<details>
-<summary><img src="../../language.svg" width="18" height="18" alt="لغة"> <strong>العربية</strong></summary>
-
 <p>
-<a href="../../../../README.md" lang="zh-CN" hreflang="zh-CN">简体中文</a><br>
-<a href="../zh-TW/README.md" lang="zh-TW" hreflang="zh-TW">繁體中文</a><br>
-<a href="../en/README.md" lang="en" hreflang="en">English</a><br>
-<a href="../es/README.md" lang="es" hreflang="es">Español</a><br>
-<a href="../fr/README.md" lang="fr" hreflang="fr">Français</a><br>
-<a href="../de/README.md" lang="de" hreflang="de">Deutsch</a><br>
-<a href="../it/README.md" lang="it" hreflang="it">Italiano</a><br>
-<a href="../pt/README.md" lang="pt" hreflang="pt">Português</a><br>
-<a href="../ru/README.md" lang="ru" hreflang="ru">Русский</a><br>
-<a href="../ar/README.md" lang="ar" hreflang="ar">العربية ✓</a><br>
-<a href="../hi/README.md" lang="hi" hreflang="hi">हिन्दी</a><br>
-<a href="../ja/README.md" lang="ja" hreflang="ja">日本語</a><br>
-<a href="../ko/README.md" lang="ko" hreflang="ko">한국어</a><br>
-<a href="../id/README.md" lang="id" hreflang="id">Bahasa Indonesia</a><br>
-<a href="../vi/README.md" lang="vi" hreflang="vi">Tiếng Việt</a><br>
-<a href="../th/README.md" lang="th" hreflang="th">ไทย</a><br>
-<a href="../tr/README.md" lang="tr" hreflang="tr">Türkçe</a><br>
+<img src="../../language.svg" width="18" height="18" alt="لغة"> <a href="../../../../README.md" lang="zh-CN" hreflang="zh-CN">简体中文</a> · <a href="../zh-TW/README.md" lang="zh-TW" hreflang="zh-TW">繁體中文</a> · <a href="../en/README.md" lang="en" hreflang="en">English</a> · <a href="../de/README.md" lang="de" hreflang="de">Deutsch</a> · <a href="../fr/README.md" lang="fr" hreflang="fr">Français</a> · <a href="../ja/README.md" lang="ja" hreflang="ja">日本語</a> · <a href="../ko/README.md" lang="ko" hreflang="ko">한국어</a> · <a href="../hi/README.md" lang="hi" hreflang="hi">हिन्दी</a> · <a href="../th/README.md" lang="th" hreflang="th">ไทย</a> · <a href="../id/README.md" lang="id" hreflang="id">Bahasa Indonesia</a> · <a href="../ar/README.md" lang="ar" hreflang="ar"><strong>العربية ✓</strong></a> · <a href="../es/README.md" lang="es" hreflang="es">Español</a> · <a href="../it/README.md" lang="it" hreflang="it">Italiano</a> · <a href="../pt/README.md" lang="pt" hreflang="pt">Português</a> · <a href="../ru/README.md" lang="ru" hreflang="ru">Русский</a> · <a href="../tr/README.md" lang="tr" hreflang="tr">Türkçe</a> · <a href="../vi/README.md" lang="vi" hreflang="vi">Tiếng Việt</a>
 </p>
-</details>
 </div>
 <!-- readme-language-menu:end -->
 
