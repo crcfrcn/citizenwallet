@@ -41,14 +41,35 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ios.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
-          version=$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' pubspec.yaml)
-          if [[ -n "$run" ]]; then
-            version=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '[.artifacts[] | select(.expired == false and (.name | startswith("公民钱包·iOS·v"))) | .name | ltrimstr("公民钱包·iOS·v")] | if length == 1 then .[0] else error("成功 Run 缺少唯一版本附件") end')
-            [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-            version=$(node -p 'const [a,b,c]=process.argv[1].split("."); `${a}.${b}.${BigInt(c)+1n}`' "$version")
-          fi
-          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          export PREFIX="公民钱包·iOS·v"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/version-releases.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/" > "$RUNNER_TEMP/version-tags.json"
+          version=$(node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          const {PREFIX,RUNNER_TEMP}=process.env;
+          const releases=JSON.parse(readFileSync(RUNNER_TEMP+'/version-releases.json')).flat();
+          const tags=JSON.parse(readFileSync(RUNNER_TEMP+'/version-tags.json')).flat();
+          const parse=value=>{if(!/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(value))throw Error('版本格式无效');return value.split('.').map(BigInt);};
+          const compare=(a,b)=>{for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i]?1:-1;}return 0;};
+          const declared=parse(/^version:\s*([^+\s]+)/m.exec(readFileSync('pubspec.yaml','utf8'))?.[1]??'');
+          const names=[...releases.filter(r=>r.draft===false&&r.prerelease===false).map(r=>r.tag_name),...tags.map(t=>t.ref?.replace(/^refs\/tags\//,''))];
+          const versions=names.filter(n=>typeof n==='string'&&n.startsWith(PREFIX)).map(n=>parse(n.slice(PREFIX.length)));
+          let next=declared;
+          if(versions.length){const highest=versions.reduce((a,b)=>compare(a,b)>=0?a:b);const candidate=[highest[0],highest[1],highest[2]+1n];if(compare(candidate,next)>0)next=candidate;}
+          console.log(next.join('.'));
+          JS
+          )
+          export CANDIDATE="$PREFIX$version"
+          # 构建前再次读取真实远端；冲突或读取失败立即结束，不覆盖旧版本。
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/version-releases.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/" > "$RUNNER_TEMP/version-tags.json"
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          const {RUNNER_TEMP,CANDIDATE}=process.env;
+          const releases=JSON.parse(readFileSync(RUNNER_TEMP+'/version-releases.json')).flat();
+          const tags=JSON.parse(readFileSync(RUNNER_TEMP+'/version-tags.json')).flat();
+          if(releases.some(r=>r.tag_name===CANDIDATE)||tags.some(t=>t.ref==='refs/tags/'+CANDIDATE))throw Error('构建前发现版本冲突：'+CANDIDATE);
+          JS
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
   compile:
     needs: version
@@ -314,10 +335,15 @@ jobs:
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100" > "$RUNNER_TEMP/caches.json"
           jq -r --arg prefix "$CACHE_PREFIX" '[.[].actions_caches[]|select(.ref=="refs/heads/main" and (.key|startswith($prefix)))]|sort_by(.created_at,.id)|reverse|.[1:][]|.id' "$RUNNER_TEMP/caches.json" |
           while IFS= read -r id; do gh cache delete "$id" --repo "$GITHUB_REPOSITORY"; done
-          if [ "$RESULT" = success ]; then
-            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
-            jq -r --arg prefix "$PREFIX" '[.[][]|select(.draft==false and (.tag_name|startswith($prefix)))]|sort_by(.published_at,.id)|reverse|.[1:][]|.tag_name' "$RUNNER_TEMP/releases.json" |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          keep=$(jq -r --arg prefix "$PREFIX" '[.[][]|select(.draft==false and .prerelease==false and (.tag_name|startswith($prefix)))]|sort_by(.published_at,.id)|last.tag_name // empty' "$RUNNER_TEMP/releases.json")
+          # 正式发布后即使商店步骤失败，仍只保留本平台一个正式版本。
+          if [ -n "$keep" ]; then
+            jq -r --arg prefix "$PREFIX" '[.[][]|select(.draft==false and .prerelease==false and (.tag_name|startswith($prefix)))]|sort_by(.published_at,.id)|reverse|.[1:][]|.tag_name' "$RUNNER_TEMP/releases.json" |
             while IFS= read -r tag; do gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag; done
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/" > "$RUNNER_TEMP/tags.json"
+            jq -r --arg prefix "refs/tags/$PREFIX" --arg keep "refs/tags/$keep" '.[][]|select((.ref|startswith($prefix)) and .ref!=$keep)|.ref|ltrimstr("refs/tags/")' "$RUNNER_TEMP/tags.json" |
+            while IFS= read -r tag; do encoded=$(printf '%s' "$tag" | jq -sRr @uri); gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$encoded"; done
           fi
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=main&event=workflow_dispatch&per_page=100" > "$RUNNER_TEMP/runs.json"
           jq --argjson current "$GITHUB_RUN_ID" --arg result "$RESULT" '

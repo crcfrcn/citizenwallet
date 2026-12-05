@@ -42,7 +42,8 @@ test('产品只声明自动化，拒绝旧的构建、测试和安装动作',()=
 
 // 执行真实工作流的附件回读片段；本仓假GitHub沿用官方文件名及默认分支行为，不访问网络。 / Execute the attachment backread fragment of the real workflow; this warehouse fake GitHub follows the official file name and default branch behavior, and does not access the network.
 test('两平台准确SHA、ASCII附件及中文label生效，损坏附件和默认分支均失败并撤回候选',async t=>{
- for(const target of ['ios','android'])for(const failure of (target==='android'?['','corrupt','default-target','draft','commit']:['','corrupt','default-target'])){
+ const playFailures=['edit-http','upload-http','wrong-version','wrong-digest','invalid-receipt'];
+ for(const target of ['ios','android'])for(const failure of (target==='android'?['','corrupt','default-target',...playFailures]:['','corrupt','default-target'])){
   const parent=join(root,'build/test');mkdirSync(parent,{recursive:true});const work=mkdtempSync(join(parent,'release-'));t.after(()=>rmSync(work,{recursive:true,force:true}));
   const version='1.2.3',title=`公民钱包·${platforms[target]}·v${version}`,base=`citizenwallet-${target}-v${version}`,output=join(work,'artifact');mkdirSync(output);
   for(const suffix of target==='ios'?['ipa']:['apk','aab'])writeFileSync(join(output,base+'.'+suffix),'synthetic '+suffix);
@@ -78,27 +79,43 @@ else if(args[0]==='release'&&args[1]==='delete'){state.release=null;state.tag=fa
 else throw Error('不允许的合成GitHub命令');
 `);
   const executable=join(work,'gh');writeFileSync(executable,['#!/bin/sh','exec "$NODE_BINARY" "$MOCK_SOURCE" "$@"',''].join(String.fromCharCode(10)));chmodSync(executable,0o700);
+  const playCalls=join(work,'play-calls.log');
   writeFileSync(join(work,'curl'),'#!'+process.execPath+'\n'+`
 import assert from 'node:assert/strict';
-const args=process.argv.slice(2),url=new URL(args.at(-1)),stage=process.env.MOCK_PLAY,emit=value=>console.log(JSON.stringify(value));
+import {appendFileSync,writeFileSync} from 'node:fs';
+const args=process.argv.slice(2),url=new URL(args.at(-1)),stage=process.env.MOCK_PLAY;
 assert.equal(url.origin,'https://androidpublisher.googleapis.com');
 assert.ok(args.includes('Authorization: Bearer synthetic'));
-const existing={status:'completed',versionCodes:['41']};
-if(url.pathname.endsWith('/edits'))emit({id:'1'});
-else if(url.pathname.endsWith('/bundles')){assert.equal(url.search,'?uploadType=media');assert.ok(args.includes('@'+process.env.PRODUCT_WORK+'/artifact/'+process.env.PRODUCT_ARTIFACT+'.aab'));emit({versionCode:42,sha256:process.env.MOCK_DIGEST});}
-else if(url.pathname.endsWith('/tracks/production')){
- if(args.includes('PUT')){const draft=JSON.parse(args[args.indexOf('--data')+1]);assert.deepEqual(draft,{track:'production',releases:[existing,{status:'draft',versionCodes:['42']}]});emit(draft);}
- else emit({track:'production',releases:stage==='draft'?[existing,{status:'draft',versionCodes:['39']}]:[existing]});
-}else if(url.pathname.endsWith(':commit')){
- assert.ok(args.includes('POST'));assert.equal(url.search,'?changesNotSentForReview=true&changesInReviewBehavior=ERROR_IF_IN_REVIEW');
- if(stage==='commit')process.exit(22);emit({id:'1'});
+assert.equal(args[args.indexOf('-w')+1],'%{http_code}');
+const output=args[args.indexOf('-o')+1];
+assert.ok(output.startsWith(process.env.PRODUCT_WORK+'/play-response-'));
+const response=(code,body)=>{
+ writeFileSync(output,typeof body==='string'?body:JSON.stringify(body));
+ process.stdout.write(String(code));
+};
+const edits='/androidpublisher/v3/applications/com.crcfrcn.citizenwallet/edits';
+if(url.pathname===edits){
+ assert.equal(args[args.indexOf('--data')+1],'{}');
+ appendFileSync(process.env.MOCK_PLAY_CALLS,'edit'+String.fromCharCode(10));
+ if(stage==='edit-http')response(403,{error:'synthetic permission denied'});
+ else response(200,{id:'1'});
+}else if(url.pathname==='/upload'+edits+'/1/bundles'){
+ assert.equal(url.search,'?uploadType=media');
+ assert.equal(args[args.indexOf('--data-binary')+1],'@'+process.env.PRODUCT_WORK+'/artifact/'+process.env.PRODUCT_ARTIFACT+'.aab');
+ appendFileSync(process.env.MOCK_PLAY_CALLS,'bundle'+String.fromCharCode(10));
+ if(stage==='upload-http')response(409,{error:'synthetic duplicate version'});
+ else if(stage==='invalid-receipt')response(200,'invalid JSON');
+ else response(200,{versionCode:stage==='wrong-version'?41:42,sha256:stage==='wrong-digest'?'0'.repeat(64):process.env.MOCK_DIGEST});
 }else throw Error('unexpected Play URL');
 `,{mode:0o700});
   let script=workflowStep(target,'创建正式Tag和Release并逐件回读');
   if(failure==='default-target'){assert.ok(script.includes('--target "$GITHUB_SHA"'));script=script.replace('--target "$GITHUB_SHA"','');}
-  const env={...settings,PLATFORM:target,GITHUB_REPOSITORY:repository,NODE_BINARY:process.execPath,MOCK_SOURCE:source,MOCK_STATE:state,MOCK_SERVER:server,MOCK_CORRUPT:failure==='corrupt'?'1':'0',PLAY_ACCESS_TOKEN:'synthetic',MOCK_PLAY:failure,MOCK_DIGEST:proof.assets.find(asset=>asset.name.endsWith('.aab'))?.sha256??'',PATH:work+':'+dirname(process.execPath)+':'+process.env.PATH};
+  const env={...settings,PLATFORM:target,GITHUB_REPOSITORY:repository,NODE_BINARY:process.execPath,MOCK_SOURCE:source,MOCK_STATE:state,MOCK_SERVER:server,MOCK_CORRUPT:failure==='corrupt'?'1':'0',PLAY_ACCESS_TOKEN:'synthetic',MOCK_PLAY:failure,MOCK_PLAY_CALLS:playCalls,MOCK_DIGEST:proof.assets.find(asset=>asset.name.endsWith('.aab'))?.sha256??'',PATH:work+':'+dirname(process.execPath)+':'+process.env.PATH};
   if(failure){assert.throws(()=>shell(script,env));const result=JSON.parse(readFileSync(state));assert.equal(result.release,null);assert.equal(result.tag,false);}
   else{shell(script,env);const result=JSON.parse(readFileSync(state));assert.equal(result.release.draft,false);assert.equal(result.release.target_commitish,settings.GITHUB_SHA);assert.deepEqual(result.release.assets.map(asset=>asset.name).sort(),names);for(const asset of result.release.assets)assert.equal(asset.label,title+'.'+asset.name.split('.').at(-1));}
+  if(target==='android'&&(!failure||playFailures.includes(failure))){
+   assert.equal(readFileSync(playCalls,'utf8'),failure==='edit-http'?'edit\n':'edit\nbundle\n');
+  }else assert.equal(existsSync(playCalls),false);
  }
 });
 
@@ -138,33 +155,40 @@ test('钱包两平台不再声明独立发布动作或发布文件',()=>{
  assert.ok(workflow.indexOf('      - name: Google官方认证')<workflow.indexOf('      - name: 创建正式Tag和Release并逐件回读'));
  assert.match(workflow,/google-github-actions\/auth@[a-f0-9]{40}/u);assert.match(workflow,/create_credentials_file: false/u);
  assert.match(workflow,/access_token_scopes: https:\/\/www.googleapis.com\/auth\/androidpublisher/u);
- assert.match(workflow,/changesNotSentForReview=true&changesInReviewBehavior=ERROR_IF_IN_REVIEW/u);
+ const delivery=workflowStep('android','创建正式Tag和Release并逐件回读');
+ assert.match(delivery,/bundles\?uploadType=media/u);
+ assert.match(delivery,/\.versionCode\|tostring/u);
+ assert.match(delivery,/\.sha256\|ascii_downcase/u);
+ assert.doesNotMatch(delivery,/tracks\/production|:commit|changesNotSentForReview/u);
 });
 
-test('两端各自读取成功 Run 的版本，并在没有记录时使用 pubspec',t=>{
+test('两端从正式Release及全部Tag递增，发布后失败、残留Tag和并发冲突均不重用版本',t=>{
  const parent=join(root,'build/test');mkdirSync(parent,{recursive:true});const work=mkdtempSync(join(parent,'version-'));t.after(()=>rmSync(work,{recursive:true,force:true}));
  writeFileSync(join(work,'gh'),'#!'+process.execPath+'\n'+`
-const route=process.argv[3],platform=process.env.MOCK_PLATFORM;
-if(route.includes('/workflows/'+platform+'.yml/runs')&&route.includes('status=success'))console.log(process.env.MOCK_VERSION?'42':'');
-else if(route.includes('/runs/42/artifacts'))console.log(process.env.MOCK_VERSION);
+const fs=require('node:fs'),route=process.argv.find(v=>v.startsWith('repos/')),prefix='公民钱包·'+process.env.MOCK_TITLE+'·v',mode=process.env.MOCK_MODE;
+if(mode==='api-failure')process.exit(1);
+let counter=Number(fs.existsSync(process.env.COUNTER)?fs.readFileSync(process.env.COUNTER,'utf8'):0)+1;fs.writeFileSync(process.env.COUNTER,String(counter));
+if(route.endsWith('/releases?per_page=100'))console.log(JSON.stringify([[...(mode==='empty'?[]:[{draft:false,prerelease:false,tag_name:prefix+'1.0.6'}]),{draft:true,prerelease:false,tag_name:prefix+'9.0.0'},{draft:false,prerelease:true,tag_name:prefix+'8.0.0'},{draft:false,prerelease:false,tag_name:'other·v99.0.0'}]]));
+else if(route.endsWith('/git/matching-refs/tags/')){let versions=mode==='empty'?[]:mode==='big'?['1.0.9007199254740993']:mode==='orphan'?['1.0.8']:['1.0.6'];if(mode==='conflict'&&counter>=4)versions.push('1.0.7');console.log(JSON.stringify([versions.map(v=>({ref:'refs/tags/'+prefix+v}))]));}
 else process.exit(1);
 `,{mode:0o700});
  const initial=/^version:\s*([^+\s]+)/mu.exec(readFileSync(join(root,'pubspec.yaml'),'utf8'))[1];
- for(const platform of Object.keys(platforms))for(const [previous,expected] of [['',initial],['1.0.9007199254740993','1.0.9007199254740994']]){
-  const output=join(work,platform+'.env');writeFileSync(output,'');
-  shell(workflowStep(platform,'计算本Run版本'),{PATH:work+':'+dirname(process.execPath)+':/usr/bin:/bin',GITHUB_REPOSITORY:repository,GITHUB_OUTPUT:output,MOCK_PLATFORM:platform,MOCK_VERSION:previous});
-  assert.equal(readFileSync(output,'utf8').trim(),'version='+expected);
+ for(const platform of Object.keys(platforms))for(const [mode,expected]of [['empty',initial],['published','1.0.7'],['orphan','1.0.9'],['big','1.0.9007199254740994'],['conflict',null],['api-failure',null]]){
+  const output=join(work,platform+'.env'),counter=join(work,'counter');writeFileSync(output,'');writeFileSync(counter,'0');
+  const env={PATH:work+':'+dirname(process.execPath)+':/usr/bin:/bin',GITHUB_REPOSITORY:repository,GITHUB_OUTPUT:output,RUNNER_TEMP:work,MOCK_TITLE:platforms[platform],MOCK_MODE:mode,COUNTER:counter};
+  if(expected===null){assert.throws(()=>shell(workflowStep(platform,'计算本Run版本'),env));assert.equal(readFileSync(output,'utf8'),'');}
+  else{shell(workflowStep(platform,'计算本Run版本'),env);assert.equal(readFileSync(output,'utf8').trim(),'version='+expected);}
  }
 });
 
 test('设置页只显示设备已安装版本，版本初值只有pubspec一处',()=>{
  const page=readFileSync(join(root,'lib/pages/settings.dart'),'utf8');
- assert.match(page,/PackageInfo\.fromPlatform\(\)/u);assert.match(page,/版本未知/u);
+ assert.match(page,/PackageInfo\.fromPlatform\(\)/u);assert.match(page,/CitizenWalletApp\.text\(["']unknownVersion["']\)/u);
  assert.doesNotMatch(page,/api\.github\.com|itunes\.apple\.com|checkUpdate|downloadUpdate/u);
  assert.doesNotMatch(readFileSync(join(root,'scripts/config.mjs'),'utf8'),/initialVersion/u);
  for(const platform of Object.keys(platforms)){
   const workflow=readFileSync(join(root,'.github/workflows',platform+'.yml'),'utf8');
-  assert.match(workflow,/status=success/u);assert.match(workflow,/BigInt\(c\)\+1n/u);
+  assert.doesNotMatch(workflowStep(platform,'计算本Run版本'),/status=success|artifacts/u);assert.match(workflow,/highest\[2\]\+1n/u);
   assert.doesNotMatch(workflow,/previous\.json|artifact\.name\.slice/u);
  }
 });
@@ -215,4 +239,28 @@ test('钱包原样交付公民链唯一完整链规且不维护源副本',()=>{
   assert.equal(existsSync(join(project,'lib/wallet/country.dart')),false);
   assert.equal(readFileSync(join(root,'pubspec.yaml'),'utf8'),original);
  }finally{rmSync(project,{recursive:true,force:true});}
+});
+
+// 执行真实收尾片段，核对发布后失败仍清理正式版，Run保留数量和分组不变。
+test('两端仅保留一个正式Release和Tag，Run成功失败各一条且不删除活动任务',t=>{
+ const parent=join(root,'build/test');mkdirSync(parent,{recursive:true});const work=mkdtempSync(join(parent,'retention-'));t.after(()=>rmSync(work,{recursive:true,force:true}));
+ writeFileSync(join(work,'gh'),'#!'+process.execPath+'\n'+`
+const fs=require('node:fs'),args=process.argv.slice(2),route=args.find(x=>x.startsWith('repos/')),prefix=process.env.PREFIX,log=process.env.LOG;
+if(args[0]==='release'&&args[1]==='delete'){fs.appendFileSync(log,'release '+args[2]+'\\n');}
+else if(args[0]==='run'&&args[1]==='delete'){fs.appendFileSync(log,'run '+args[2]+'\\n');}
+else if(args.includes('DELETE')){fs.appendFileSync(log,'tag '+decodeURIComponent(route.split('/tags/')[1])+'\\n');}
+else if(route.includes('/actions/caches'))console.log(JSON.stringify([{actions_caches:[]}]));
+else if(route.includes('/releases?'))console.log(JSON.stringify([[{id:1,tag_name:prefix+'1.0.5',draft:false,prerelease:false,published_at:'2026-01-01'},{id:2,tag_name:prefix+'1.0.6',draft:false,prerelease:false,published_at:'2026-02-01'}]]));
+else if(route.includes('/git/matching-refs/'))console.log(JSON.stringify([[{ref:'refs/tags/'+prefix+'1.0.6'},{ref:'refs/tags/'+prefix+'1.0.7'},{ref:'refs/tags/other·v9.0.0'}]]));
+else if(route.includes('/actions/workflows/'))console.log(JSON.stringify([{workflow_runs:[{id:42,run_number:42,status:'in_progress'},{id:7,run_number:7,status:'completed',conclusion:'success'},{id:6,run_number:6,status:'completed',conclusion:'failure'},{id:5,run_number:5,status:'completed',conclusion:'failure'},{id:99,run_number:99,status:'in_progress'}]}]));
+else process.exit(1);
+`,{mode:0o700});
+ for(const platform of Object.keys(platforms))for(const result of ['success','failure']){
+  const log=join(work,'actions');writeFileSync(log,'');const prefix='公民钱包·'+platforms[platform]+'·v';
+  shell(workflowStep(platform,'保留本平台最新版本、成功失败记录和缓存'),{PATH:work+':'+process.env.PATH,RUNNER_TEMP:work,GITHUB_REPOSITORY:repository,GITHUB_WORKFLOW_REF:repository+'/.github/workflows/'+platform+'.yml@refs/heads/main',GITHUB_RUN_ID:'42',RESULT:result,PREFIX:prefix,CACHE_PREFIX:'citizenwallet-'+platform+'-',LOG:log});
+  const deleted=readFileSync(log,'utf8').trim().split('\n');
+  assert.ok(deleted.includes('release '+prefix+'1.0.5'));assert.ok(deleted.includes('tag '+prefix+'1.0.7'));
+  assert.ok(!deleted.some(v=>v.includes(prefix+'1.0.6')||v.includes('other·')||v==='run 99'||v==='run 42'));
+  assert.deepEqual(deleted.filter(v=>v.startsWith('run ')).sort(),(result==='success'?['run 5','run 7']:['run 5','run 6']).sort());
+ }
 });
