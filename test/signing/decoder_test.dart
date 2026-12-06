@@ -407,6 +407,27 @@ void _registerDecoder() {
   Uint8List withSigningTail(List<int> callData, {int nonce = 1, int tip = 0}) =>
       Uint8List.fromList([...callData, ...signingTail(nonce: nonce, tip: tip)]);
 
+  test('公权和私权直接登记金标包含完整法定代表人和登记机构', () {
+    final fixture = jsonDecode(File('test/signing/call.json').readAsStringSync())
+        as Map<String, dynamic>;
+    final rows = (fixture['institution_registrations'] as List)
+        .cast<Map<String, dynamic>>();
+    expect(rows, hasLength(2));
+    for (final row in rows) {
+      final bytes = _institutionBytes(row['expected_call_data_hex'] as String);
+      final fields = Map<String, String>.from(row['fields'] as Map);
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(bytes)),
+          network: ChainRegistry.defaultNetwork);
+      expect(decoded?.action, row['name']);
+      expect(decoded?.fields, containsPair('representative_person_cid',
+          fields['representative_person_cid']));
+      for (final field in fields.entries) {
+        expect(decoded?.fields[field.key], field.value);
+      }
+      expect(decoded?.fields['fee_payer_description'], isNotEmpty);
+    }
+  });
+
   test('Runtime公私权六字段改名金标完整审阅，缺项和尾随均拒绝', () {
     final fixture =
         jsonDecode(File('test/signing/call.json').readAsStringSync())
