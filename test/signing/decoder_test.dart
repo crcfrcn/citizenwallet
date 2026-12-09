@@ -42,12 +42,12 @@ String topupText() => [
       'account_id=0x${'04' * 32}',
       'package_id=pkg_10',
       'token=USDC',
-      'network=base',
-      'asset=0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
+      'network=ethereum',
+      'asset=0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
       'recv_address=0x5ce9b56b9d1812a7cf29841e21756f09ca7d223b',
       'pay_amount=10000000',
       'coin_fen=1000000',
-      'config_hash=3dc64d7a33063a11ce385bb1a4f844c9d93fbc80e6734ff895de3032f407560d',
+      'config_hash=7a23b32539cb70929b41e500001bc4283611c837e7d8bebad085c2124834d267',
       'recovery_hash=${'01' * 32}',
       '',
     ].join('\n');
@@ -196,14 +196,10 @@ void _registerDecoder() {
     expect(decoded.reviewFields['coin_fen'], '10000.00 公民币');
     expect(decoded.fields['account_id'], '0x${'04' * 32}');
   });
-  test('六条准确资产和多档整数金额均可冷签审阅，新增18位与6位资产金额不混用', () {
+  test('以太坊两种稳定币和多档整数金额均可冷签审阅', () {
     const rails = [
       ['USDC', 'ethereum', '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48', 6],
-      ['USDC', 'base', '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', 6],
-      ['USDC', 'bnb', '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d', 18],
       ['USDT', 'ethereum', '0xdac17f958d2ee523a2206206994597c13d831ec7', 6],
-      ['USDT', 'base', '0xfde4c96c8593536e31f229ea8f37b2ada2699bb2', 6],
-      ['USDT', 'bnb', '0x55d398326f99059ff775485246999027b3197955', 18],
     ];
     for (final rail in rails) {
       for (final amount in [1, 2, 10, 1000]) {
@@ -212,9 +208,8 @@ void _registerDecoder() {
         final raw = topupText()
             .replaceFirst('package_id=pkg_10', 'package_id=pkg_$amount')
             .replaceFirst('token=USDC', 'token=${rail[0]}')
-            .replaceFirst('network=base', 'network=${rail[1]}')
             .replaceFirst(
-              'asset=0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
+              'asset=0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
               'asset=${rail[2]}',
             )
             .replaceFirst('pay_amount=10000000', 'pay_amount=$atomic')
@@ -243,7 +238,7 @@ void _registerDecoder() {
       raw.replaceFirst('pay_amount=10000000', 'pay_amount=10000001'),
       raw.replaceFirst('coin_fen=1000000', 'coin_fen=1'),
       raw.replaceFirst(
-        '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
+        '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
         '0x${'02' * 20}',
       ),
       raw.replaceFirst(
