@@ -87,8 +87,10 @@ class _ScanPageState extends State<ScanPage> {
     if (raw.toLowerCase().startsWith('ur:')) {
       try {
         final received = (_transport ??= NativeQrTransport.decoder()).next(raw);
-        if (mounted) setState(() => _progress = received.progress);
         if (!received.complete) {
+          if (mounted && _progress != received.progress) {
+            setState(() => _progress = received.progress);
+          }
           _controller.resetDetection();
           return;
         }
@@ -101,6 +103,7 @@ class _ScanPageState extends State<ScanPage> {
       }
     }
     _handled = true;
+    if (mounted && _progress != 0) setState(() => _progress = 0);
     try {
       await _controller.stop();
     } on ScannerFailure catch (failure) {
@@ -137,7 +140,8 @@ class _ScanPageState extends State<ScanPage> {
     if (!accountBelongsToWallet(account.masterId, widget.wallet.masterId)) {
       await _showErrorAndResume(
         CitizenWalletApp.text(
-          "walletSignerMismatch", {'arg0': widget.wallet.walletName},
+          "walletSignerMismatch",
+          {'arg0': widget.wallet.walletName},
         ),
       );
       return;
@@ -203,6 +207,21 @@ class _ScanPageState extends State<ScanPage> {
   @override
   Widget build(BuildContext context) {
     Localizations.localeOf(context);
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final safe = MediaQuery.paddingOf(context);
+    final guide = Text(
+      CitizenWalletApp.text(
+        "walletScanRequest",
+        {'arg0': widget.wallet.walletName},
+      ),
+      textAlign: TextAlign.center,
+      style: const TextStyle(
+        color: Colors.white60,
+        fontSize: 14,
+        letterSpacing: 0.3,
+      ),
+    );
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -213,128 +232,178 @@ class _ScanPageState extends State<ScanPage> {
       body: Column(
         children: [
           Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                ScannerView(
-                  controller: _controller,
-                  onRawValue: (raw) => unawaited(_handleCode(raw)),
-                  onFailure: _showScannerFailure,
-                ),
-                CustomPaint(
-                  painter: ScanOverlayPainter(
-                    scanBoxSize: scanBoxSize,
-                    offsetY: scanBoxOffsetY,
-                  ),
-                  child: const SizedBox.expand(),
-                ),
-                Center(
-                  child: Transform.translate(
-                    offset: const Offset(0, scanBoxOffsetY),
-                    child: SizedBox(
-                      width: scanBoxSize,
-                      height: scanBoxSize,
-                      child: CustomPaint(painter: ScanCornerPainter()),
-                    ),
-                  ),
-                ),
-                Center(
-                  child: Transform.translate(
-                    offset: const Offset(
-                      0,
-                      scanBoxOffsetY + scanBoxSize / 2 + 28,
-                    ),
-                    child: Text(
-                      CitizenWalletApp.text("walletScanRequest",
-                          {'arg0': widget.wallet.walletName}),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white60,
-                        fontSize: 14,
-                        letterSpacing: 0.3,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final toolWidth =
+                    ((constraints.maxWidth - safe.horizontal) * 0.4)
+                        .clamp(0.0, 280.0)
+                        .toDouble();
+                return Stack(
+                  children: [
+                    Positioned.fill(
+                      left: landscape ? safe.left : 0,
+                      right: landscape ? safe.right + toolWidth + 16 : 0,
+                      bottom: landscape ? safe.bottom : 0,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          // 旋转只更新布局，保留同一相机与分片接收会话。
+                          ScannerView(
+                            controller: _controller,
+                            onRawValue: (raw) => unawaited(_handleCode(raw)),
+                            onFailure: _showScannerFailure,
+                          ),
+                          if (landscape)
+                            Column(
+                              children: [
+                                Expanded(child: _frame(landscape)),
+                                ColoredBox(
+                                  color: Colors.black,
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 8,
+                                      ),
+                                      child: guide,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            _frame(landscape, guide: guide),
+                        ],
                       ),
                     ),
-                  ),
-                ),
-                Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Container(
-                    margin: const EdgeInsets.only(
-                      bottom: 48,
-                      left: 48,
-                      right: 48,
+                    Positioned(
+                      top: 0,
+                      bottom: landscape ? safe.bottom : 0,
+                      left: landscape ? null : 0,
+                      right: landscape ? safe.right : 0,
+                      width: landscape ? toolWidth : null,
+                      child: _tools(landscape),
                     ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 16,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.surfaceCard.withAlpha(200),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-                      border: Border.all(color: AppTheme.border.withAlpha(80)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        _buildToolButton(
-                          icon: Icons.photo_library_outlined,
-                          label: CitizenWalletApp.text("gallery"),
-                          onTap: _scanFromGallery,
-                          active: false,
-                        ),
-                        Container(width: 1, height: 32, color: AppTheme.border),
-                        _buildToolButton(
-                          icon: _torchOn
-                              ? Icons.flashlight_on_rounded
-                              : Icons.flashlight_off_outlined,
-                          label: _torchOn
-                              ? CitizenWalletApp.text("关闭")
-                              : CitizenWalletApp.text("flashlight"),
-                          onTap: _toggleTorch,
-                          active: _torchOn,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+                  ],
+                );
+              },
             ),
           ),
-          // 与展示侧时间采用相同的底部说明位置，进度不叠加到摄像画面。 / The same bottom description position is used as the display side time, and the progress is not superimposed on the camera screen.
-          SafeArea(
-            top: false,
-            child: SizedBox(
-              height: 32,
-              child: Center(
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _progress > 0 && _progress < 100
-                        ? CitizenWalletApp.text(
-                            "walletReceivingRequest", {'arg0': _progress})
-                        : '',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppTheme.textSecondary,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ),
-            ),
-          ),
+          // 竖屏保留原底部留白，维持扫码框和工具卡片的位置。
+          if (!landscape)
+            const SafeArea(top: false, child: SizedBox(height: 32)),
         ],
       ),
     );
   }
+
+  Widget _frame(bool landscape, {Widget? guide}) => LayoutBuilder(
+        builder: (context, constraints) {
+          final size = landscape
+              ? (constraints.biggest.shortestSide - 16)
+                  .clamp(0.0, scanBoxSize)
+                  .toDouble()
+              : scanBoxSize;
+          final offset = landscape ? 0.0 : scanBoxOffsetY;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              CustomPaint(
+                painter: ScanOverlayPainter(scanBoxSize: size, offsetY: offset),
+              ),
+              Center(
+                child: Transform.translate(
+                  offset: Offset(0, offset),
+                  child: SizedBox.square(
+                    dimension: size,
+                    child: CustomPaint(painter: ScanCornerPainter()),
+                  ),
+                ),
+              ),
+              if (guide != null)
+                Center(
+                  child: Transform.translate(
+                    offset: Offset(0, offset + size / 2 + 28),
+                    child: guide,
+                  ),
+                ),
+            ],
+          );
+        },
+      );
+
+  Widget _tools(bool landscape) => Align(
+        alignment: Alignment.bottomCenter,
+        child: Padding(
+          padding: landscape
+              ? const EdgeInsets.only(bottom: 12)
+              : const EdgeInsets.fromLTRB(48, 0, 48, 48),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_progress > 0 && _progress < 100)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      CitizenWalletApp.text(
+                        'receivingQrCode',
+                        {'arg0': _progress.toString()},
+                      ),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 13, color: Colors.white),
+                    ),
+                  ),
+                ),
+              _buildTools(landscape),
+            ],
+          ),
+        ),
+      );
+
+  Widget _buildTools(bool landscape) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        decoration: BoxDecoration(
+          color: AppTheme.surfaceCard.withAlpha(200),
+          borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+          border: Border.all(color: AppTheme.border.withAlpha(80)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _buildToolButton(
+              icon: Icons.photo_library_outlined,
+              label: CitizenWalletApp.text("gallery"),
+              onTap: _scanFromGallery,
+              active: false,
+              landscape: landscape,
+            ),
+            Container(width: 1, height: 32, color: AppTheme.border),
+            _buildToolButton(
+              icon: _torchOn
+                  ? Icons.flashlight_on_rounded
+                  : Icons.flashlight_off_outlined,
+              label: _torchOn
+                  ? CitizenWalletApp.text("关闭")
+                  : CitizenWalletApp.text("flashlight"),
+              onTap: _toggleTorch,
+              active: _torchOn,
+              landscape: landscape,
+            ),
+          ],
+        ),
+      );
 
   Widget _buildToolButton({
     required IconData icon,
     required String label,
     required VoidCallback onTap,
     required bool active,
+    required bool landscape,
   }) {
-    return GestureDetector(
+    final button = GestureDetector(
       onTap: onTap,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -343,13 +412,18 @@ class _ScanPageState extends State<ScanPage> {
           const SizedBox(height: 6),
           Text(
             label,
+            textAlign: landscape ? TextAlign.center : null,
             style: TextStyle(
               color: active ? AppTheme.gold : Colors.white70,
               fontSize: 12,
+              height: landscape ? 20 / 14 : null,
+              fontWeight: landscape ? FontWeight.w400 : null,
+              letterSpacing: landscape ? 0.25 : null,
             ),
           ),
         ],
       ),
     );
+    return landscape ? Expanded(child: button) : button;
   }
 }

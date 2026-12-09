@@ -15,6 +15,10 @@ import 'package:citizenwallet/pages/wallet.dart';
 import 'package:citizenwallet/helpers/sensitive.dart';
 import 'package:citizenwallet/wallet/manager.dart';
 import 'package:citizenwallet/pages/scan.dart';
+import 'package:citizenwallet/pages/qr.dart' show ScanCornerPainter;
+import 'package:citizenwallet/pages/theme.dart';
+import 'package:citizenwallet/scanner/scanner.dart';
+import '../scanner/view_test.dart' show ViewScannerBackend;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -483,5 +487,127 @@ void _registerScan() {
       expect(accountBelongsToWallet(walletB, walletA), isFalse);
       expect(accountBelongsToWallet(walletA, walletB), isFalse);
     });
+  });
+
+  testWidgets('扫码分片进度在工具卡片上方，完成后隐藏且布局不动', (tester) async {
+    tester.view.physicalSize = const Size(375, 667);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final backend = ViewScannerBackend();
+    final controller = ScannerController(backend: backend);
+    addTearDown(controller.dispose);
+    final encoder = NativeQrTransport.encoder('fixture ' * 240);
+    addTearDown(encoder.close);
+    final probe = NativeQrTransport.decoder();
+    addTearDown(probe.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme,
+        home: ScanPage(
+          wallet: const Wallet(
+            walletIndex: 0,
+            masterId: walletA,
+            walletName: '测试钱包',
+          ),
+          scannerController: controller,
+        ),
+      ),
+    );
+    await tester.pump();
+    final card = find.ancestor(
+      of: find.text('相册'),
+      matching: find.byType(Container),
+    );
+    final progress = find.textContaining('正在接收二维码');
+    final scanFrame = find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.painter is ScanCornerPainter,
+    );
+    final scanner = find.byType(ScannerView);
+    final scannerState = tester.state(scanner);
+    final originalCard = tester.getRect(card);
+    final originalFrame = tester.getRect(scanFrame);
+    final originalPreview = tester.getRect(find.byType(ScannerView));
+    expect(originalCard.size, const Size(279, 83));
+    expect(originalCard.bottom, 667 - 32 - 48);
+    expect(originalFrame.size, const Size(260, 260));
+    expect(originalFrame.center.dy, 56 + (667 - 56 - 32) / 2 - 64);
+    expect(progress, findsNothing);
+
+    final frame = encoder.next().text;
+    final received = probe.next(frame);
+    expect(received.progress, inExclusiveRange(0, 100));
+    backend.emit([frame]);
+    await tester.pump();
+    final caption = tester.getRect(progress);
+    expect(find.text('正在接收二维码 ${received.progress}%'), findsOneWidget);
+    expect(tester.getRect(card), originalCard);
+    expect(tester.getRect(find.byType(ScannerView)), originalPreview);
+    expect(originalCard.top - caption.bottom, 8);
+    expect(caption.center.dx, originalCard.center.dx);
+    expect(tester.widget<Text>(progress).style?.fontSize, 13);
+    expect(tester.widget<Text>(progress).style?.color, Colors.white);
+
+    for (final (size, safe, cardWidth) in [
+      (const Size(667, 375), const FakeViewPadding(), 266.8),
+      (
+        const Size(568, 320),
+        const FakeViewPadding(left: 20, right: 12, bottom: 18),
+        214.4,
+      ),
+    ]) {
+      tester.view.physicalSize = size;
+      tester.view.padding = safe;
+      await tester.pump();
+      final frame = tester.getRect(scanFrame);
+      final tools = tester.getRect(card);
+      final caption = tester.getRect(progress);
+      expect(tester.state(scanner), same(scannerState));
+      expect(tools.width, closeTo(cardWidth, 0.01));
+      expect(tools.height, 83);
+      expect(tools.right, closeTo(size.width - safe.right, 0.01));
+      expect(tools.bottom, closeTo(size.height - safe.bottom - 12, 0.01));
+      expect(tools.left - tester.getRect(scanner).right, closeTo(16, 0.01));
+      expect(frame.left, greaterThanOrEqualTo(safe.left + 8));
+      expect(frame.width, greaterThan(0));
+      expect(frame.width, closeTo(frame.height, 0.01));
+      expect(frame.right, lessThan(caption.left));
+      expect(frame.overlaps(tools), isFalse);
+      expect(tools.top - caption.bottom, 8);
+      expect(caption.center.dx, closeTo(tools.center.dx, 0.01));
+    }
+
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    await tester.pump();
+    final largeCaption = tester.getRect(progress);
+    expect(tester.getRect(scanFrame).right, lessThan(largeCaption.left));
+    expect(tester.getRect(card).top - largeCaption.bottom, 8);
+    expect(tester.takeException(), isNull);
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+    await tester.pump();
+
+    final landscapeCard = tester.getRect(card);
+    final landscapeFrame = tester.getRect(scanFrame);
+    var complete = false;
+    for (var i = 0; i < 100 && !complete; i++) {
+      final frame = encoder.next().text;
+      complete = probe.next(frame).complete;
+      backend.emit([frame]);
+      await tester.pump();
+    }
+    expect(complete, isTrue);
+    await tester.pumpAndSettle();
+    expect(progress, findsNothing);
+    expect(tester.getRect(card), landscapeCard);
+    expect(tester.getRect(scanFrame), landscapeFrame);
+
+    tester.view.physicalSize = const Size(375, 667);
+    tester.view.resetPadding();
+    await tester.pump();
+    expect(tester.getRect(card), originalCard);
+    expect(tester.getRect(scanFrame), originalFrame);
+    expect(tester.getRect(scanner), originalPreview);
+    expect(backend.startCount, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
