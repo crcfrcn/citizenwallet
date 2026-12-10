@@ -157,13 +157,23 @@ class GeneratedQrBodySchema {
       },
       {
         "allowed_ints": [],
-        "constraint": "account_id",
+        "constraint": "chain_id",
         "empty_for_action_codes": [],
         "exact_bytes": null,
-        "field_key": "account_id",
+        "field_key": "chain_id",
         "min_bytes": null,
         "required": true,
-        "wire_key": "n"
+        "wire_key": "chain_id"
+      },
+      {
+        "allowed_ints": [],
+        "constraint": "hash32",
+        "empty_for_action_codes": [],
+        "exact_bytes": null,
+        "field_key": "genesis_hash",
+        "min_bytes": null,
+        "required": true,
+        "wire_key": "genesis_hash"
       }
     ],
     "kind_code": 3,
@@ -348,6 +358,11 @@ class GeneratedQrBodySchema {
         if (value is! String || !RegExp(r'^[A-Za-z0-9-]{1,32}$').hasMatch(value)) {
           throw FormatException('b.$key 必须为 1 到 32 位字母数字与连字符');
         }
+      case 'chain_id':
+        if (value is! String || !RegExp(r'^[A-Za-z0-9_.-]{1,128}$').hasMatch(value)) {
+          throw FormatException('b.$key 链 ID 格式无效');
+        }
+      case 'hash32':
       case 'account_id':
         if (value is! String || !RegExp(r'^0x[0-9a-f]{64}$').hasMatch(value)) {
           throw FormatException('b.$key 必须为小写 0x 加 64 位十六进制');

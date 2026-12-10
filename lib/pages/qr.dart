@@ -112,7 +112,7 @@ class ScanCornerPainter extends CustomPainter {
 /// 为账户生成固定账户码（`k=5`）。 / Generate a fixed account code (`k=5`) for the account.
 ///
 /// 账户码只声明账户，不带时效、不带账户名、不带 CID/昵称。公民钱包完全离线、无 NTP， / The account code only declares the account, without statute of limitations, account name, CID/nickname. CitizenWallet is completely offline, no NTP,
-/// 不得签发带绝对时间戳的凭证；也没有 CID↔AccountId 链上真源，不得伪造 `k=3` 用户码。 / Certificates with absolute time stamps shall not be issued; there shall be no CID↔AccountId chain source, and the `k=3` user code shall not be forged.
+/// 此入口展示钱包账户码。公民 App 用户码由公民 App 注册流程生成。
 String buildWalletQr({required String accountId}) {
   return QrEnvelope<AccountIdCodeBody>(
     kind: QrKind.accountIdCode,
