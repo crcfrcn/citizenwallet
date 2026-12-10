@@ -156,52 +156,7 @@ Future<void> showWalletQrDialog(
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: AppTheme.border),
                 ),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final code = QrValidator.validate(
-                      data: qrData,
-                      version: QrVersions.auto,
-                      errorCorrectionLevel: QrErrorCorrectLevel.M,
-                    ).qrCode;
-                    if (code == null) {
-                      return Text(CitizenWalletApp.text("walletQrFailed"));
-                    }
-                    final ratio = MediaQuery.devicePixelRatioOf(context),
-                        quiet = NativeQrTransport.quietZone;
-                    final modules = code.moduleCount + 2 * quiet;
-                    // 静区已包含在码面内，使用实际可用宽度，避免重复留白挤小账户码。 / The static area has been included in the code surface. Use the actual available width to avoid repeatedly leaving blanks to squeeze the small account code.
-                    var side = constraints.maxWidth < 320
-                        ? constraints.maxWidth
-                        : 320.0;
-                    if (constraints.maxHeight < side) {
-                      side = constraints.maxHeight;
-                    }
-                    final unit =
-                        (side * ratio / modules).floorToDouble() / ratio;
-                    return SizedBox(
-                      width: side,
-                      height: side,
-                      child: Center(
-                        child: QrImageView.withQr(
-                          qr: code,
-                          version: code.typeNumber,
-                          size: unit * modules,
-                          padding: EdgeInsets.all(unit * quiet),
-                          backgroundColor: Colors.transparent,
-                          errorCorrectionLevel: QrErrorCorrectLevel.M,
-                          eyeStyle: QrEyeStyle(
-                            eyeShape: QrEyeShape.square,
-                            color: NativeQrTransport.foreground,
-                          ),
-                          dataModuleStyle: QrDataModuleStyle(
-                            dataModuleShape: QrDataModuleShape.square,
-                            color: NativeQrTransport.foreground,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+                child: WalletQrImage(data: qrData),
               ),
             ),
             const SizedBox(height: 12),
@@ -246,4 +201,56 @@ Future<void> showWalletQrDialog(
       ),
     ),
   );
+}
+
+/// Render a static QR code with the quiet zone aligned to physical pixels.
+class WalletQrImage extends StatelessWidget {
+  const WalletQrImage({super.key, required this.data});
+
+  final String data;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final code = QrValidator.validate(
+            data: data,
+            version: QrVersions.auto,
+            errorCorrectionLevel: QrErrorCorrectLevel.M,
+          ).qrCode;
+          if (code == null) {
+            return Text(CitizenWalletApp.text("walletQrFailed"));
+          }
+          final ratio = MediaQuery.devicePixelRatioOf(context),
+              quiet = NativeQrTransport.quietZone;
+          final modules = code.moduleCount + 2 * quiet;
+          // 静区已包含在码面内，使用实际可用宽度，避免重复留白挤小账户码。 / The static area has been included in the code surface. Use the actual available width to avoid repeatedly leaving blanks to squeeze the small account code.
+          var side = constraints.maxWidth < 320 ? constraints.maxWidth : 320.0;
+          if (constraints.maxHeight < side) {
+            side = constraints.maxHeight;
+          }
+          final unit = (side * ratio / modules).floorToDouble() / ratio;
+          return SizedBox(
+            width: side,
+            height: side,
+            child: Center(
+              child: QrImageView.withQr(
+                qr: code,
+                version: code.typeNumber,
+                size: unit * modules,
+                padding: EdgeInsets.all(unit * quiet),
+                backgroundColor: Colors.transparent,
+                errorCorrectionLevel: QrErrorCorrectLevel.M,
+                eyeStyle: QrEyeStyle(
+                  eyeShape: QrEyeShape.square,
+                  color: NativeQrTransport.foreground,
+                ),
+                dataModuleStyle: QrDataModuleStyle(
+                  dataModuleShape: QrDataModuleShape.square,
+                  color: NativeQrTransport.foreground,
+                ),
+              ),
+            ),
+          );
+        },
+      );
 }

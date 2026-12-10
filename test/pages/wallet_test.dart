@@ -9,13 +9,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:citizenwallet/pages/account.dart';
 import 'package:citizenwallet/storage/store.dart';
 import 'package:citizenwallet/pages/setup.dart';
 import 'package:citizenwallet/pages/wallet.dart';
 import 'package:citizenwallet/helpers/sensitive.dart';
 import 'package:citizenwallet/wallet/manager.dart';
 import 'package:citizenwallet/pages/scan.dart';
-import 'package:citizenwallet/pages/qr.dart' show ScanCornerPainter;
+import 'package:citizenwallet/pages/qr.dart'
+    show ScanCornerPainter, WalletQrImage;
 import 'package:citizenwallet/pages/theme.dart';
 import 'package:citizenwallet/scanner/scanner.dart';
 import '../scanner/view_test.dart' show ViewScannerBackend;
@@ -138,6 +140,53 @@ void _registerWallet() {
     masterId:
         '0x2afba9278e30ccf6a6ceb3a8b6e336b70068f045c666f2e7f4f9cc5f47db8972',
   );
+
+  testWidgets('账户私钥码使用已显示的账户私钥，退后台清除两者', (tester) async {
+    final created = (await tester.runAsync(
+      () => WalletManager().importWallet(kDevPhrase),
+    ))!;
+    final account = created.primaryAccount;
+    final privateKey = (await tester.runAsync(
+      () => WalletManager().getAccountPrivateKey(account.accountId),
+    ))!;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AccountDetailPage(account: account, walletName: '测试钱包'),
+      ),
+    );
+    await tester.tap(find.text('点击查看私钥'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.text('查看'));
+      for (var attempt = 0; attempt < 50; attempt++) {
+        await tester.pump(const Duration(milliseconds: 10));
+        if (find.byTooltip('私钥码').evaluate().isNotEmpty) break;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(
+      find.text('请绝对保密私钥，私钥丢失或泄漏将失去账户控制权。'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('私钥码'));
+    await tester.pumpAndSettle();
+    expect(find.text('私钥码'), findsOneWidget);
+    expect(
+      tester.widget<WalletQrImage>(find.byType(WalletQrImage)).data,
+      'citizen-private-key:v1:$privateKey',
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await tester.pumpAndSettle();
+    expect(find.byType(WalletQrImage), findsNothing);
+    expect(find.byTooltip('私钥码'), findsNothing);
+    expect(find.text('点击查看私钥'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await releasePage(tester);
+  });
 
   testWidgets('身份卡助记词区默认隐藏 + 查看确认取消', (tester) async {
     // _load 走真实 Isar I/O + 加载 spinner 会让 pumpAndSettle 在 fake-async 下卡死; / _Load go real Isar I/O + loading spinner will make pumpAndSettle stuck under fake-async;

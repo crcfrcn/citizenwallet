@@ -30,7 +30,8 @@ class AccountDetailPage extends StatefulWidget {
   State<AccountDetailPage> createState() => _AccountDetailPageState();
 }
 
-class _AccountDetailPageState extends State<AccountDetailPage> {
+class _AccountDetailPageState extends State<AccountDetailPage>
+    with WidgetsBindingObserver {
   final WalletManager _walletManager = WalletManager();
 
   late String _accountName;
@@ -39,6 +40,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
   bool _privateKeyVisible = false;
   bool _screenshotGuardActive = false;
   Future<void>? _screenshotGuardOpening;
+  DialogRoute<void>? _privateKeyCodeRoute;
   int _securityEpoch = 0;
 
   void _displayNetworkChanged() {
@@ -49,12 +51,16 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
   void initState() {
     AddressDisplayNetwork.selected.addListener(_displayNetworkChanged);
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _accountName = widget.account.accountName;
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     AddressDisplayNetwork.selected.removeListener(_displayNetworkChanged);
+    _privateKey = null;
+    scheduleMicrotask(_dismissPrivateKeyCode);
     if (_screenshotGuardActive) {
       unawaited(ScreenshotGuard.disable(_onSecurityEvent));
     }
@@ -84,15 +90,11 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
     if (event == 'screenshot_taken' ||
         event == 'screen_recording_started' ||
         event == 'protection_failed') {
-      _securityEpoch++;
       if (event == 'protection_failed' && _screenshotGuardActive) {
         _screenshotGuardActive = false;
         unawaited(ScreenshotGuard.disable(_onSecurityEvent));
       }
-      setState(() {
-        _privateKeyVisible = false;
-        _privateKey = null;
-      });
+      _hidePrivateKey();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -106,6 +108,74 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
         ),
       );
     }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) return;
+    if (state == AppLifecycleState.inactive && !_privateKeyVisible) return;
+    _hidePrivateKey();
+  }
+
+  void _hidePrivateKey() {
+    _securityEpoch++;
+    _dismissPrivateKeyCode();
+    if (!_privateKeyVisible) return;
+    setState(() {
+      _privateKeyVisible = false;
+      _privateKey = null;
+    });
+  }
+
+  void _dismissPrivateKeyCode() {
+    final route = _privateKeyCodeRoute;
+    _privateKeyCodeRoute = null;
+    if (route != null && route.isActive) {
+      route.navigator?.removeRoute(route);
+    }
+  }
+
+  Future<void> _showPrivateKeyCode() async {
+    final privateKey = _privateKey;
+    if (privateKey == null ||
+        !_privateKeyVisible ||
+        !_screenshotGuardActive ||
+        !ScreenshotGuard.canDisplaySensitiveContent ||
+        _privateKeyCodeRoute != null) {
+      return;
+    }
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = DialogRoute<void>(
+      context: context,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
+      barrierDismissible: false,
+      builder: (context) {
+        final size = (MediaQuery.sizeOf(context).height * .55)
+            .clamp(120.0, 240.0)
+            .toDouble();
+        return AlertDialog(
+          scrollable: true,
+          title: Text(CitizenWalletApp.text("walletPrivateKeyCode")),
+          content: SizedBox.square(
+            dimension: size,
+            child: ColoredBox(
+              color: Colors.white,
+              child: WalletQrImage(data: 'citizen-private-key:v1:$privateKey'),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => navigator.pop(),
+              child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+            ),
+          ],
+        );
+      },
+    );
+    _privateKeyCodeRoute = route;
+    await navigator.push(route);
+    await route.completed;
+    if (identical(_privateKeyCodeRoute, route)) _privateKeyCodeRoute = null;
   }
 
   Future<void> _revealPrivateKey() async {
@@ -127,7 +197,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
     try {
       final epoch = _securityEpoch;
       // 确认原生保护成功后才进行私钥派生和页面展示。 / After confirming that the native protection is successful, the private key derivation and page display can be carried out.
@@ -465,15 +535,27 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                 borderRadius: BorderRadius.circular(AppTheme.radiusSm),
                 border: Border.all(color: AppTheme.danger.withAlpha(40)),
               ),
-              // 纯 Text（非 SelectableText）→ 不可复制。 / Pure Text (non-SelectableText) → Cannot be copied.
-              child: Text(
-                _privateKey ?? CitizenWalletApp.text("walletNoData"),
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontFamily: 'monospace',
-                  color: AppTheme.textPrimary,
-                  height: 1.6,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    _privateKey ?? CitizenWalletApp.text("walletNoData"),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontFamily: 'monospace',
+                      color: AppTheme.textPrimary,
+                      height: 1.6,
+                    ),
+                  ),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: IconButton(
+                      onPressed: _showPrivateKeyCode,
+                      tooltip: CitizenWalletApp.text("walletPrivateKeyCode"),
+                      icon: const Icon(Icons.qr_code_rounded, size: 18),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 10),
@@ -481,7 +563,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
               children: [
                 Expanded(
                   child: Text(
-                    CitizenWalletApp.text("uiPleaseMakeABackup"),
+                    CitizenWalletApp.text("walletPrivateKeyCodeWarning"),
                     style: TextStyle(
                       color: AppTheme.danger,
                       fontSize: 12,
@@ -490,10 +572,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                   ),
                 ),
                 TextButton.icon(
-                  onPressed: () => setState(() {
-                    _privateKeyVisible = false;
-                    _privateKey = null;
-                  }),
+                  onPressed: _hidePrivateKey,
                   icon: const Icon(Icons.visibility_off_rounded, size: 16),
                   label: Text(CitizenWalletApp.text("walletHide")),
                 ),
