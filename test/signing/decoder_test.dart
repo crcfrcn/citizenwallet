@@ -2430,63 +2430,6 @@ void _registerDecoder() {
       );
     });
 
-    test('decodes propose_sweep_to_main CID + institution account', () {
-      final institutionAccount = List<int>.filled(32, 0x66);
-      const amount = 10000;
-      final amountBytes = List<int>.filled(16, 0);
-      amountBytes[0] = amount & 0xff;
-      amountBytes[1] = (amount >> 8) & 0xff;
-
-      final payload = Uint8List.fromList([
-        0x11,
-        0x02,
-        ...compactVec(nrcActorCid),
-        ...compactVec('COMMITTEE_MEMBER'),
-        ...institutionAccount,
-        ...amountBytes,
-      ]);
-
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
-          network: ChainRegistry.defaultNetwork);
-
-      expect(decoded, isNotNull);
-      expect(decoded!.action, 'propose_sweep_to_main');
-      expect(decoded.fields['actor_cid_number'], nrcActorCid);
-      expect(
-        decoded.fields['institution_account_id'],
-        '0x${hexLower(institutionAccount)}',
-      );
-      expect(
-        decoded.fields['operation_fee_payer_description'],
-        '$nrcActorCid 的链上费用账户',
-      );
-      expect(
-        decoded.fields['execution_fee_payer_description'],
-        '$nrcActorCid 的链上费用账户',
-      );
-      expect(decoded.fields['amount_yuan'], '100.00 元');
-    });
-
-    test('rejects legacy 48-byte sweep account payload', () {
-      final legacySubject = List<int>.filled(48, 0);
-      final amountBytes = List<int>.filled(16, 0);
-      amountBytes[0] = 0x10;
-
-      final payload = Uint8List.fromList([
-        0x11,
-        0x02,
-        ...legacySubject,
-        ...amountBytes,
-      ]);
-
-      expect(
-        PayloadDecoder.decode(hexOf(withSigningTail(payload)),
-            network: ChainRegistry.defaultNetwork),
-        isNull,
-        reason: '目标态只接受机构多签 AccountId32,不兼容旧 48B 主体',
-      );
-    });
-
     test('decodes propose_transfer for institution CID + account', () {
       final institutionAccount = List<int>.filled(32, 0x66);
       final beneficiary = List<int>.filled(32, 0x44);
@@ -2517,11 +2460,11 @@ void _registerDecoder() {
       );
       expect(
         decoded.fields['operation_fee_payer_description'],
-        '$nrcActorCid 的链上费用账户',
+        '$nrcActorCid 的链上公民付账户',
       );
       expect(
         decoded.fields['execution_fee_payer_description'],
-        '$nrcActorCid 的链上费用账户',
+        '$nrcActorCid 的链上公民付账户',
       );
       expect(decoded.fields['amount_yuan'], '123.45 元');
       expect(decoded.fields['remark'], 'test');
@@ -2693,7 +2636,6 @@ void _registerDecoder() {
       final cases = <List<int>>[
         [0x11, 0x03], // Multisig模块17的执行转账调用。 / Multisig(17) execute_transfer
         [0x11, 0x04], // execute_safety_fund_transfer
-        [0x11, 0x05], // execute_sweep_to_main
         [0x0d, 0x01], // Destroy模块13的执行销毁调用。 / Destroy(13) execute_destroy
         [
           0x0c,

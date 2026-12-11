@@ -263,7 +263,7 @@ void _registerRegistry() {
       // 本测试只要能编译通过即视为通过： / As long as this test can be compiled and passed, it is considered to be passed:
       // voteDestroyCall / voteAdminReplacementCall / voteKeyChangeCall /
       // voteCloseCall / voteCreateCall / voteTransferCall /
-      // voteSafetyFundCall / voteSweepCall 等常量必须不存在。 / Constants such as voteSafetyFundCall / voteSweepCall must not exist.
+      // voteSafetyFundCall 等常量必须不存在。 / Constants such as voteSafetyFundCall must not exist.
       // 若回归重新引入,会直接触发编译错误。 / If regression testing is reintroduced, it will directly trigger a compilation error.
       expect(true, isTrue);
     });
@@ -273,7 +273,6 @@ void _registerRegistry() {
       // 业务 pallet 不承载 execute_xxx wrapper。 / Business pallet does not carry execute_xxx wrapper.
       expect(PalletRegistry.proposeTransferCall, 0);
       expect(PalletRegistry.proposeSafetyFundCall, 1);
-      expect(PalletRegistry.proposeSweepCall, 2);
 
       // 机构管理员由 entity 任职结果管理；只有个人多签保留管理员集合变更调用。 / The administrator of the institution is managed by the results of the entity; only the individual's multiple signatures keep the administrator's collection change call.
       expect(PalletRegistry.isPersonalAdminSetChangeCall(7, 3), isTrue);
