@@ -350,9 +350,9 @@ void main() {
           as Map<String, dynamic>;
       final rows = (root['citizenpay'] as List).cast<Map<String, dynamic>>();
       for (final row in rows) {
-        final action = row['name'] as String;
+        final action = row['action'] as String;
         final call = _hexToBytes(row['expected_call_data_hex'] as String);
-        if (action == 'citizenpay_once') {
+        if (action == 'citizenpay_once' || row['recipient_kind'] == 'person') {
           call.setRange(2, 34, _hexToBytes(signingAccount.accountId));
         }
         final request = _buildTestRequest(
@@ -366,7 +366,11 @@ void main() {
         expect(verification.status, SignDecisionStatus.normal,
             reason: verification.rejectReason);
         expect(verification.decoded!.reviewFields['recipient_account_id'],
-            '0x${'22' * 32}');
+            row['recipient_account_id']);
+        if (action != 'citizenpay_terminate') {
+          expect(verification.decoded!.reviewFields['recipient_cid_number'],
+              row['recipient_cid']);
+        }
         final response = await service.signParsedRequest(
             accountId: signingAccount.accountId, request: request);
         expect(_verifySr25519(

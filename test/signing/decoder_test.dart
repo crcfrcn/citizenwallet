@@ -1668,9 +1668,9 @@ void _registerDecoder() {
         ]);
         final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)),
             network: ChainRegistry.defaultNetwork);
-        expect(decoded?.action, row['name']);
+        expect(decoded?.action, row['action']);
         expect(decoded?.fields['payer_account_id'], '0x${'11' * 32}');
-        expect(decoded?.fields['recipient_account_id'], '0x${'22' * 32}');
+        expect(decoded?.fields['recipient_account_id'], row['recipient_account_id']);
         expect(
           PayloadDecoder.decode(hexOf(withSigningTail([...call, 0xff])),
               network: ChainRegistry.defaultNetwork),
