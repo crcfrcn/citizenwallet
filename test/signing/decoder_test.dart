@@ -1352,12 +1352,18 @@ void _registerDecoder() {
       const cid = 'CN220-CTZN2-198805200-2026';
       final accountId = '0x${'11' * 32}';
       final publicKey = '0x${'ab' * 32}';
-      List<int> payloadFor(String key, {int revision = 3}) => <int>[
+      List<int> payloadFor(String key, {int expiresAt = 1700000000123}) =>
+          <int>[
+            2,
             ...compactVec(cid),
-            ...u64Le(revision),
+            ...compactVec('fixture-one'),
+            ...List<int>.filled(32, 0x22),
             ...compactVec(accountId),
             ...compactVec(key),
-            ...u64Le(1700000000123),
+            ...compactVec('https://registration.example.test'),
+            ...List<int>.filled(32, 0x77),
+            ...u64Le(expiresAt),
+            0,
           ];
       final payload = payloadFor(publicKey);
       final decoded = PayloadDecoder.decode(hexOf(payload),
@@ -1365,10 +1371,11 @@ void _registerDecoder() {
           network: ChainRegistry.defaultNetwork);
       expect(decoded?.action, 'mls_device_bind');
       expect(decoded?.fields['cid_number'], cid);
-      expect(decoded?.fields['binding_revision'], '3');
+      expect(decoded?.fields['chain_id'], 'fixture-one');
+      expect(decoded?.fields['genesis_hash'], '0x${'22' * 32}');
       expect(decoded?.fields['account_id'], accountId);
       expect(decoded?.fields['public_key'], publicKey);
-      expect(decoded?.fields['issued_at'], '1700000000123');
+      expect(decoded?.fields['expires_at'], '1700000000123');
       expect(
           PayloadDecoder.decode(hexOf(payload),
               network: ChainRegistry.defaultNetwork),
@@ -1389,7 +1396,7 @@ void _registerDecoder() {
         );
       }
       expect(
-        PayloadDecoder.decode(hexOf(payloadFor(publicKey, revision: 0)),
+        PayloadDecoder.decode(hexOf(payloadFor(publicKey, expiresAt: 0)),
             expectedAction: 'mls_device_bind',
             network: ChainRegistry.defaultNetwork),
         isNull,
@@ -1414,33 +1421,42 @@ void _registerDecoder() {
         ...List<int>.filled(32, 0x33),
       ];
       final decoded = PayloadDecoder.decode(hexOf(payload),
-          expectedAction: 'mls_device_bind', network: ChainRegistry.defaultNetwork)!;
+          expectedAction: 'mls_device_bind',
+          network: ChainRegistry.defaultNetwork)!;
       expect(decoded.fields['account_id'], account);
       expect(decoded.fields['chain_id'], 'fixture-one');
       expect(decoded.fields['genesis_hash'], '0x${'22' * 32}');
       expect(decoded.fields['service_origin'], 'https://worker.test');
       expect(decoded.fields, isNot(contains('binding_revision')));
-      expect(PayloadDecoder.decode(hexOf(payload.take(payload.length - 1).toList()),
-          expectedAction: 'mls_device_bind', network: ChainRegistry.defaultNetwork), isNull);
+      expect(
+          PayloadDecoder.decode(
+              hexOf(payload.take(payload.length - 1).toList()),
+              expectedAction: 'mls_device_bind',
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('服务端登记审阅显示完整公民身份及链上换绑回执', () {
       const cid = 'CN220-CTZN2-198805200-2026';
       final account = '0x${'11' * 32}';
       final payload = <int>[
-        0,
+        2,
         ...compactVec(cid),
         ...compactVec('fixture-one'),
         ...List<int>.filled(32, 0x22),
         ...compactVec(account),
         ...compactVec('0x${'ab' * 32}'),
+        ...compactVec('https://worker.test'),
+        ...List<int>.filled(32, 0x77),
         ...u64Le(1700000000000),
+        1,
         ...List<int>.filled(32, 0x31),
         ...List<int>.filled(32, 0x32),
         ...List<int>.filled(32, 0x33),
       ];
       final decoded = PayloadDecoder.decode(hexOf(payload),
-          expectedAction: 'mls_device_bind', network: ChainRegistry.defaultNetwork)!;
+          expectedAction: 'mls_device_bind',
+          network: ChainRegistry.defaultNetwork)!;
       expect(decoded.fields['cid_number'], cid);
       expect(decoded.fields['chain_id'], 'fixture-one');
       expect(decoded.fields['genesis_hash'], '0x${'22' * 32}');
@@ -1448,8 +1464,12 @@ void _registerDecoder() {
       expect(decoded.fields['block_hash'], '0x${'32' * 32}');
       expect(decoded.fields['transaction_signer'], '0x${'33' * 32}');
       expect(decoded.fields, isNot(contains('binding_revision')));
-      expect(PayloadDecoder.decode(hexOf(payload.take(payload.length - 1).toList()),
-          expectedAction: 'mls_device_bind', network: ChainRegistry.defaultNetwork), isNull);
+      expect(
+          PayloadDecoder.decode(
+              hexOf(payload.take(payload.length - 1).toList()),
+              expectedAction: 'mls_device_bind',
+              network: ChainRegistry.defaultNetwork),
+          isNull);
     });
 
     test('decodes transfer_with_remark (pallet=4 call=0)', () {

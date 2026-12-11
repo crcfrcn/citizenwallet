@@ -99,14 +99,19 @@ List<int> _scaleString(String value) {
 List<int> _mlsDeviceBindPayload({
   required String cidNumber,
   required String accountId,
-  required int issuedAtMillis,
+  required int expiresAtMillis,
 }) =>
-    <int>[
+    [
+      2,
       ..._scaleString(cidNumber),
-      ..._u64Le(4),
+      ..._scaleString('fixture-one'),
+      ...List<int>.filled(32, 0x22),
       ..._scaleString(accountId),
       ..._scaleString('0x${'ab' * 32}'),
-      ..._u64Le(issuedAtMillis),
+      ..._scaleString('https://registration.example.test'),
+      ...List<int>.filled(32, 0x77),
+      ..._u64Le(expiresAtMillis),
+      0,
     ];
 
 List<int> _squareAccountActionPayload({
@@ -946,24 +951,25 @@ void main() {
       expect(service.verifyPayload(mismatch).status, SignDecisionStatus.reject);
     });
 
-    test('MLS设备登记统一300秒，保留账户及精确过期校验', () async {
+    test('MLS设备登记检查账户及签名封套不得延长授权', () async {
       const cid = 'CN220-CTZN2-198805200-2026';
       final issuedAtMillis = DateTime.now().millisecondsSinceEpoch;
+      final expiresAtMillis = issuedAtMillis + 60000;
       final payload = _mlsDeviceBindPayload(
         cidNumber: cid,
         accountId: signingAccount.accountId,
-        issuedAtMillis: issuedAtMillis,
+        expiresAtMillis: expiresAtMillis,
       );
       final request = _buildTestRequest(
         requestId: 'offline-mls-device-bind',
         signerPublicKey: signingAccount.accountId,
         payloadHex: '0x${_toHex(payload)}',
         action: QrActions.mlsDeviceBind,
-        expiresAt: issuedAtMillis ~/ 1000 + 300,
+        expiresAt: expiresAtMillis ~/ 1000,
       );
 
       final verification = service.verifyPayload(request);
-      expect(verification.status, SignDecisionStatus.normal);
+      expect(verification.status, SignDecisionStatus.normal, reason: verification.rejectReason);
       expect(verification.actionLabel, 'MLS设备登记');
       expect(verification.decoded?.fields['cid_number'], cid);
       final response = await service.signParsedRequest(
@@ -979,7 +985,7 @@ void main() {
         isTrue,
       );
 
-      for (final seconds in [120, 299, 301]) {
+      for (final seconds in [61, 120, 299]) {
         final mismatchedExpiry = _buildTestRequest(
           requestId: 'offline-mls-device-bind-expiry-$seconds',
           signerPublicKey: signingAccount.accountId,
@@ -990,7 +996,7 @@ void main() {
         expect(
           service.verifyPayload(mismatchedExpiry).status,
           SignDecisionStatus.reject,
-          reason: '只接受300秒，拒绝$seconds秒',
+          reason: '钱包授权有效60秒，拒绝$seconds秒',
         );
       }
       final wrongAccount = _buildTestRequest(
@@ -999,10 +1005,10 @@ void main() {
         payloadHex: '0x${_toHex(_mlsDeviceBindPayload(
           cidNumber: cid,
           accountId: '0x${'11' * 32}',
-          issuedAtMillis: issuedAtMillis,
+          expiresAtMillis: expiresAtMillis,
         ))}',
         action: QrActions.mlsDeviceBind,
-        expiresAt: issuedAtMillis ~/ 1000 + 300,
+        expiresAt: expiresAtMillis ~/ 1000,
       );
       expect(service.verifyPayload(wrongAccount).status,
           SignDecisionStatus.reject);
