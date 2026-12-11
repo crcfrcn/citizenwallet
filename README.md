@@ -114,3 +114,7 @@ node scripts/build.mjs compile ios
 [详细功能与审阅说明](CitizenWallet.md) · [联网公民 App](https://github.com/crcfrcn/citizenapp) · [公民链](https://github.com/crcfrcn/citizenchain) · [公民 SDK](https://github.com/crcfrcn/citizensdk)
 
 独立自有代码采用 [MIT](LICENSE)，第三方代码和依赖保留各自许可。
+
+### 公民付扫码签名
+
+扫描公民付请求时，钱包显示目标链、付款账户、收款账户和本次金额。续费请求还显示月度或年度，机构操作显示岗位，终止请求显示合约编号和终止方。签名后由发起端提交；实际到账和续费状态由已最终确认的链上付款结果核验。

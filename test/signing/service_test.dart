@@ -344,6 +344,47 @@ void main() {
 
     tearDown(() => WalletIsar.instance.resetForTest());
 
+    test('公民付按次、签约与终止复用钱包真实签名', () async {
+      SharedPreferences.setMockInitialValues({});
+      final root = jsonDecode(File('test/signing/call.json').readAsStringSync())
+          as Map<String, dynamic>;
+      final rows = (root['citizenpay'] as List).cast<Map<String, dynamic>>();
+      for (final row in rows) {
+        final action = row['name'] as String;
+        final call = _hexToBytes(row['expected_call_data_hex'] as String);
+        if (action == 'citizenpay_once') {
+          call.setRange(2, 34, _hexToBytes(signingAccount.accountId));
+        }
+        final request = _buildTestRequest(
+          requestId: QrSigner.generateRequestId(),
+          signerPublicKey: signingAccount.accountId,
+          payloadHex: signingPayloadHex('0x${_toHex(call)}',
+              specVersion: 13, transactionVersion: 12),
+          action: QrActions.fromDecodedAction(action),
+        );
+        final verification = service.verifyPayload(request, accountId: signingAccount.accountId);
+        expect(verification.status, SignDecisionStatus.normal,
+            reason: verification.rejectReason);
+        expect(verification.decoded!.reviewFields['recipient_account_id'],
+            '0x${'22' * 32}');
+        final response = await service.signParsedRequest(
+            accountId: signingAccount.accountId, request: request);
+        expect(_verifySr25519(
+            signerPublicKeyHex: signingAccount.accountId,
+            message: _messageForRequest(request),
+            signatureHex: response.body.signatureHex), isTrue);
+      }
+
+      final call = _hexToBytes(rows.first['expected_call_data_hex'] as String);
+      final wrongPayer = _buildTestRequest(
+        requestId: QrSigner.generateRequestId(),
+        signerPublicKey: signingAccount.accountId,
+        payloadHex: signingPayloadHex('0x${_toHex(call)}'),
+        action: 0x1700,
+      );
+      expect(service.verifyPayload(wrongPayer).status, SignDecisionStatus.reject);
+    });
+
     test('28／29已登记完整动作绿色，真实签名绑定原载荷而不添加协议字段', () async {
       SharedPreferences.setMockInitialValues({});
       for (final action in [

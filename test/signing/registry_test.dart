@@ -18,6 +18,20 @@ void main() {
 // 验证签名动作和审阅字段的中文标签及账户格式展示。 / Verify the signature action and the Chinese label and account format display of the review field.
 
 void _registerLabels() {
+  group('CitizenPay', () {
+    test('三个调用从 23:0 注册', () {
+      expect(actionLabelForQrAction(0x1700), '公民付按次付款');
+      expect(actionLabelForQrAction(0x1701), '公民付续费签约');
+      expect(actionLabelForQrAction(0x1702), '终止公民付合约');
+      for (final key in [
+        'payer_account_id', 'recipient_account_id', 'citizenpay_interval',
+        'citizenpay_agreement_id', 'citizenpay_party',
+      ]) {
+        expect(hasFieldLabel(key), isTrue, reason: key);
+      }
+    });
+  });
+
   group('action labels', () {
     test('已登记 action code 必须有中文动作名', () {
       for (final entry in actionKeyByCode.entries) {

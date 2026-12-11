@@ -1657,6 +1657,28 @@ void _registerDecoder() {
           isNull);
     });
 
+    test('公民付严格审阅支付账户与期次类型', () {
+      final fixture = jsonDecode(File('test/signing/call.json').readAsStringSync())
+          as Map<String, dynamic>;
+      for (final row in (fixture['citizenpay'] as List).cast<Map<String, dynamic>>()) {
+        final raw = (row['expected_call_data_hex'] as String).substring(2);
+        final call = Uint8List.fromList([
+          for (var i = 0; i < raw.length; i += 2)
+            int.parse(raw.substring(i, i + 2), radix: 16),
+        ]);
+        final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)),
+            network: ChainRegistry.defaultNetwork);
+        expect(decoded?.action, row['name']);
+        expect(decoded?.fields['payer_account_id'], '0x${'11' * 32}');
+        expect(decoded?.fields['recipient_account_id'], '0x${'22' * 32}');
+        expect(
+          PayloadDecoder.decode(hexOf(withSigningTail([...call, 0xff])),
+              network: ChainRegistry.defaultNetwork),
+          isNull,
+        );
+      }
+    });
+
     test('decodes raw citizen identity payload', () {
       final wallet = List<int>.generate(32, (i) => i + 1);
       final payload = citizenIdentityAuthorizationForTest(
