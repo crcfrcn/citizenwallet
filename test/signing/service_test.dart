@@ -389,6 +389,47 @@ void main() {
       expect(service.verifyPayload(wrongPayer).status, SignDecisionStatus.reject);
     });
 
+    test('公民 App 会员用普通交易流程审阅、出签并拒绝篡改载荷', () async {
+      SharedPreferences.setMockInitialValues({});
+      final fixture = jsonDecode(File('test/signing/call.json').readAsStringSync()) as Map;
+      final rows = fixture['citizen_app_membership'] as List;
+      expect(rows, hasLength(3));
+      for (final pq in [false, true]) {
+        final manager = pq ? _FakeWalletManager(pq: true) : walletManager;
+        final account = await manager.ensureAccount();
+        final membershipService = OfflineSignService(walletManager: manager);
+        for (final row in rows) {
+          final action = row['action'] as String;
+          final call = _hexToBytes(row['expected_call_data_hex'] as String);
+          final request = _buildTestRequest(
+            requestId: QrSigner.generateRequestId(),
+            signerPublicKey: account.accountId,
+            payloadHex: signingPayloadHex('0x${_toHex(call)}'),
+            action: QrActions.fromDecodedAction(action),
+          );
+          final decoded = membershipService.verifyPayload(request, accountId: account.accountId);
+          expect(decoded.canSign, isTrue, reason: decoded.rejectReason);
+          expect(decoded.decoded!.reviewFields['cid_number'], row['payer_cid']);
+          final response = await membershipService.signParsedRequest(accountId: account.accountId, request: request);
+          final original = _messageForRequest(request);
+          call[call.length - 1] ^= 1;
+          final changed = NativeMldsa.reviewMessage(
+            _hexToBytes(account.accountId), _hexToBytes(signingPayloadHex('0x${_toHex(call)}')),
+          );
+          if (pq) {
+            final public = base64Url.decode(base64Url.normalize(response.body.pqPublicKey!));
+            expect(NativeMldsa.verify(public, response.body.signatureBytes, original), isTrue);
+            expect(NativeMldsa.verify(public, response.body.signatureBytes, changed), isFalse);
+          } else {
+            expect(_verifySr25519(signerPublicKeyHex: account.accountId, message: original,
+                signatureHex: response.body.signatureHex), isTrue);
+            expect(_verifySr25519(signerPublicKeyHex: account.accountId, message: changed,
+                signatureHex: response.body.signatureHex), isFalse);
+          }
+        }
+      }
+    });
+
     test('28／29已登记完整动作绿色，真实签名绑定原载荷而不添加协议字段', () async {
       SharedPreferences.setMockInitialValues({});
       for (final action in [
