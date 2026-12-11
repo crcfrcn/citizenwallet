@@ -3204,26 +3204,7 @@ void _registerDecoder() {
       expect(decoded, isNull);
     });
 
-    test('decodes SquarePost platform price proposal with Chinese fields', () {
-      const actorCid = 'GD001-SFGQ0-000000001-2026';
-      final payload = <int>[
-        34,
-        5,
-        ...compactVec(actorCid),
-        ...compactVec('GENESIS_PRODUCT_MANAGER'),
-        1,
-        ...u128LeForTest(BigInt.from(123456)),
-      ];
-      final decoded = PayloadDecoder.decode(hexOf(payload),
-          network: ChainRegistry.defaultNetwork);
-      expect(decoded, isNotNull);
-      expect(decoded!.action, 'propose_set_platform_price');
-      expect(decoded.fields['actor_cid_number'], actorCid);
-      expect(decoded.fields['membership_level'], '民主会员');
-      expect(decoded.fields['new_price_fen'], contains('123456 分'));
-    });
-
-    test('strictly decodes all Hot/Cold SquarePost wallet calls', () {
+    test('rejects all seven retired Square calls with valid legacy payloads', () {
       const creatorCid = 'CN220-CTZN2-198805200-2026';
       final calls = <({List<int> callData, String action})>[
         (
@@ -3271,6 +3252,17 @@ void _registerDecoder() {
           action: 'change_subscription_plan',
         ),
         (
+          callData: [
+            34,
+            5,
+            ...compactVec('GD001-SFGQ0-000000001-2026'),
+            ...compactVec('GENESIS_PRODUCT_MANAGER'),
+            1,
+            ...u128LeForTest(BigInt.from(123456)),
+          ],
+          action: 'propose_set_platform_price',
+        ),
+        (
           callData: [34, 6, ...compactVec('t1'), ...compactVec('铁杆粉丝')],
           action: 'update_creator_tier_name',
         ),
@@ -3280,95 +3272,8 @@ void _registerDecoder() {
         final decoded = PayloadDecoder.decode(
             hexOf(withSigningTail(item.callData)),
             network: ChainRegistry.defaultNetwork);
-        expect(decoded?.action, item.action, reason: item.action);
+        expect(decoded, isNull, reason: item.action);
       }
-    });
-
-    test(
-      'rejects malformed SquarePost wallet calls instead of changing route',
-      () {
-        const creatorCid = 'CN220-CTZN2-198805200-2026';
-        final issuerPlanMismatch = [
-          34,
-          1,
-          0, // 平台发行方 / Platform issuer
-          1, // 创作者套餐 / Creator plan
-          ...compactVec('t1'),
-          0,
-          ...u128LeForTest(BigInt.one),
-        ];
-        final duplicatePeriod = [
-          34,
-          3,
-          ...compactU32(1),
-          ...compactVec('t1'),
-          ...compactVec('支持者'),
-          ...compactU32(2),
-          0,
-          ...u128LeForTest(BigInt.one),
-          0,
-          ...u128LeForTest(BigInt.from(2)),
-        ];
-        final emptyReceipt = [
-          34,
-          0,
-          ...compactVec('post-1'),
-          0,
-          ...List<int>.filled(32, 0x11),
-          ...compactU32(0),
-        ];
-        expect(
-          PayloadDecoder.decode(hexOf(withSigningTail(issuerPlanMismatch)),
-              network: ChainRegistry.defaultNetwork),
-          isNull,
-        );
-        expect(
-          PayloadDecoder.decode(hexOf(withSigningTail(duplicatePeriod)),
-              network: ChainRegistry.defaultNetwork),
-          isNull,
-        );
-        expect(
-          PayloadDecoder.decode(hexOf(withSigningTail(emptyReceipt)),
-              network: ChainRegistry.defaultNetwork),
-          isNull,
-        );
-        expect(
-          PayloadDecoder.decode(hexOf([34, 2, 1, ...compactVec(creatorCid)]),
-              network: ChainRegistry.defaultNetwork),
-          isNull,
-          reason: '钱包账户冷签必须携带完整 SigningPayload 尾',
-        );
-      },
-    );
-
-    test('rejects invalid SquarePost platform price proposal payloads', () {
-      const actorCid = 'GD001-SFGQ0-000000001-2026';
-      List<int> call(int level, BigInt price) => <int>[
-            34,
-            5,
-            ...compactVec(actorCid),
-            ...compactVec('GENESIS_PRODUCT_MANAGER'),
-            level,
-            ...u128LeForTest(price),
-          ];
-      expect(
-          PayloadDecoder.decode(hexOf(call(3, BigInt.one)),
-              network: ChainRegistry.defaultNetwork),
-          isNull);
-      expect(
-          PayloadDecoder.decode(hexOf(call(0, BigInt.zero)),
-              network: ChainRegistry.defaultNetwork),
-          isNull);
-      expect(
-        PayloadDecoder.decode(hexOf([...call(2, BigInt.one), 0xff]),
-            network: ChainRegistry.defaultNetwork),
-        isNull,
-      );
-      expect(
-        PayloadDecoder.decode(hexOf(call(2, BigInt.one)..removeLast()),
-            network: ChainRegistry.defaultNetwork),
-        isNull,
-      );
     });
 
     test('decodes personal close action as propose_close_personal', () {

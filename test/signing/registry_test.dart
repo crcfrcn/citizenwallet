@@ -229,10 +229,10 @@ void _registerRegistry() {
         PalletRegistry.identityPallet,
         PalletRegistry.electionVotePallet,
         PalletRegistry.addressPallet,
-        PalletRegistry.squarePallet,
       };
       // 个人治理保留7号，新28／29号来自同一动作注册表。 / Personal governance stays at 7; indices 28/29 come from the same action registry.
-      expect(pallets.length, 17);
+      expect(pallets.length, 16);
+      expect(pallets, isNot(contains(34)));
       expect(pallets, contains(7));
       expect(pallets, containsAll([28, 29]));
     });
@@ -333,22 +333,12 @@ void _registerRegistry() {
       expect(PalletRegistry.removeAddressCall, 4);
     });
 
-    test('SquarePost 全部钱包账户调用 call_index 与 runtime 对齐', () {
-      expect(PalletRegistry.squarePallet, 34);
-      expect(PalletRegistry.publishPostCall, 0);
-      expect(PalletRegistry.subscribeCall, 1);
-      expect(PalletRegistry.cancelSubscriptionCall, 2);
-      expect(PalletRegistry.setCreatorPlansCall, 3);
-      expect(PalletRegistry.changeSubscriptionPlanCall, 4);
-      expect(PalletRegistry.proposeSetPlatformPriceCall, 5);
-      expect(PalletRegistry.updateCreatorTierNameCall, 6);
-      expect(QrActions.publishPost, 0x2200);
-      expect(QrActions.subscribe, 0x2201);
-      expect(QrActions.cancel, 0x2202);
-      expect(QrActions.setCreatorPlans, 0x2203);
-      expect(QrActions.changeSubscriptionPlan, 0x2204);
-      expect(QrActions.proposeSetPlatformPrice, 0x2205);
-      expect(QrActions.updateCreatorTierName, 0x2206);
+    test('Square 退役编号保留空位，链下账号动作仍可用', () {
+      for (var code = 0x2200; code <= 0x2206; code++) {
+        expect(actionKeyByCode.containsKey(code), isFalse);
+        expect(actionLabelForQrAction(code), isNull);
+      }
+      expect(QrActions.squareAccountAction, 9);
     });
   });
 }

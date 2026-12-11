@@ -1302,87 +1302,33 @@ void main() {
       expect(walletManager.signCallCount, 0);
     });
 
-    test('verifyPayload accepts exact SquarePost platform price action', () {
-      const cid = 'GZ018-SFGYR-201206100-2026';
-      final cidBytes = cid.codeUnits;
-      const role = 'GENESIS_PRODUCT_MANAGER';
-      final roleBytes = role.codeUnits;
+    test('verifyPayload rejects retired Square actions and relabeled calls', () {
       final price = List<int>.filled(16, 0)..[0] = 100;
-      final payloadHex = signingPayloadHex(
-        '0x${_toHex([
-              34,
-              5,
-              cidBytes.length << 2,
-              ...cidBytes,
-              roleBytes.length << 2,
-              ...roleBytes,
-              2,
-              ...price
-            ])}',
-      );
-      final request = _buildTestRequest(
-        requestId: 'offline-platform-price',
-        signerPublicKey: signingAccount.accountId,
-        payloadHex: payloadHex,
-        action: QrActions.proposeSetPlatformPrice,
-      );
-
-      final verification = service.verifyPayload(request);
-      expect(verification.status, SignDecisionStatus.normal);
-      expect(verification.actionLabel, '发起平台会员调价提案');
-      expect(verification.decoded!.fields['membership_level'], '薪火会员');
-    });
-
-    test('verifyPayload accepts exact SquarePost Cold subscription action', () {
-      final price = List<int>.filled(16, 0)
-        ..[0] = 0x7c
-        ..[1] = 0x15
-        ..[2] = 0x09;
-      final request = _buildTestRequest(
-        requestId: 'offline-square-subscribe',
-        signerPublicKey: signingAccount.accountId,
-        payloadHex: signingPayloadHex(
-          '0x${_toHex([34, 1, 0, 0, 1, ...price])}',
-        ),
-        action: QrActions.subscribe,
-      );
-
-      final verification = service.verifyPayload(request);
-      expect(verification.status, SignDecisionStatus.normal);
-      expect(verification.actionLabel, '订阅会员');
-      expect(verification.decoded?.fields['issuer'], '平台');
-      expect(verification.decoded?.fields['membership_level'], '民主会员');
-      expect(verification.decoded?.fields['expected_price_fen'], contains('分'));
-    });
-
-    test('verifyPayload rejects platform price payload with mismatched action',
-        () {
-      const cid = 'GZ018-SFGYR-201206100-2026';
-      final cidBytes = cid.codeUnits;
-      const role = 'GENESIS_PRODUCT_MANAGER';
-      final roleBytes = role.codeUnits;
-      final price = List<int>.filled(16, 0)..[0] = 100;
-      final request = _buildTestRequest(
-        requestId: 'offline-platform-price-mismatch',
-        signerPublicKey: signingAccount.accountId,
-        payloadHex: signingPayloadHex(
-          '0x${_toHex([
-                34,
-                5,
-                cidBytes.length << 2,
-                ...cidBytes,
-                roleBytes.length << 2,
-                ...roleBytes,
-                0,
-                ...price
-              ])}',
-        ),
-        action: QrActions.transferWithRemark,
-      );
-
-      final verification = service.verifyPayload(request);
-      expect(verification.status, SignDecisionStatus.reject);
-      expect(verification.rejectReason, contains('不匹配'));
+      final legacyCalls = <int, List<int>>{
+        0x2201: [34, 1, 0, 0, 1, ...price],
+        0x2205: [
+          34,
+          5,
+          ..._scaleString('GZ018-SFGYR-201206100-2026'),
+          ..._scaleString('GENESIS_PRODUCT_MANAGER'),
+          2,
+          ...price,
+        ],
+      };
+      for (final entry in legacyCalls.entries) {
+        for (final action in [entry.key, QrActions.transferWithRemark]) {
+          final request = _buildTestRequest(
+            requestId: 'retired-square-${entry.key}-$action',
+            signerPublicKey: signingAccount.accountId,
+            payloadHex: signingPayloadHex('0x${_toHex(entry.value)}'),
+            action: action,
+          );
+          final verification = service.verifyPayload(request);
+          expect(verification.status, SignDecisionStatus.reject);
+          expect(verification.canSign, isFalse);
+        }
+      }
+      expect(walletManager.signCallCount, 0);
     });
 
     test('verifyPayload 拒绝普通链交易 32 字节 hash-only payload', () {
