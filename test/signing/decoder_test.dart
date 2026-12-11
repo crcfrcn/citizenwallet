@@ -1402,6 +1402,28 @@ void _registerDecoder() {
       );
     });
 
+    test('钱包找回只授权指定登记链的既有服务端账号', () {
+      final account = '0x${'11' * 32}';
+      final payload = <int>[
+        1,
+        ...compactVec('fixture-one'),
+        ...List<int>.filled(32, 0x22),
+        ...compactVec(account),
+        ...compactVec('https://worker.test'),
+        ...u64Le(1700000000000),
+        ...List<int>.filled(32, 0x33),
+      ];
+      final decoded = PayloadDecoder.decode(hexOf(payload),
+          expectedAction: 'mls_device_bind', network: ChainRegistry.defaultNetwork)!;
+      expect(decoded.fields['account_id'], account);
+      expect(decoded.fields['chain_id'], 'fixture-one');
+      expect(decoded.fields['genesis_hash'], '0x${'22' * 32}');
+      expect(decoded.fields['service_origin'], 'https://worker.test');
+      expect(decoded.fields, isNot(contains('binding_revision')));
+      expect(PayloadDecoder.decode(hexOf(payload.take(payload.length - 1).toList()),
+          expectedAction: 'mls_device_bind', network: ChainRegistry.defaultNetwork), isNull);
+    });
+
     test('服务端登记审阅显示完整公民身份及链上换绑回执', () {
       const cid = 'CN220-CTZN2-198805200-2026';
       final account = '0x${'11' * 32}';
