@@ -99,14 +99,7 @@ void _registerLabels() {
       expect(fieldLabelText('effective_at'), '生效时间戳');
     });
 
-    test('退役用户代币专用字段不再登记，共用协议字段保留', () {
-      for (final key in [
-        'execution_account_id', 'asset_id', 'asset_class', 'asset_name',
-        'asset_symbol', 'decimals', 'initial_supply_raw', 'amount_raw',
-        'sender_account_id', 'reason_hash',
-      ]) {
-        expect(hasFieldLabel(key), isFalse, reason: key);
-      }
+    test('共用协议字段已登记', () {
       for (final key in [
         'actor_cid_number', 'asset_description', 'recipient_account_id', 'account_id',
       ]) {

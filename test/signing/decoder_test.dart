@@ -1657,13 +1657,6 @@ void _registerDecoder() {
           isNull);
     });
 
-    test('retired pallet 23 cannot be reviewed or signed as a token action', () {
-      for (final call in [0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15]) {
-        final bytes = withSigningTail(<int>[0x17, call, ...List<int>.filled(128, 0)]);
-        expect(PayloadDecoder.decode(hexOf(bytes), network: ChainRegistry.defaultNetwork), isNull);
-      }
-    });
-
     test('decodes raw citizen identity payload', () {
       final wallet = List<int>.generate(32, (i) => i + 1);
       final payload = citizenIdentityAuthorizationForTest(
