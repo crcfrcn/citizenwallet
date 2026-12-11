@@ -1402,6 +1402,34 @@ void _registerDecoder() {
       );
     });
 
+    test('服务端登记审阅显示完整公民身份及链上换绑回执', () {
+      const cid = 'CN220-CTZN2-198805200-2026';
+      final account = '0x${'11' * 32}';
+      final payload = <int>[
+        0,
+        ...compactVec(cid),
+        ...compactVec('fixture-one'),
+        ...List<int>.filled(32, 0x22),
+        ...compactVec(account),
+        ...compactVec('0x${'ab' * 32}'),
+        ...u64Le(1700000000000),
+        ...List<int>.filled(32, 0x31),
+        ...List<int>.filled(32, 0x32),
+        ...List<int>.filled(32, 0x33),
+      ];
+      final decoded = PayloadDecoder.decode(hexOf(payload),
+          expectedAction: 'mls_device_bind', network: ChainRegistry.defaultNetwork)!;
+      expect(decoded.fields['cid_number'], cid);
+      expect(decoded.fields['chain_id'], 'fixture-one');
+      expect(decoded.fields['genesis_hash'], '0x${'22' * 32}');
+      expect(decoded.fields['transaction_hash'], '0x${'31' * 32}');
+      expect(decoded.fields['block_hash'], '0x${'32' * 32}');
+      expect(decoded.fields['transaction_signer'], '0x${'33' * 32}');
+      expect(decoded.fields, isNot(contains('binding_revision')));
+      expect(PayloadDecoder.decode(hexOf(payload.take(payload.length - 1).toList()),
+          expectedAction: 'mls_device_bind', network: ChainRegistry.defaultNetwork), isNull);
+    });
+
     test('decodes transfer_with_remark (pallet=4 call=0)', () {
       final dest = ReferenceKeyring.sr25519.fromSeed(Uint8List(32));
       dest.cc58Format = 2027;
