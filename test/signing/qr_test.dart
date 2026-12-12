@@ -97,7 +97,7 @@ void _registerQr() {
   test('自助换绑完整授权只做一次GMB+0x11摘要，与App和Runtime原金标相同', () {
     final payload = cidRebindPayload(
       genesisHash: '0x${'22' * 32}',
-      revision: BigInt.from(0x01020304),
+      expiry: BigInt.from(1800000000),
     );
     final body = SignRequestBody.fromHex(
       action: QrActions.cidRebind,
@@ -105,10 +105,10 @@ void _registerQr() {
       payloadHex: '0x${_hexBytes(payload)}',
     );
     final digest = QrSigner.signingBytesFor(body);
-    expect(payload.length, 133);
+    expect(payload.length, 232);
     expect(
       _hexBytes(digest),
-      '4b6fc09ba6ff144008ed1e729f9488cbc8f1c33791f53a8bdbd8645bcf13d77d',
+      'a12eb46011e7685189bb428624e870fc16990881f5a96a8cdf7cd86b2669b23f',
     );
     final registrarAccount = '0x${'11' * 32}';
     final registrarPayload = cidRegistrarRebindPayload(

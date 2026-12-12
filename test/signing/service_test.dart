@@ -194,7 +194,6 @@ void main() {
       'scope': 'citizenapp.contacts.delete.v1',
       'cid_number': 'CN-owner',
       'account_id': account,
-      'bind_rev': 1,
       'batch_id': 'aa' * 16,
       'contacts': [
         {'cid_number': 'CN-a', 'change_version': 1},
@@ -829,7 +828,7 @@ void main() {
         occupy.decoded?.fields['genesis_hash'],
         ChainConstants.genesisHash,
       );
-      expect(occupy.decoded?.fields['expected_binding_revision'], '0');
+      expect(occupy.decoded?.fields['mode'], 'occupy');
       expect(occupy.decoded?.fields['expires_at'], expiresAt.toString());
       expect(occupy.decoded?.fields['backup_accounts'], '$signer / 0x${'55' * 32}');
 
@@ -843,7 +842,7 @@ void main() {
       final rebind = service.verifyPayload(rebindRequest);
       expect(rebind.status, SignDecisionStatus.normal);
       expect(rebind.decoded?.fields['current_account_id'], '0x${'55' * 32}');
-      expect(rebind.decoded?.fields['expected_binding_revision'], '7');
+      expect(rebind.decoded?.fields['expires_at'], expiresAt.toString());
       expect(rebind.decoded?.fields['new_account_id'], signer);
       expect(rebind.decoded?.fields['slot'], '3');
     });
@@ -1104,7 +1103,7 @@ void main() {
       final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90;
       const cid = 'CN220-CTZN2-198805200-2026';
       final signer = signingAccount.accountId;
-      final payload = cidBindingPayload(cid, expiresAt, signer: signer, revision: 7);
+      final payload = cidBindingPayload(cid, expiresAt, signer: signer, addBackups: true);
       final request = _buildTestRequest(
         requestId: 'offline-cid-occupy-sign',
         signerPublicKey: signer,

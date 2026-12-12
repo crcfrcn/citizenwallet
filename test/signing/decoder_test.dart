@@ -52,7 +52,7 @@ String topupText() => [
       '',
     ].join('\n');
 
-// 自助换绑公开合成样本：原账户授权与新账户call9复用同一组CID/revision/期限。 / Self-service binding public synthetic sample: the original account authorization and the new account call9 reuse the same set of CID/revision/term.
+// 自助换绑公开合成样本：原账户授权与新账户call9复用同一组CID/钱包名单/期限。 / Self-service binding public synthetic sample: the original account authorization and the new account call9 reuse the same set of CID/wallet roster/term.
 List<int> _rebindU64(BigInt value) => List<int>.generate(
     8, (i) => ((value >> (8 * i)) & BigInt.from(255)).toInt());
 List<int> _rebindAccount(String value) => [
@@ -65,7 +65,7 @@ Uint8List cidRebindPayload({
       '0x3333333333333333333333333333333333333333333333333333333333333333',
   String newAccountId =
       '0x1111111111111111111111111111111111111111111111111111111111111111',
-  BigInt? revision,
+  BigInt? expiry,
   int slot = 0,
   bool dual = false,
 }) {
@@ -78,12 +78,15 @@ Uint8List cidRebindPayload({
     slot,
     ..._rebindAccount(currentAccountId),
     ..._rebindAccount(newAccountId),
-    ..._rebindU64(revision ?? BigInt.from(7)),
+    for (var index = 0; index < 3; index++) ...[
+      1, ..._rebindAccount(index == slot ? currentAccountId : '0x${(index == 0 ? '44' : index == 1 ? '55' : '66') * 32}'),
+    ],
+    ..._rebindU64(expiry ?? BigInt.from(1800000000)),
   ]);
 }
 
 Uint8List selfRebindCall({
-  BigInt? revision,
+  BigInt? expiry,
   List<int>? signature,
   int slot = 0,
   String? dualTarget,
@@ -96,7 +99,7 @@ Uint8List selfRebindCall({
     ...cid.codeUnits,
     slot,
     if (dualTarget != null) ..._rebindAccount(dualTarget),
-    ..._rebindU64(revision ?? BigInt.from(7)),
+    ..._rebindU64(expiry ?? BigInt.from(1800000000)),
     1,
     1,
     ...signature ?? List<int>.filled(64, 0xab),
@@ -107,7 +110,7 @@ List<int> cidBindingPayload(
   String cid,
   int expiresAt, {
   required String signer,
-  int revision = 0,
+  bool addBackups = false,
   String? genesisHash,
 }) => [
   ..._rebindAccount(genesisHash ?? ChainConstants.genesisHash),
@@ -116,7 +119,7 @@ List<int> cidBindingPayload(
   ...List<int>.filled(32, 0x44),
   ..._rebindAccount(signer),
   ...List<int>.filled(32, 0x55),
-  ..._rebindU64(BigInt.from(revision)),
+  addBackups ? 1 : 0,
   ..._rebindU64(BigInt.from(expiresAt)),
 ];
 
@@ -133,7 +136,9 @@ List<int> cidRegistrarRebindPayload(
   slot,
   ...List<int>.filled(32, 0x55),
   ..._rebindAccount(signer),
-  ..._rebindU64(BigInt.from(7)),
+  for (var index = 0; index < 3; index++) ...[
+    1, ...List<int>.filled(32, index == slot ? 0x55 : index == 0 ? 0x33 : index == 1 ? 0x44 : 0x66),
+  ],
   ..._rebindU64(BigInt.from(expiresAt)),
 ];
 
@@ -156,7 +161,6 @@ void _registerDecoder() {
       'scope': 'citizenapp.contacts.delete.v1',
       'cid_number': 'CN-owner',
       'account_id': account,
-      'bind_rev': 1,
       'batch_id': 'aa' * 16,
       'contacts': [
         {'cid_number': 'CN-a', 'change_version': 1},
@@ -615,22 +619,20 @@ void _registerDecoder() {
     }
   });
 
-  test('自助换绑授权完整解码，摘要/截断/尾随/同账户/非规范CID及非法revision拒绝', () {
+  test('自助换绑授权完整解码，摘要/截断/尾随/同账户/非规范CID及非法截止时间拒绝', () {
     final payload = cidRebindPayload();
     final decoded = PayloadDecoder.decode(hexOf(payload),
         expectedAction: 'cid_rebind', network: ChainRegistry.defaultNetwork)!;
     expect(decoded.fields['current_account_id'], '0x${'33' * 32}');
     expect(decoded.fields['new_account_id'], '0x${'11' * 32}');
-    expect(decoded.fields['expected_binding_revision'], '7');
-    expect(decoded.fields.containsKey('expires_at'), false);
+    expect(decoded.fields['expires_at'], '1800000000');
     for (final bytes in <List<int>>[
       List.filled(32, 0),
       payload.sublist(0, payload.length - 1),
       [...payload, 0],
       [...payload, ...u64Le(1800000000)],
       cidRebindPayload(newAccountId: '0x${'33' * 32}'),
-      cidRebindPayload(revision: BigInt.zero),
-      cidRebindPayload(revision: (BigInt.one << 64) - BigInt.one),
+      cidRebindPayload(expiry: BigInt.zero),
       [...payload.sublist(0, 33), 0x69, 0, ...payload.sublist(34)],
     ]) {
       expect(
@@ -639,13 +641,13 @@ void _registerDecoder() {
               network: ChainRegistry.defaultNetwork),
           isNull);
     }
-    // revision跨过有符号int边界仍完整展示，不溢出或误判为负值。 / The revision crosses the signed int boundary and is still displayed intact, without overflowing or misjudging as negative values.
+    // 截止时间跨过有符号int边界仍完整展示，不溢出或误判为负值。 / The expiry crosses the signed int boundary and is still displayed intact, without overflowing or misjudging as negative values.
     final large = (BigInt.one << 63) + BigInt.one;
     expect(
-        PayloadDecoder.decode(hexOf(cidRebindPayload(revision: large)),
+        PayloadDecoder.decode(hexOf(cidRebindPayload(expiry: large)),
                 expectedAction: 'cid_rebind',
                 network: ChainRegistry.defaultNetwork)!
-            .fields['expected_binding_revision'],
+            .fields['expires_at'],
         large.toString());
   });
 
@@ -656,14 +658,14 @@ void _registerDecoder() {
         network: ChainRegistry.defaultNetwork)!;
     expect(decoded.action, 'self_rebind_cid_account_id');
     expect(decoded.fields['cid_number'], 'CN951-CTZN1-539598435-2026');
-    expect(decoded.fields['expected_binding_revision'], '7');
+    expect(decoded.fields['expires_at'], '1800000000');
     expect(decoded.fields['slot'], '1');
     for (final bad in <List<int>>[
       call,
       payload.sublist(0, payload.length - 1),
       [...payload, 0],
       withSigningTail(selfRebindCall(signature: List.filled(63, 0xab))),
-      withSigningTail(selfRebindCall(revision: BigInt.zero)),
+      withSigningTail(selfRebindCall(expiry: BigInt.zero)),
       withSigningTail([...call, 0]),
     ]) {
       expect(
@@ -1427,7 +1429,6 @@ void _registerDecoder() {
       expect(decoded.fields['chain_id'], 'fixture-one');
       expect(decoded.fields['genesis_hash'], '0x${'22' * 32}');
       expect(decoded.fields['service_origin'], 'https://worker.test');
-      expect(decoded.fields, isNot(contains('binding_revision')));
       expect(
           PayloadDecoder.decode(
               hexOf(payload.take(payload.length - 1).toList()),
@@ -1463,7 +1464,6 @@ void _registerDecoder() {
       expect(decoded.fields['transaction_hash'], '0x${'31' * 32}');
       expect(decoded.fields['block_hash'], '0x${'32' * 32}');
       expect(decoded.fields['transaction_signer'], '0x${'33' * 32}');
-      expect(decoded.fields, isNot(contains('binding_revision')));
       expect(
           PayloadDecoder.decode(
               hexOf(payload.take(payload.length - 1).toList()),
@@ -1839,100 +1839,18 @@ void _registerDecoder() {
       },
     );
 
-    test('严格解码首次绑定/换绑授权模板并原位填入账户', () {
-      const cid = 'CTZN-430100-0001';
-      final occupyTemplate = Uint8List.fromList([
-        ...List<int>.filled(32, 0x44),
-        ...compactVec(cid),
-        ...List<int>.filled(32, 0),
-        ...u64Le(0),
-        ...u64Le(1800000000),
-      ]);
-      final occupy = PayloadDecoder.readCidOccupyAuthorizationTemplate(
-        occupyTemplate,
-      );
-      expect(occupy?.cidNumber, cid);
-      expect(occupy?.expectedBindingRevision, 0);
-      expect(occupy?.expiresAt, 1800000000);
-      final selectedAccount = Uint8List.fromList(List<int>.filled(32, 0xaa));
-      final materialized = occupy?.materialize(selectedAccount);
-      expect(materialized, isNotNull);
-      expect(
-        materialized!.sublist(
-          32 + compactVec(cid).length,
-          32 + compactVec(cid).length + 32,
-        ),
-        selectedAccount,
-      );
-
-      final rebindTemplate = Uint8List.fromList([
-        ...List<int>.filled(32, 0x44),
-        ...compactVec(cid),
-        ...List<int>.filled(32, 0x55),
-        ...List<int>.filled(32, 0),
-        ...u64Le(7),
-        ...u64Le(1800000000),
-      ]);
-      final rebind = PayloadDecoder.readCidRebindAuthorizationTemplate(
-        rebindTemplate,
-      );
-      expect(rebind?.currentAccountId, '0x${'55' * 32}');
-      expect(rebind?.expectedBindingRevision, 7);
-      expect(rebind?.materialize(selectedAccount), isNotNull);
-      expect(
-        rebind?.materialize(Uint8List.fromList(List<int>.filled(32, 0x55))),
-        isNull,
-      );
-
-      // 非零账户槽、尾字节和错误 revision 都必须 fail-closed。 / Non-zero account slots, tail bytes and error revision must fail-closed.
-      final nonZeroSlot = Uint8List.fromList(occupyTemplate)
-        ..[32 + compactVec(cid).length] = 1;
-      expect(
-        PayloadDecoder.readCidOccupyAuthorizationTemplate(nonZeroSlot),
-        isNull,
-      );
-      expect(
-        PayloadDecoder.readCidOccupyAuthorizationTemplate(
-          Uint8List.fromList([...occupyTemplate, 0xff]),
-        ),
-        isNull,
-      );
-      final zeroRevisionRebind = Uint8List.fromList(rebindTemplate);
-      final revisionOffset = 32 + compactVec(cid).length + 32 + 32;
-      zeroRevisionRebind.setRange(
-        revisionOffset,
-        revisionOffset + 8,
-        List<int>.filled(8, 0),
-      );
-      expect(
-        PayloadDecoder.readCidRebindAuthorizationTemplate(zeroRevisionRebind),
-        isNull,
-      );
-
-      // CID 最大 32 字节，只允许单字节 Compact(mode 0)；等值的 mode 1 / CID up to 32 bytes, only single-byte Compact(mode 0); equivalent mode 1
-      // 非规范编码也必须拒绝，避免同一授权语义出现多种可签字节。 / Non-standard coding must also be rejected to avoid multiple signature sections in the same authorization semantics.
-      final nonCanonicalCompact = Uint8List.fromList([
-        ...occupyTemplate.sublist(0, 32),
-        (cid.length << 2) | 1,
-        0,
-        ...occupyTemplate.sublist(33),
-      ]);
-      expect(
-        PayloadDecoder.readCidOccupyAuthorizationTemplate(nonCanonicalCompact),
-        isNull,
-      );
-      final nonCanonicalRebindCompact = Uint8List.fromList([
-        ...rebindTemplate.sublist(0, 32),
-        (cid.length << 2) | 1,
-        0,
-        ...rebindTemplate.sublist(33),
-      ]);
-      expect(
-        PayloadDecoder.readCidRebindAuthorizationTemplate(
-          nonCanonicalRebindCompact,
-        ),
-        isNull,
-      );
+    test('登记局授权保留完整名单及签名字节', () {
+      const cid = 'CN220-CTZN2-198805200-2026';
+      final signer = '0x${'aa' * 32}';
+      final account = Uint8List.fromList(List<int>.filled(32, 0xaa));
+      final occupy = Uint8List.fromList(cidBindingPayload(cid, 1800000000, signer: signer));
+      final rebind = Uint8List.fromList(cidRegistrarRebindPayload(cid, 1800000000, signer: signer, slot: 2));
+      expect(PayloadDecoder.readCidOccupyAuthorizationTemplate(occupy)?.materialize(account), occupy);
+      final decoded = PayloadDecoder.readCidRebindAuthorizationTemplate(rebind);
+      expect(decoded?.materialize(account), rebind);
+      expect(decoded?.currentAccountId, '0x${'55' * 32}');
+      expect(decoded?.materialize(Uint8List(32)), isNull);
+      expect(PayloadDecoder.readCidRebindAuthorizationTemplate(Uint8List.fromList([...rebind, 0])), isNull);
     });
 
     test('decodes occupy_cid raw call data (pallet=10 call=6, 占即绑)', () {
@@ -1961,7 +1879,6 @@ void _registerDecoder() {
       expect(decoded.fields['actor_cid_number'], registryActorCid);
       expect(decoded.fields['cid_number'], 'CTZN-430100-0001');
       expect(decoded.fields['account_id'], '0x${hexLower(accountId)}');
-      expect(decoded.fields['expected_binding_revision'], '0');
       expect(decoded.fields['expires_at'], '1800000000');
       expect(decoded.reviewFields['account_id'], '0x${hexLower(accountId)}');
       expect(decoded.summary, contains('CTZN-430100-0001'));
@@ -2033,9 +1950,9 @@ void _registerDecoder() {
     });
 
     test(
-      'decodes admin_rebind_cid_account_id and rejects obsolete call 5 layout',
+      'decodes registrar_rebind_cid and rejects obsolete call 5 layout',
       () {
-        // 链上 call 7 = admin_rebind_cid_account_id；已删除的旧批量绑定调用不得恢复。 / On-chain call 7 = admin_rebind_cid_account_id; deleted old batch binding calls cannot be restored.
+        // 链上 call 7 = registrar_rebind_cid；已删除的旧批量绑定调用不得恢复。 / On-chain call 7 = registrar_rebind_cid; deleted old batch binding calls cannot be restored.
         // CID 后的槽位为第二副账户。 / Slot after the CID selects the second backup.
         final accountId = List<int>.filled(32, 0x11);
         final signature = List<int>.filled(64, 0xdd);
@@ -2047,7 +1964,6 @@ void _registerDecoder() {
           ...compactVec('CTZN-430100-0001'),
           2,
           ...accountId,
-          ...u64Le(7),
           ...u64Le(1800000000),
           ...compactU32(64),
           ...signature,
@@ -2055,12 +1971,11 @@ void _registerDecoder() {
         final decoded = PayloadDecoder.decode(
             hexOf(withSigningTail(rebindCall)),
             network: ChainRegistry.defaultNetwork);
-        expect(decoded?.action, 'admin_rebind_cid_account_id');
+        expect(decoded?.action, 'registrar_rebind_cid');
         expect(decoded?.fields['actor_cid_number'], registryActorCid);
         expect(decoded?.fields['cid_number'], 'CTZN-430100-0001');
         expect(decoded?.fields['new_account_id'], '0x${hexLower(accountId)}');
         expect(decoded?.fields['slot'], '3');
-        expect(decoded?.fields['expected_binding_revision'], '7');
         expect(decoded?.fields['expires_at'], '1800000000');
 
         // 旧省份快照布局不是当前 self_occupy_cid 的单 CID 参数，必须继续拒绝。 / The snapshot layout of the old province is not a single CID parameter of the current self_occupy_cid and must continue to be rejected.
