@@ -1386,45 +1386,6 @@ void _registerDecoder() {
       );
     });
 
-    test('默认账户切换只在明确动作下严格解码完整账户顺序', () {
-      final payload = <int>[
-        ...List<int>.filled(32, 0x11),
-        ...List<int>.filled(32, 0xaa),
-        ...compactU32(3),
-        ...List<int>.filled(32, 0xbb),
-        ...List<int>.filled(32, 0xaa),
-        ...List<int>.filled(32, 0xcc),
-        ...u64Le(1900000000),
-        ...List<int>.filled(16, 0xdd),
-      ];
-
-      final decoded = PayloadDecoder.decode(hexOf(payload),
-          expectedAction: 'switch_default_account',
-          network: ChainRegistry.defaultNetwork);
-
-      expect(decoded?.action, 'switch_default_account');
-      expect(decoded?.fields['genesis_hash'], '0x${'11' * 32}');
-      expect(decoded?.fields['current_default_account_id'], '0x${'aa' * 32}');
-      expect(decoded?.fields['new_default_account_id'], '0x${'bb' * 32}');
-      expect(decoded?.fields['account_count'], '3');
-      expect(decoded?.fields['expires_at'], '1900000000');
-      expect(
-        PayloadDecoder.decode(hexOf(payload),
-            network: ChainRegistry.defaultNetwork),
-        isNull,
-        reason: '无 QR 动作上下文时禁止按结构猜测本机授权',
-      );
-
-      final duplicate = List<int>.from(payload)
-        ..setRange(64 + 1 + 64, 64 + 1 + 96, List<int>.filled(32, 0xaa));
-      expect(
-        PayloadDecoder.decode(hexOf(duplicate),
-            expectedAction: 'switch_default_account',
-            network: ChainRegistry.defaultNetwork),
-        isNull,
-      );
-    });
-
     test('MLS设备登记只接受动作13下的规范32字节公钥和完整载荷', () {
       const cid = 'CN220-CTZN2-198805200-2026';
       final accountId = '0x${'11' * 32}';

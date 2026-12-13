@@ -791,25 +791,8 @@ void _registerDomain() {
       expect(actual.toList(), isNot(body.payloadBytes.toList()));
     });
 
-    test('OP_SIGN_SWITCH_DEFAULT_ACCOUNT 走 signingBytesFor 产出链端金标摘要', () {
-      final vector = vectorNamed('OP_SIGN_SWITCH_DEFAULT_ACCOUNT');
-      expect(
-        vector,
-        isNotNull,
-        reason: '真源缺少 OP_SIGN_SWITCH_DEFAULT_ACCOUNT 向量',
-      );
-      final body = SignRequestBody.fromHex(
-        action: QrActions.switchDefaultAccount,
-        signerPublicKeyHex: _testSignerPublicKeyHex,
-        payloadHex: '0x${vector!['scale_payload_hex']}',
-      );
-
-      final actual = QrSigner.signingBytesFor(body);
-
-      expect(
-        _bytesToHex(actual),
-        (vector['message_hex'] as String).toLowerCase(),
-      );
+    test('已停用的钱包排序动作编号不能进入签名审阅', () {
+      expect(QrActions.actionKeyForCode(12), isNull);
     });
 
     test('OP_SIGN_SQUARE_ACTION 走 signingBytesFor 产出链端金标摘要', () {
@@ -863,7 +846,6 @@ void _registerDomain() {
       expect(vectorNamed('OP_SIGN_CITIZEN_IDENTITY')?['op_tag'], '0x10');
       expect(vectorNamed('cid_occupy')?['op_tag'], '0x12');
       expect(vectorNamed('cid_registrar_rebind')?['op_tag'], '0x1f');
-      expect(vectorNamed('OP_SIGN_SWITCH_DEFAULT_ACCOUNT')?['op_tag'], '0x21');
       expect(vectorNamed('OP_SIGN_SQUARE_ACTION')?['op_tag'], '0x1d');
       expect(vectorNamed('OP_SIGN_MLS_DEVICE_BIND')?['op_tag'], '0x1c');
       expect(vectorNamed('OP_SIGN_PUBLISH')?['op_tag'], '0x24');

@@ -126,20 +126,6 @@ List<int> _squareAccountActionPayload({
       ..._u64Le(expiresAt * 1000),
     ];
 
-List<int> _switchDefaultAccountPayload({
-  required String currentDefaultAccountId,
-  required int expiresAt,
-}) =>
-    [
-      ..._hexToBytes(ChainConstants.genesisHash),
-      ..._hexToBytes(currentDefaultAccountId),
-      2 << 2,
-      ...List<int>.filled(32, 0x55),
-      ..._hexToBytes(currentDefaultAccountId),
-      ..._u64Le(expiresAt),
-      ...List<int>.filled(16, 0x66),
-    ];
-
 /// 中文注释：公民服务端独立动作在产物摘要后追加最终配置摘要； / Chinese annotation: CitizenServe independent action adds the final configuration summary after the artifacts summary;
 /// 其它产品仍使用原 SCALE 发布布局和相同发布签名域。 / Other products still use the original SCALE release layout and the same release signature domain.
 List<int> _publishAuthorizationPayload({
@@ -869,54 +855,6 @@ void main() {
         expiresAt: now + 90,
       );
       expect(service.verifyPayload(legacy).status, SignDecisionStatus.reject);
-    });
-
-    test('默认账户切换只接受原默认冷账户和一致期限，并使用 0x21 出签', () async {
-      final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90;
-      final payload = _switchDefaultAccountPayload(
-        currentDefaultAccountId: signingAccount.accountId,
-        expiresAt: expiresAt,
-      );
-      final request = _buildTestRequest(
-        requestId: 'offline-switch-default-account',
-        signerPublicKey: signingAccount.accountId,
-        payloadHex: '0x${_toHex(payload)}',
-        action: QrActions.switchDefaultAccount,
-        expiresAt: expiresAt,
-      );
-
-      final verification = service.verifyPayload(request);
-      expect(verification.status, SignDecisionStatus.normal);
-      expect(verification.actionLabel, '切换默认账户');
-      expect(
-        verification.decoded?.fields['current_default_account_id'],
-        signingAccount.accountId,
-      );
-
-      final response = await service.signParsedRequest(
-        accountId: signingAccount.accountId,
-        request: request,
-      );
-      expect(
-        _verifySr25519(
-          signerPublicKeyHex: response.body.signerPublicKeyHex,
-          message: _messageForRequest(request),
-          signatureHex: response.body.signatureHex,
-        ),
-        isTrue,
-      );
-
-      final mismatchedExpiry = _buildTestRequest(
-        requestId: 'offline-switch-default-expiry',
-        signerPublicKey: signingAccount.accountId,
-        payloadHex: '0x${_toHex(payload)}',
-        action: QrActions.switchDefaultAccount,
-        expiresAt: expiresAt + 1,
-      );
-      expect(
-        service.verifyPayload(mismatchedExpiry).status,
-        SignDecisionStatus.reject,
-      );
     });
 
     test('发布授权严格绑定外层期限、使用 0x24 域且同一请求只能签一次', () async {
