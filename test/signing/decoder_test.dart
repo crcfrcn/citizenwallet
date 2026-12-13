@@ -1084,16 +1084,23 @@ void _registerDecoder() {
   test('钱包逐岗回签交给隔离 Runtime 写入四类配置', () {
     final file = File(Platform.environment['INSTITUTION_CONFIGURATION_WALLET_TEST']!);
     final exchange = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-    final key = Uint8List.fromList(List.filled(32, 31));
+    final keys = [31, 31, 32]
+        .map((seed) => Uint8List.fromList(List.filled(32, seed)))
+        .toList();
     try {
-      final account = NativeSr25519.publicKeyOf(key);
-      final accountHex = hexOf(account);
-      expect(accountHex, '0x${exchange['account']}');
+      final requests = (exchange['requests'] as List).cast<Map<String, dynamic>>();
+      expect(requests, hasLength(keys.length));
+      expect(requests.map((item) => item['account']).toSet(), hasLength(2));
       String b64(List<int> bytes) => base64Url.encode(bytes).replaceAll('=', '');
       final service = OfflineSignService();
       final envelope = QrSigner();
       final signatures = <String>[];
-      for (final item in (exchange['requests'] as List).cast<Map<String, dynamic>>()) {
+      for (var index = 0; index < requests.length; index++) {
+        final item = requests[index];
+        final key = keys[index];
+        final account = NativeSr25519.publicKeyOf(key);
+        final accountHex = hexOf(account);
+        expect(accountHex, '0x${item['account']}');
         final raw = QrEnvelope<SignRequestBody>(
           kind: QrKind.signRequest,
           id: QrSigner.generateRequestId(prefix: 'configuration-test-'),
@@ -1113,10 +1120,12 @@ void _registerDecoder() {
         expect(response.id, request.id);
         signatures.add(response.body.signatureHex.substring(2));
       }
-      expect(signatures, hasLength(2));
+      expect(signatures, hasLength(3));
       file.writeAsStringSync(jsonEncode({...exchange, 'signatures': signatures}));
     } finally {
-      key.fillRange(0, key.length, 0);
+      for (final key in keys) {
+        key.fillRange(0, key.length, 0);
+      }
     }
   }, skip: Platform.environment['INSTITUTION_CONFIGURATION_WALLET_TEST'] == null);
 
