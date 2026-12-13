@@ -270,7 +270,10 @@ class QrSigner {
         final action = data is Map<String, dynamic> ? data['a'] : null;
         if (action != QrActions.institutionConfigurationApproval &&
             action != QrActions.publicInstitutionConfiguration &&
-            action != QrActions.privateInstitutionConfiguration) {
+            action != QrActions.privateInstitutionConfiguration &&
+            action != QrActions.institutionAppointmentApproval &&
+            action != QrActions.publicInstitutionAppointment &&
+            action != QrActions.privateInstitutionAppointment) {
           throw const QrSignException(
             QrSignErrorCode.invalidFormat,
             '扫码数据内容超出长度限制',

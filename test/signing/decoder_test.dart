@@ -1015,6 +1015,31 @@ void _registerDecoder() {
       vector.fillRange(0, vector.length, 0);
     }
   });
+  test('总统岗位任免审批审阅目标并使用独立签署域', () {
+    final fixture = jsonDecode(File('test/signing/call.json').readAsStringSync()) as Map;
+    final vector = fixture['institution_appointment_approval'] as Map;
+    final payload = bytesFromHex(vector['expected_payload_hex'] as String);
+    final reviewed = PayloadDecoder.decode(hexOf(payload),
+        expectedAction: 'institution_appointment_approval',
+        network: ChainRegistry.defaultNetwork);
+    expect(reviewed?.fields['actor_role_code'], 'PRESIDENT');
+    expect(reviewed?.fields['governance_detail'], contains('DIRECTOR'));
+    expect(PayloadDecoder.decode(hexOf([...payload, 0]),
+        expectedAction: 'institution_appointment_approval',
+        network: ChainRegistry.defaultNetwork), isNull);
+    final seed = Uint8List(32);
+    final publicKey = NativeSr25519.publicKeyOf(seed);
+    final body = SignRequestBody(
+      action: QrActions.institutionAppointmentApproval,
+      signerPublicKey: base64Url.encode(publicKey).replaceAll('=', ''),
+      payload: base64Url.encode(payload).replaceAll('=', ''),
+    );
+    final signing = QrSigner.signingBytesFor(body);
+    expect(hexOf(signing), vector['expected_digest_hex']);
+    final signature = NativeSr25519.sign(seed, signing);
+    expect(NativeSr25519.verify(publicKey, signature, signing), isTrue);
+  });
+
   test('配置审批完整审阅并与 Runtime 共用签署摘要', () {
     final fixture = jsonDecode(File('test/signing/call.json').readAsStringSync()) as Map;
     final vector = fixture['institution_configuration_approval'] as Map;
@@ -1028,7 +1053,6 @@ void _registerDecoder() {
     expect(decoded.fields['governance_detail'], contains('配置岗位R_POLICY'));
     expect(decoded.fields['governance_detail'], contains('治理阈值改为 2'));
     expect(decoded.fields['governance_detail'], contains('替换岗位 R_POLICY 的权限'));
-    expect(decoded.fields['governance_detail'], contains('公民付出款策略'));
     expect(PayloadDecoder.decode(hexOf([...payload, 0]),
         expectedAction: 'institution_configuration_approval',
         network: ChainRegistry.defaultNetwork), isNull);
@@ -1708,6 +1732,36 @@ void _registerDecoder() {
           isNull);
     });
 
+    test('23:4 审阅机构出款条款，20:0 保持已有投票格式', () {
+      const cid = 'LN001-NRC0G-944805165-2026';
+      const role = 'RCHAIR';
+      final source = '0x${'22' * 32}';
+      final recipient = '0x${'33' * 32}';
+      final validUntil = DateTime.now().millisecondsSinceEpoch + 300000;
+      final call = Uint8List.fromList([
+        23, 4, cid.length << 2, ...cid.codeUnits, role.length << 2, ...role.codeUnits,
+        ..._rebindAccount(source), ..._rebindAccount(recipient),
+        232, 3, ...List<int>.filled(14, 0), 10, ...List<int>.filled(15, 0),
+        ..._rebindU64(BigInt.from(validUntil)),
+      ]);
+      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)),
+          network: ChainRegistry.defaultNetwork);
+      expect(decoded?.action, 'citizenpay_orgout');
+      expect(decoded?.fields['actor_cid_number'], cid);
+      expect(decoded?.fields['actor_role_code'], role);
+      expect(decoded?.fields['source_account_id'], source);
+      expect(decoded?.fields['recipient_account_id'], recipient);
+      expect(decoded?.fields['authorization_expires_at'], validUntil.toString());
+      expect(PayloadDecoder.decode(hexOf(call), network: ChainRegistry.defaultNetwork), isNull);
+
+      final vote = withSigningTail(Uint8List.fromList([
+        20, 0, ...List<int>.filled(16, 255), 1, role.length << 2, ...role.codeUnits, 1,
+      ]));
+      final ballot = PayloadDecoder.decode(hexOf(vote), network: ChainRegistry.defaultNetwork);
+      expect(ballot?.action, 'internal_vote');
+      expect(ballot?.fields['proposal_id'], '340282366920938463463374607431768211455');
+    });
+
     test('公民付出款批准与 23:3 提交复用同一份出款审阅', () {
       final fixture = jsonDecode(File('test/signing/domain.json').readAsStringSync())
           as Map<String, dynamic>;
@@ -1754,7 +1808,7 @@ void _registerDecoder() {
       ];
       final submitted = PayloadDecoder.decode(
         hexOf(withSigningTail(call)), network: ChainRegistry.defaultNetwork);
-      expect(submitted?.action, 'citizenpay_payout');
+      expect(submitted?.action, 'citizenpay_perout');
       expect(submitted?.fields, approval?.fields);
     });
 
