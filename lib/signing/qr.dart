@@ -220,6 +220,7 @@ typedef SignResponseEnvelope = QrEnvelope<SignResponseBody>;
 
 class QrSigner {
   static const int maxPayloadChars = 32768;
+  static const int _configurationPayloadChars = 2 * 1024 * 1024;
 
   /// 链上中国岗位人员确认动作;与 primitives::sign::OP_SIGN_ONCHINA_CONFIRM 同值。 / The confirmation action of Chinese positions on the chain; the same value as primitives::sign::OP_SIGN_ONCHINA_CONFIRM.
 
@@ -245,7 +246,7 @@ class QrSigner {
 
   /// 解析 sign_request envelope(CitizenWallet 公民钱包从 CitizenApp 扫到的内容)。 / Parse sign_request envelope (CitizenWallet CitizenWallet scans from CitizenApp).
   SignRequestEnvelope parseRequest(String raw) {
-    if (raw.isEmpty || raw.length > maxPayloadChars) {
+    if (raw.isEmpty || raw.length > _configurationPayloadChars) {
       throw const QrSignException(
         QrSignErrorCode.invalidFormat,
         '扫码数据格式错误:内容为空或超出长度限制',
@@ -263,6 +264,18 @@ class QrSigner {
           QrSignErrorCode.invalidField,
           '二维码类型不是签名请求',
         );
+      }
+      if (raw.length > maxPayloadChars) {
+        final data = decoded['b'];
+        final action = data is Map<String, dynamic> ? data['a'] : null;
+        if (action != QrActions.institutionConfigurationApproval &&
+            action != QrActions.publicInstitutionConfiguration &&
+            action != QrActions.privateInstitutionConfiguration) {
+          throw const QrSignException(
+            QrSignErrorCode.invalidFormat,
+            '扫码数据内容超出长度限制',
+          );
+        }
       }
       env = QrEnvelope.fromJson(decoded);
     } on QrSignException {

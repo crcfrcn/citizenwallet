@@ -209,10 +209,11 @@ void _registerLabels() {
 // 验证链上pallet与call索引以及现行统一交易入口。 / Verify the pallet and call index on the chain and the current unified transaction entrance.
 
 void _registerRegistry() {
-  test('公私机构政策采用追加call11且不复用退役10', () {
-    expect(PalletRegistry.proposeInstitutionPolicyCall, 11);
-    expect(QrActions.publicInstitutionPolicy, 0x1e0b);
-    expect(QrActions.privateInstitutionPolicy, 0x1f0b);
+  test('公私机构配置使用调用14及逐岗审批动作23', () {
+    expect(PalletRegistry.configureInstitutionCall, 14);
+    expect(QrActions.publicInstitutionConfiguration, 0x1e0e);
+    expect(QrActions.privateInstitutionConfiguration, 0x1f0e);
+    expect(QrActions.institutionConfigurationApproval, 23);
   });
   group('PalletRegistry', () {
     // PalletRegistry 只登记 pallet/call 索引,放行由 decoder 两色识别决定。 / PalletRegistry only registers the pallet/call index, and the release is determined by the two-color identification of the decoder.

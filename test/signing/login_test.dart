@@ -21,11 +21,11 @@ String _loginRaw(String id, {int? expiresAt}) {
 }
 
 void main() {
-  test('所有临时签名共用300秒上限及过期边界', () {
+  test('所有临时签名共用600秒上限及过期边界', () {
     const now = 1800000000;
-    expect(maxQrRequestLifetimeSeconds, 300);
-    expect(isQrRequestExpiryValid(now + 300, now), true);
-    expect(isQrRequestExpiryValid(now + 301, now), false);
+    expect(maxQrRequestLifetimeSeconds, 600);
+    expect(isQrRequestExpiryValid(now + 600, now), true);
+    expect(isQrRequestExpiryValid(now + 601, now), false);
     expect(isQrRequestExpiryValid(now, now), false);
     expect(isQrRequestExpiryValid(now - 1, now), false);
   });

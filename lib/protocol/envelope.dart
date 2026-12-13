@@ -8,7 +8,7 @@ import 'package:citizenwallet/protocol/qr_bodies.g.dart';
 import 'package:citizenwallet/protocol/qr.dart';
 import 'package:citizenwallet/protocol/sign.dart';
 
-/// 临时签名请求统一使用300秒上限，供登录、离线签名和MLS绑定共用。 / Temporary signature requests use a unified upper limit of 300 seconds for login, offline signature and MLS binding.
+/// 登录、离线签名和 MLS 绑定共用协议的临时签名期限。 / Login, offline signing and MLS binding share the protocol signing window.
 
 bool isQrRequestExpiryValid(int expiresAt, int nowSeconds) =>
     expiresAt > nowSeconds &&

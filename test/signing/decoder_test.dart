@@ -1,6 +1,7 @@
 import 'package:citizenwallet/main.dart' show CitizenWalletApp;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:citizenwallet/signing/labels.dart' show hasFieldLabel;
+import 'package:citizen_protocol/review.dart' as protocol;
 // 验证载荷解码、权限审阅及SCALE边界。 / Verify load decoding, permission review and SCALE boundary.
 
 import 'dart:convert';
@@ -13,6 +14,7 @@ import 'package:citizenwallet/protocol/sign.dart';
 import 'package:citizenwallet/signing/decoder.dart';
 import 'package:citizenwallet/signing/permission.dart';
 import 'package:citizenwallet/signing/registry.dart';
+import 'package:citizenwallet/signing/qr.dart' show QrSigner;
 import 'package:citizenwallet/signing/service.dart';
 import 'package:citizenwallet/wallet/sr25519.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -544,7 +546,7 @@ void _registerDecoder() {
     }
   });
 
-  test('删除的机构钱包call10、治理钱包枚举、登记钱包维护和动作21均拒签', () {
+  test('删除的机构钱包调用和载荷均拒签', () {
     final old =
         readRolePermissionFixture()['rejected_legacy'] as Map<String, dynamic>;
     final cid = old['cid_number'] as String;
@@ -555,7 +557,7 @@ void _registerDecoder() {
             expectedAction: 'institution_wallet_accept',
             network: ChainRegistry.defaultNetwork),
         isNull);
-    expect(QrActions.actionKeyForCode(21), isNull);
+    expect(QrActions.actionKeyForCode(21), 'citizen_real_name');
     final request = QrEnvelope<SignRequestBody>(
       kind: QrKind.signRequest,
       id: 'rejected-institution-wallet-21',
@@ -939,7 +941,7 @@ void _registerDecoder() {
             as Map<String, dynamic>;
     final names = <String>{
       for (final kind in ['public', 'private'])
-        'propose_${kind}_institution_policy',
+        'configure_${kind}_institution_policy',
       for (final kind in ['public', 'private'])
         'configure_${kind}_institution_role',
       for (final kind in ['public', 'private'])
@@ -959,17 +961,15 @@ void _registerDecoder() {
       expect(
           decoded!.action,
           name.startsWith('configure_')
-              ? name
-                  .replaceFirst('configure_', 'propose_')
-                  .replaceFirst('_institution_role', '_institution_governance')
+              ? name.replaceFirst(RegExp(r'_(policy|role)$'), '')
               : name);
       expect(
           decoded.fields['cid_number'], (row['fields'] as Map)['cid_number']);
-      if (row['call_index'] == 11) {
+      if (name.endsWith('_policy')) {
         expect(decoded.fields['governance_detail'], contains('multisig'));
-        expect(decoded.fields['governance_detail'], contains('共同阈值改为2'));
+        expect(decoded.fields['governance_detail'], contains('治理阈值改为 2'));
         expect(decoded.fields['expected_state_hash'], contains('09' * 32));
-        expect(decoded.fields['proposer_role_code'], 'R_GOV');
+        expect(decoded.fields['actor_role_code'], 'LR');
       } else if (name.startsWith('configure_')) {
         expect(decoded.fields['governance_detail'], contains('配置岗位R_POLICY'));
         expect(decoded.fields['governance_detail'], contains('有任期'));
@@ -1015,39 +1015,90 @@ void _registerDecoder() {
       vector.fillRange(0, vector.length, 0);
     }
   });
-  test('政策拒绝空权限、零阈值、错误操作和动作混淆', () {
-    final cid = 'LN001-CGOV0-944805165-2026';
-    List<int> policy(
-            {int operation = 0, int threshold = 2, bool empty = false}) =>
-        [
-          30,
-          11,
-          ...compactVec(cid),
-          4,
-          ...compactVec('R_POLICY'),
-          if (empty)
-            0
-          else ...[4, ...compactVec('multisig'), ...u32Le(0), operation],
-          1,
-          ...u32Le(threshold),
-          ...compactVec('R_GOV'),
-          ...List<int>.filled(32, 9)
-        ];
-    for (final call in [
-      policy(empty: true),
-      policy(threshold: 0),
-      policy(operation: 2)
-    ]) {
-      expect(
-          PayloadDecoder.decode(hexOf(withSigningTail(call)),
-              network: ChainRegistry.defaultNetwork),
-          isNull);
+  test('配置审批完整审阅并与 Runtime 共用签署摘要', () {
+    final fixture = jsonDecode(File('test/signing/call.json').readAsStringSync()) as Map;
+    final vector = fixture['institution_configuration_approval'] as Map;
+    final payload = bytesFromHex(vector['expected_payload_hex'] as String);
+    final decoded = PayloadDecoder.decode(hexOf(payload),
+        expectedAction: 'institution_configuration_approval',
+        network: ChainRegistry.defaultNetwork);
+    expect(decoded, isNotNull);
+    expect(decoded!.fields['actor_role_code'], 'LR');
+    expect(decoded.fields['signing_person_cid'], 'CN220-CTZN2-198805200-2026');
+    expect(decoded.fields['governance_detail'], contains('配置岗位R_POLICY'));
+    expect(decoded.fields['governance_detail'], contains('治理阈值改为 2'));
+    expect(decoded.fields['governance_detail'], contains('替换岗位 R_POLICY 的权限'));
+    expect(decoded.fields['governance_detail'], contains('公民付出款策略'));
+    expect(PayloadDecoder.decode(hexOf([...payload, 0]),
+        expectedAction: 'institution_configuration_approval',
+        network: ChainRegistry.defaultNetwork), isNull);
+    expect(PayloadDecoder.decode(hexOf(payload.sublist(0, payload.length - 1)),
+        expectedAction: 'institution_configuration_approval',
+        network: ChainRegistry.defaultNetwork), isNull);
+
+    final vectorSeed = Uint8List(32);
+    final publicKey = NativeSr25519.publicKeyOf(vectorSeed);
+    final body = SignRequestBody(
+      action: QrActions.institutionConfigurationApproval,
+      signerPublicKey: base64Url.encode(publicKey).replaceAll('=', ''),
+      payload: base64Url.encode(payload).replaceAll('=', ''),
+    );
+    final review = protocol.QrReviewService(context: walletReviewContext()).verifyPayload(
+      protocol.SignReviewRequest(action: body.action, payloadBytes: body.payloadBytes,
+        signerAccountId: body.signerPublicKeyHex,
+        expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 120),
+    );
+    expect(review.status, SignDecisionStatus.normal);
+    final signing = QrSigner.signingBytesFor(body);
+    expect(hexOf(signing), vector['expected_digest_hex']);
+    final proof = NativeSr25519.sign(vectorSeed, signing);
+    expect(NativeSr25519.verify(publicKey, proof, signing), isTrue);
+    final altered = Uint8List.fromList(signing)..[0] ^= 1;
+    expect(NativeSr25519.verify(publicKey, proof, altered), isFalse);
+  });
+
+  test('钱包逐岗回签交给隔离 Runtime 写入四类配置', () {
+    final file = File(Platform.environment['INSTITUTION_CONFIGURATION_WALLET_TEST']!);
+    final exchange = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+    final key = Uint8List.fromList(List.filled(32, 31));
+    try {
+      final account = NativeSr25519.publicKeyOf(key);
+      final accountHex = hexOf(account);
+      expect(accountHex, '0x${exchange['account']}');
+      String b64(List<int> bytes) => base64Url.encode(bytes).replaceAll('=', '');
+      final service = OfflineSignService();
+      final envelope = QrSigner();
+      final signatures = <String>[];
+      for (final item in (exchange['requests'] as List).cast<Map<String, dynamic>>()) {
+        final raw = QrEnvelope<SignRequestBody>(
+          kind: QrKind.signRequest,
+          id: QrSigner.generateRequestId(prefix: 'configuration-test-'),
+          expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 120,
+          body: SignRequestBody(
+            action: QrActions.institutionConfigurationApproval,
+            signerPublicKey: b64(account),
+            payload: b64(bytesFromHex('0x${item['payload']}')),
+          ),
+        ).toRawJson();
+        final request = service.parseRequest(raw);
+        final review = service.verifyPayload(request, accountId: accountHex);
+        expect(review.status, SignDecisionStatus.normal, reason: review.rejectReason);
+        expect(review.decoded?.fields['actor_role_code'], item['roleCode']);
+        final signature = NativeSr25519.sign(key, QrSigner.signingBytesFor(request.body));
+        final response = envelope.buildResponse(request: request, signatureHex: hexOf(signature));
+        expect(response.id, request.id);
+        signatures.add(response.body.signatureHex.substring(2));
+      }
+      expect(signatures, hasLength(2));
+      file.writeAsStringSync(jsonEncode({...exchange, 'signatures': signatures}));
+    } finally {
+      key.fillRange(0, key.length, 0);
     }
-    expect(
-        PayloadDecoder.decode(hexOf(withSigningTail(policy())),
-            expectedAction: 'propose_private_institution_policy',
-            network: ChainRegistry.defaultNetwork),
-        isNull);
+  }, skip: Platform.environment['INSTITUTION_CONFIGURATION_WALLET_TEST'] == null);
+
+  test('退役机构配置调用无法审阅', () {
+    final call = [30, 11, ...compactVec('LN001-CGOV0-944805165-2026'), ...List.filled(40, 0)];
+    expect(PayloadDecoder.decode(hexOf(withSigningTail(call)), network: ChainRegistry.defaultNetwork), isNull);
   });
 
   group('PayloadDecoder', () {
@@ -1655,6 +1706,56 @@ void _registerDecoder() {
           PayloadDecoder.decode(hexOf(withSigningTail(trailing)),
               network: ChainRegistry.defaultNetwork),
           isNull);
+    });
+
+    test('公民付出款批准与 23:3 提交复用同一份出款审阅', () {
+      final fixture = jsonDecode(File('test/signing/domain.json').readAsStringSync())
+          as Map<String, dynamic>;
+      final row = (fixture['vectors'] as List).cast<Map<String, dynamic>>()
+          .singleWhere((item) => item['op_tag'] == '0x26');
+      final golden = _hexToBytes(row['scale_payload_hex'] as String);
+      final signer = '0x${'55' * 32}';
+      final digest = protocol.qrSigningBytes(
+        protocol.SignReviewRequest(
+          action: QrActions.citizenPayPayoutApproval, payloadBytes: golden,
+          signerAccountId: signer, expiresAt: null,
+        ),
+        accountId: signer,
+      );
+      expect(hexOf(digest), '0x${row['message_hex']}');
+
+      final current = Uint8List.fromList(golden);
+      current.setRange(0, 32, _rebindAccount(ChainConstants.genesisHash));
+      final expiry = DateTime.now().millisecondsSinceEpoch + 60000;
+      current.setRange(current.length - 40, current.length - 32, _rebindU64(BigInt.from(expiry)));
+      final approval = PayloadDecoder.decode(hexOf(current),
+        expectedAction: 'citizenpay_payout_approval', network: ChainRegistry.defaultNetwork);
+      expect(approval?.fields['source_account_id'], '0x${'22' * 32}');
+      expect(approval?.fields['recipient_account_id'], '0x${'33' * 32}');
+      expect(approval?.fields['max_fee_yuan'], contains('0.10'));
+      final reviewer = protocol.QrReviewService(context: walletReviewContext());
+      protocol.SignReviewRequest approvalRequest(Uint8List payload) =>
+          protocol.SignReviewRequest(action: QrActions.citizenPayPayoutApproval,
+            payloadBytes: payload, signerAccountId: signer, expiresAt: expiry ~/ 1000);
+      expect(reviewer.verifyPayload(approvalRequest(current), accountId: signer).status,
+          protocol.SignDecisionStatus.normal);
+      expect(reviewer.verifyPayload(approvalRequest(current), accountId: '0x${'77' * 32}').status,
+          protocol.SignDecisionStatus.reject);
+      final expired = Uint8List.fromList(current)..setRange(current.length - 40, current.length - 32,
+          _rebindU64(BigInt.from(1)));
+      expect(reviewer.verifyPayload(approvalRequest(expired), accountId: signer).status,
+          protocol.SignDecisionStatus.reject);
+      expect(PayloadDecoder.decode(hexOf([...current, 0]),
+        expectedAction: 'citizenpay_payout_approval', network: ChainRegistry.defaultNetwork), isNull);
+      final call = [
+        23, 3, ...current, 8,
+        ...List.filled(32, 0x55), 1, 1, ...List.filled(64, 0xee),
+        ...List.filled(32, 0x66), 1, 1, ...List.filled(64, 0xef),
+      ];
+      final submitted = PayloadDecoder.decode(
+        hexOf(withSigningTail(call)), network: ChainRegistry.defaultNetwork);
+      expect(submitted?.action, 'citizenpay_payout');
+      expect(submitted?.fields, approval?.fields);
     });
 
     test('公民付严格审阅支付账户与期次类型', () {
@@ -3186,7 +3287,6 @@ void _registerDecoder() {
     List<int> roleCall({
       int pallet = 30,
       bool registration = true,
-      bool initial = true,
       List<String> persons = const [personCid, otherPersonCid],
       int seats = 2,
       int source = 1,
@@ -3197,7 +3297,6 @@ void _registerDecoder() {
       bool term = false,
       int permissionOperation = 0,
       int mutation = 0,
-      int? threshold = 2,
       List<int>? legal,
       bool oldVariant = false,
       bool oldWallet = false,
@@ -3219,7 +3318,7 @@ void _registerDecoder() {
         registration ? 9 : 8,
         ...compactVec(nrcActorCid),
         if (oldVariant) 1,
-        if (initial) ...[
+        if (!registration) ...[
           4,
           mutation,
           ...compactVec('财务岗'),
@@ -3232,7 +3331,6 @@ void _registerDecoder() {
           ...targets,
           0,
         ] else ...[
-          0,
           4,
           ...compactVec('R_EXISTING'),
           ...targets
@@ -3240,11 +3338,7 @@ void _registerDecoder() {
         if (!registration) ...legal ?? [0],
         ...compactVec(registration ? registryActorCid : nrcActorCid),
         ...compactVec('RCHAIR'),
-        if (registration) ...[
-          ...List.filled(32, 0xab),
-          threshold == null ? 0 : 1,
-          if (threshold != null) ...u32Le(threshold),
-        ],
+        if (registration) ...List.filled(32, 0xab),
       ];
     }
 
@@ -3271,16 +3365,19 @@ void _registerDecoder() {
             decoded.fields.containsKey('institution_action_variant'), isFalse);
         expect(decoded.fields.containsKey('wallet_revision'), isFalse);
         final detail = decoded.reviewFields['governance_detail']!;
-        expect(detail, contains('财务岗'));
-        expect(detail, contains('席位2'));
-        expect(detail, contains('res-iss / 业务0 / 发起'));
+        if (registration) {
+          expect(detail, contains('R_EXISTING'));
+        } else {
+          expect(detail, contains('财务岗'));
+          expect(detail, contains('席位2'));
+          expect(detail, contains('res-iss / 业务0 / 发起'));
+        }
         expect(detail, contains(personCid));
         expect(detail, contains(otherPersonCid));
         expect(detail, contains('任期0—0'));
         expect(decoded.fields['actor_cid_number'],
             registration ? registryActorCid : nrcActorCid);
         if (registration) {
-          expect(decoded.fields['initial_threshold'], '2');
           expect(decoded.fields['expected_state_hash'], '0x${'ab' * 32}');
           expect(decoded.fields['actor_role_code'], 'RCHAIR');
         }
@@ -3443,25 +3540,20 @@ void _registerDecoder() {
       }
     });
 
-    test('登记拒绝非法来源、状态、席位、任期、权限与初始化阈值，拒绝旧治理前缀', () {
+    test('登记和治理拒绝非法来源、状态、席位、任期、权限及旧治理前缀', () {
       final invalid = [
         roleCall(source: 5),
         roleCall(source: 6),
-        roleCall(reference: [1]),
         roleCall(status: 1),
-        roleCall(seats: 0),
-        roleCall(seats: 1990),
-        roleCall(seats: 1),
         roleCall(start: 1),
-        roleCall(term: true),
-        roleCall(term: true, start: 10, end: 9),
-        roleCall(permissionOperation: 2),
-        roleCall(mutation: 1),
-        roleCall(mutation: 2),
-        roleCall(threshold: null),
-        roleCall(threshold: 1),
-        roleCall(initial: false, threshold: 2),
-        roleCall(initial: false, threshold: null, source: 5),
+        roleCall(start: 10, end: 9),
+        roleCall(registration: false, source: 5, seats: 0),
+        roleCall(registration: false, source: 5, seats: 1990),
+        roleCall(registration: false, source: 5, seats: 1),
+        roleCall(registration: false, source: 5, term: true),
+        roleCall(registration: false, source: 5, permissionOperation: 2),
+        roleCall(registration: false, source: 5, mutation: 1),
+        roleCall(registration: false, source: 5, mutation: 2),
         roleCall(oldVariant: true),
       ];
       for (var i = 0; i < invalid.length; i++) {
@@ -3481,14 +3573,10 @@ void _registerDecoder() {
     test('后续登记保留原来源引用并完整展示，法代Option不属于登记结构', () {
       for (var source = 0; source <= 5; source++) {
         final call = roleCall(
-            initial: false,
-            threshold: null,
             source: source,
             reference: [0xff, 0, 0x80, 0x7f]);
         final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)),
             network: ChainRegistry.defaultNetwork)!;
-        expect(decoded.fields['initial_threshold'], 'none');
-        expect(decoded.reviewFields['initial_threshold'], '沿用现有机构阈值');
         expect(
             decoded.reviewFields['governance_detail'], contains('R_EXISTING'));
         expect(
@@ -3499,7 +3587,7 @@ void _registerDecoder() {
       final actionEnd = call.length -
           compactVec(registryActorCid).length -
           compactVec('RCHAIR').length -
-          37;
+          32;
       expect(
           PayloadDecoder.decode(
               hexOf(withSigningTail(
