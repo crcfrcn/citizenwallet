@@ -921,57 +921,21 @@ void main() {
       expect(service.verifyPayload(mismatch).rejectReason, contains('过期时间'));
     });
 
-    test('节点部署冷签展示准确目标、期限一致且一次请求只能签一次', () async {
+    test('退役的节点部署请求码 16 无法签名', () async {
       final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90;
       final payload = _nodeDeployPayload(expiresAt);
       final request = _buildTestRequest(
         requestId: 'offline-node-deploy-authorization',
         signerPublicKey: signingAccount.accountId,
         payloadHex: '0x${_toHex(payload)}',
-        action: QrActions.nodeDeploy,
+        action: 16,
         expiresAt: expiresAt,
       );
-      final verified = service.verifyPayload(request);
-      expect(verified.status, SignDecisionStatus.normal);
-      expect(verified.actionLabel, '节点部署批准');
-      expect(verified.decoded?.fields['node_id'], 'node-01');
-      expect(verified.decoded?.fields['server_ip'], '192.0.2.10');
-      expect(verified.decoded?.fields['platform'], 'arm64');
-      expect(verified.decoded?.fields['version'], '1.0.0');
-      expect(verified.decoded?.fields.containsKey('source_sha'), isFalse);
-      final response = await service.signParsedRequest(
-        accountId: signingAccount.accountId,
-        request: request,
-      );
-      expect(
-        _verifySr25519(
-          signerPublicKeyHex: response.body.signerPublicKeyHex,
-          message: _messageForRequest(request),
-          signatureHex: response.body.signatureHex,
-        ),
-        isTrue,
-      );
+      expect(service.verifyPayload(request).status, SignDecisionStatus.reject);
       await expectLater(
-        service.signParsedRequest(
-          accountId: signingAccount.accountId,
-          request: request,
-        ),
-        throwsA(
-          isA<OfflineSignException>().having(
-            (error) => error.code,
-            'code',
-            OfflineSignErrorCode.replayed,
-          ),
-        ),
+        service.signParsedRequest(accountId: signingAccount.accountId, request: request),
+        throwsA(isA<OfflineSignException>()),
       );
-      final mismatch = _buildTestRequest(
-        requestId: 'offline-node-deploy-expiry',
-        signerPublicKey: signingAccount.accountId,
-        payloadHex: '0x${_toHex(payload)}',
-        action: QrActions.nodeDeploy,
-        expiresAt: expiresAt + 1,
-      );
-      expect(service.verifyPayload(mismatch).status, SignDecisionStatus.reject);
     });
 
     test('MLS设备登记检查账户及签名封套不得延长授权', () async {

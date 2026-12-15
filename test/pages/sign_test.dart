@@ -226,7 +226,7 @@ void main() {
     await releasePage(tester);
   });
 
-  testWidgets('节点部署格式2展示平台和实际版本并允许签名，旧格式红色拒绝', (tester) async {
+  testWidgets('退役的节点部署二维码展示拒签并禁用确认', (tester) async {
     final expires = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90;
     final payload = <int>[
       2,
@@ -245,41 +245,31 @@ void main() {
       ...List<int>.generate(8, (index) => (expires >> (index * 8)) & 0xff),
       ...List<int>.filled(32, 0x33)
     ];
-    for (final format in [2, 1]) {
-      payload[0] = format;
-      final request = QrEnvelope<SignRequestBody>(
-          kind: QrKind.signRequest,
-          id: 'offline-node-format-$format',
-          expiresAt: expires,
-          body: SignRequestBody.fromHex(
-              action: QrActions.nodeDeploy,
-              signerPublicKeyHex: signerPk,
-              payloadHex:
-                  '0x${payload.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}'));
-      await tester.pumpWidget(MaterialApp(
-          home: OfflineSignPage(
-              account: account,
-              walletName: '钱包1',
-              raw: QrSigner().encodeRequest(request))));
-      await ScreenshotGuard.waitForIdleForTest();
-      await tester.pump();
-      if (format == 2) {
-        expect(find.textContaining('可以签名'), findsWidgets);
-        expect(find.text('arm64'), findsWidgets);
-        expect(find.text('1.0.0'), findsWidgets);
-        expect(find.text('安装包版本'), findsWidgets);
-        expect(find.text('源码提交'), findsNothing);
-      } else {
-        expect(find.text('签名载荷无法解码，已拒绝签名'), findsWidgets);
-      }
-      // 完整节点明细比屏幕长，ListView按需构建底部按钮，先真实滚动再检查可用状态。 / The complete node details are longer than the screen. ListView builds the bottom button on demand, and the real scroll first before checking the available status.
-      final buttonFinder = find.widgetWithText(FilledButton, '确认签名');
-      await tester.scrollUntilVisible(buttonFinder, 250);
-      final button = tester.widget<FilledButton>(buttonFinder);
-      expect(button.onPressed, format == 2 ? isNotNull : isNull);
-      expect(tester.takeException(), isNull);
-      await releasePage(tester);
-    }
+    final request = QrEnvelope<SignRequestBody>(
+      kind: QrKind.signRequest,
+      id: 'offline-retired-node-deploy',
+      expiresAt: expires,
+      body: SignRequestBody.fromHex(
+        action: 16,
+        signerPublicKeyHex: signerPk,
+        payloadHex: '0x${payload.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}',
+      ),
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: OfflineSignPage(
+        account: account,
+        walletName: '钱包1',
+        raw: QrSigner().encodeRequest(request),
+      ),
+    ));
+    await ScreenshotGuard.waitForIdleForTest();
+    await tester.pump();
+    expect(find.text('未登记的签名动作，已拒绝签名'), findsWidgets);
+    final button = find.widgetWithText(FilledButton, '确认签名');
+    await tester.scrollUntilVisible(button, 250);
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    expect(tester.takeException(), isNull);
+    await releasePage(tester);
   });
 
   testWidgets('跨链与兑换复用原审阅页：登记绿色、未知和错账户红色，未知资产保留最小单位', (tester) async {

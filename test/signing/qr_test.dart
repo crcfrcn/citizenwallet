@@ -66,9 +66,6 @@ void main() {
 String _hexBytes(List<int> bytes) =>
     bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
 
-List<int> _u64Le(int value) =>
-    List<int>.generate(8, (index) => (value >> (index * 8)) & 0xff);
-
 void _registerQr() {
   late QrSigner signer;
   late String testSignerPublicKeyHex;
@@ -443,51 +440,15 @@ void _registerQr() {
   });
 
   group('QrSigner.signingBytesFor', () {
-    test('节点部署使用独立链下签名域，不与生产发布互认', () {
-      // 共享协议格式2公开金标，与Rust及Swift使用相同目标、包和挑战。 / Shared protocol format 2 open golden fixtures, using the same goals, packages and challenges as Rust and Swift.
-      final payload = <int>[
-        2,
-        ...'citizenchain'.codeUnits,
-        1,
-        7,
-        ...'node-01'.codeUnits,
-        10,
-        ...'192.0.2.10'.codeUnits,
-        5,
-        ...'arm64'.codeUnits,
-        5,
-        ...'1.0.0'.codeUnits,
-        ...List<int>.filled(32, 0x22),
-        ...'123456789'.codeUnits,
-        ..._u64Le(1800000000),
-        ...List<int>.filled(32, 0x33),
-      ];
-      final node = SignRequestBody.fromHex(
-        action: QrActions.nodeDeploy,
+    test('两种生产发布沿用同一链下签名域', () {
+      SignRequestBody body(int action) => SignRequestBody.fromHex(
+        action: action,
         signerPublicKeyHex: testSignerPublicKeyHex,
-        payloadHex: '0x${_hexBytes(payload)}',
-      );
-      final publish = SignRequestBody.fromHex(
-        action: QrActions.publish,
-        signerPublicKeyHex: testSignerPublicKeyHex,
-        payloadHex: '0x${_hexBytes(payload)}',
-      );
-      final citizenserve = SignRequestBody.fromHex(
-        action: QrActions.citizenserveCloudflarePublish,
-        signerPublicKeyHex: testSignerPublicKeyHex,
-        payloadHex: '0x${_hexBytes(payload)}',
+        payloadHex: '0x01020304',
       );
       expect(
-        _hexBytes(QrSigner.signingBytesFor(node)),
-        'cfe59b95d1bf3f53eedd4afc1a89ec408d52bed8c110e4e5c0489bfa639989c1',
-      );
-      expect(
-        QrSigner.signingBytesFor(node).toList(),
-        isNot(QrSigner.signingBytesFor(publish).toList()),
-      );
-      expect(
-        QrSigner.signingBytesFor(citizenserve).toList(),
-        QrSigner.signingBytesFor(publish).toList(),
+        QrSigner.signingBytesFor(body(QrActions.citizenserveCloudflarePublish)).toList(),
+        QrSigner.signingBytesFor(body(QrActions.publish)).toList(),
       );
     });
     test('公民签名确认使用 GMB OP_SIGN_CITIZEN_IDENTITY 哈希域', () {

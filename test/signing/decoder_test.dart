@@ -697,14 +697,14 @@ void _registerDecoder() {
 
   test('u128 提案ID完整显示，旧8字节调用继续拒签', () {
     final id = (BigInt.one << 127) + BigInt.from(19);
-    final call = [20, 0, ...u128LeForTest(id), 0, 1];
+    final call = [20, 0, ...u128LeForTest(id), 1, ...compactVec('LR'), 1];
     final decoded = PayloadDecoder.decode(hexOf(withSigningTail(call)),
         network: ChainRegistry.defaultNetwork);
     expect(decoded!.fields['proposal_id'], id.toString());
     expect(decoded.fields['approve'], 'true');
     expect(
         PayloadDecoder.decode(
-            hexOf(withSigningTail([20, 0, ...List.filled(8, 0), 0, 1])),
+            hexOf(withSigningTail([20, 0, ...List.filled(8, 0), 1, ...compactVec('LR'), 1])),
             network: ChainRegistry.defaultNetwork),
         isNull);
   });
@@ -712,7 +712,7 @@ void _registerDecoder() {
   test('表决 SCALE bool 仅接受0/1，六个解码分支拒绝2/255', () {
     final id = u128LeForTest((BigInt.one << 127) + BigInt.from(19));
     final cases = <(String, List<int>)>[
-      ('internal_vote', [20, 0, ...id, 0]),
+      ('internal_vote', [20, 0, ...id, 1, ...compactVec('LR')]),
       (
         'joint_vote',
         [
@@ -1135,102 +1135,6 @@ void _registerDecoder() {
   });
 
   group('PayloadDecoder', () {
-    test('节点部署格式2审阅实际平台版本哈希并拒绝旧格式及坏字节', () {
-      List<int> nodePayload(String version, {String platform = 'arm64'}) =>
-          <int>[
-            2,
-            ...'citizenchain'.codeUnits,
-            1,
-            7,
-            ...'node-01'.codeUnits,
-            10,
-            ...'192.0.2.10'.codeUnits,
-            utf8.encode(platform).length,
-            ...utf8.encode(platform),
-            utf8.encode(version).length,
-            ...utf8.encode(version),
-            ...List<int>.filled(32, 0x22),
-            ...'123456789'.codeUnits,
-            ...u64Le(1800000000),
-            ...List<int>.filled(32, 0x33),
-          ];
-      final payload = nodePayload('1.0.0');
-      final decoded = PayloadDecoder.decode(hexOf(payload),
-          expectedAction: 'node_deploy', network: ChainRegistry.defaultNetwork);
-      expect(decoded?.action, 'node_deploy');
-      expect(decoded?.fields['deployment_kind'], '权威节点');
-      expect(decoded?.fields['node_id'], 'node-01');
-      expect(decoded?.fields['server_ip'], '192.0.2.10');
-      expect(decoded?.fields['platform'], 'arm64');
-      expect(decoded?.fields['version'], '1.0.0');
-      expect(decoded?.fields.containsKey('source_sha'), isFalse);
-      expect(decoded?.fields.containsKey('version_tag'), isFalse);
-      expect(decoded?.fields['task_id'], '123456789');
-      expect(decoded?.summary, '授权部署 权威节点 node-01 到 192.0.2.10');
-      expect(
-          PayloadDecoder.decode(hexOf(payload),
-              network: ChainRegistry.defaultNetwork),
-          isNull);
-      final stake = List<int>.from(payload)..[13] = 2;
-      expect(
-        PayloadDecoder.decode(hexOf(stake),
-                expectedAction: 'node_deploy',
-                network: ChainRegistry.defaultNetwork)
-            ?.fields['deployment_kind'],
-        '权益节点',
-      );
-      for (final invalid in [
-        [...payload, 0],
-        payload.sublist(0, payload.length - 1),
-        List<int>.from(payload)..[0] = 1,
-        List<int>.from(payload)..[1] = 'x'.codeUnitAt(0),
-        List<int>.from(payload)..[13] = 3,
-        List<int>.from(payload)..[15] = 45,
-        List<int>.from(payload)..[31] = 0xff,
-        [
-          ...payload.sublist(0, payload.length - 32),
-          ...List<int>.filled(32, 0),
-        ],
-      ]) {
-        expect(
-          PayloadDecoder.decode(hexOf(invalid),
-              expectedAction: 'node_deploy',
-              network: ChainRegistry.defaultNetwork),
-          isNull,
-        );
-      }
-      for (final version in [
-        '1.0.0',
-        '1:2.0-1',
-        '1.0.0-beta',
-        '安装包版本',
-        'v' * 255,
-      ]) {
-        expect(
-          PayloadDecoder.decode(hexOf(nodePayload(version)),
-                  expectedAction: 'node_deploy',
-                  network: ChainRegistry.defaultNetwork)
-              ?.fields['version'],
-          version,
-        );
-      }
-      for (final version in ['', '1.0\n', 'v' * 256]) {
-        expect(
-          PayloadDecoder.decode(hexOf(nodePayload(version)),
-              expectedAction: 'node_deploy',
-              network: ChainRegistry.defaultNetwork),
-          isNull,
-        );
-      }
-      for (final platform in ['', 'arm 64', 'a' * 33]) {
-        expect(
-          PayloadDecoder.decode(hexOf(nodePayload('1.0.0', platform: platform)),
-              expectedAction: 'node_deploy',
-              network: ChainRegistry.defaultNetwork),
-          isNull,
-        );
-      }
-    });
     // 发布授权必须按链端定义完整消费所有 SCALE 字段；同时覆盖 action 绑定与尾字节拒绝， / The release authorization must completely consume all SCALE fields according to the chain-end definition; at the same time, the action binding and tail byte rejection must be overwritten.
     // 防止钱包把其它动作或带有未解释附加数据的载荷展示成可签名发布请求。 / Prevent the wallet from displaying other actions or loads with unexplained additional data as signature release requests.
     test('生产发布授权严格绑定产品端并拒绝错误标识与尾字节', () {
@@ -1544,16 +1448,13 @@ void _registerDecoder() {
       expect(decoded.fields['remark'], remark);
     });
 
-    // Phase 3(2026-04-22)「投票引擎统一入口整改」: / Phase 3 (2026-04-22) "Unified Entrance Rectification of Voting Engine":
-    // 所有业务 pallet 的 vote_X 已物理删除，机构岗位选民/个人多签管理员统一走 / The vote_X of all business pallets has been physically deleted, and institutional post voters/individual multi-sign administrators will go uniformly.
-    // InternalVote::cast(20.0)。
-
+    // 机构表决保持原岗位票据编码。 / Institutional voting retains the role ticket encoding.
     test('decodes internal_vote (pallet=20 call=0) approve=true', () {
-      // 布局：模块0x14、调用0、小端u128提案编号42、个人主体标记0，以及值为true的赞成标记。 / [0x14, 0x00, u128_le proposal_id=42, Personal=0, bool approve=true]
+      // 布局：模块0x14、调用0、小端u128提案编号42、机构岗位标记1及岗位码，以及值为true的赞成标记。 / [0x14, 0x00, u128_le proposal_id=42, InstitutionRole=1, role_code, bool approve=true]
       final payload = Uint8List.fromList([
         0x14, 0x00,
         ...u128LeForTest(BigInt.parse("42")),
-        0, // InternalVoteTicketClaim::Personal
+        1, ...compactVec('LR'),
         1, // 赞成标记为true。 / approve = true
       ]);
       final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
@@ -1571,7 +1472,7 @@ void _registerDecoder() {
         0x14,
         0x00,
         ...u128LeForTest(BigInt.parse("7")),
-        0,
+        1, ...compactVec('LR'),
         0, // 赞成标记为false。 / approve = false
       ]);
       final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
@@ -2698,36 +2599,32 @@ void _registerDecoder() {
     test('decodes personal propose_admin_set_change only', () {
       final account = List<int>.generate(32, (i) => 0x80 + i);
       for (final item in [
-        (7, 3, 'PMUL', 2, 2, 'propose_personal_admin_set_change'),
+        (7, 1, 2, 2, 'propose_personal_admin_set_change'),
       ]) {
         final adminAccounts = List<List<int>>.generate(
-          item.$4,
+          item.$3,
           (i) => List<int>.filled(32, 0x11 + i),
         );
         final payload = Uint8List.fromList([
           item.$1,
           item.$2,
-          ...InstitutionCode.codeBytes(item.$3),
           ...account,
-          item.$4 << 2, // 对管理员列表长度进行Compact编码。 / Compact(admins.length)
+          item.$3 << 2, // 对管理员列表长度进行Compact编码。 / Compact(admins.length)
           for (var i = 0; i < adminAccounts.length; i++)
             ...personalMember(
               adminAccounts[i],
               i == 0 ? '张' : '管理',
               i == 0 ? '三' : '员',
             ),
-          ...u32Le(item.$5),
+          ...u32Le(item.$4),
         ]);
 
         final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
             network: ChainRegistry.defaultNetwork);
 
         expect(decoded, isNotNull);
-        expect(decoded!.action, item.$6);
-        expect(
-          decoded.fields['institution_code'],
-          InstitutionCode.codeLabel(item.$3),
-        );
+        expect(decoded!.action, item.$5);
+        expect(decoded.fields, isNot(contains('institution_code')));
         expect(decoded.fields['account_id'], '0x${hexLower(account)}');
         expect(jsonDecode(decoded.fields['admins']!) as List<dynamic>, [
           {
@@ -2743,7 +2640,7 @@ void _registerDecoder() {
         ]);
         expect(decoded.reviewFields['admins'], contains('张三('));
         expect(decoded.reviewFields['admins'], contains('管理员('));
-        expect(decoded.reviewFields['new_threshold'], '${item.$5}/${item.$4}');
+        expect(decoded.reviewFields['new_threshold'], '${item.$4}/${item.$3}');
         expect(decoded.summary, contains('管理员集合变更'));
       }
 
@@ -2770,8 +2667,7 @@ void _registerDecoder() {
       final account = List<int>.generate(32, (i) => 0x80 + i);
       final payload = Uint8List.fromList([
         0x07,
-        0x03,
-        ...InstitutionCode.codeBytes('PMUL'),
+        0x01,
         ...account,
         0x08,
         ...personalMember(List<int>.filled(32, 0x11), '张', '三'),
@@ -2788,8 +2684,7 @@ void _registerDecoder() {
       final account = List<int>.generate(32, (i) => 0x80 + i);
       final payload = Uint8List.fromList([
         0x07,
-        0x03,
-        ...InstitutionCode.codeBytes('PMUL'),
+        0x01,
         ...account,
         0x08,
         ...personalMember(List<int>.filled(32, 0x11), '张', '三'),
@@ -2807,8 +2702,7 @@ void _registerDecoder() {
     test('accepts personal admin change threshold one of three', () {
       final account = List<int>.generate(32, (i) => 0x80 + i);
       final payload = Uint8List.fromList([
-        0x07, 0x03,
-        ...InstitutionCode.codeBytes('PMUL'),
+        0x07, 0x01,
         ...account,
         0x0c, // 对数值3进行Compact编码。 / Compact(3)
         ...personalMember(List<int>.filled(32, 0x11), '张', '三'),
@@ -2835,8 +2729,7 @@ void _registerDecoder() {
       final account = List<int>.filled(32, 0x80);
       final payload = <int>[
         0x07,
-        0x03,
-        ...InstitutionCode.codeBytes('PMUL'),
+        0x01,
         ...account,
         ...compactU32(2),
         ...List<int>.filled(32, 0x11),
@@ -2853,8 +2746,7 @@ void _registerDecoder() {
       final account = List<int>.filled(32, 0x80);
       final payload = <int>[
         0x07,
-        0x03,
-        ...InstitutionCode.codeBytes('PMUL'),
+        0x01,
         ...account,
         ...compactU32(2),
         ...compactVec('张三'),
@@ -2874,8 +2766,7 @@ void _registerDecoder() {
       final duplicate = List<int>.filled(32, 0x11);
       final payload = <int>[
         0x07,
-        0x03,
-        ...InstitutionCode.codeBytes('PMUL'),
+        0x01,
         ...account,
         ...compactU32(2),
         ...personalMember(duplicate, '张', '三'),
@@ -2892,8 +2783,7 @@ void _registerDecoder() {
       final account = List<int>.filled(32, 0x80);
       final payload = <int>[
         0x07,
-        0x03,
-        ...InstitutionCode.codeBytes('PMUL'),
+        0x01,
         ...account,
         ...compactU32(2),
         ...List<int>.filled(32, 0x11),
@@ -3273,9 +3163,51 @@ void _registerDecoder() {
       }
     });
 
+    test('personal confirmations review the exact original transfer', () {
+      final transfer = [
+        2,
+        ...List<int>.filled(32, 0x33),
+        ...List<int>.filled(32, 0x44),
+        ...u128LeForTest(BigInt.from(12345)),
+        ...compactVec('账单'),
+      ];
+      final id = (BigInt.one << 127) + BigInt.from(24);
+      final body = [
+        ...u128LeForTest(id),
+        ...compactU32(transfer.length),
+        ...transfer,
+      ];
+      protocol.DecodedPayload? decode(List<int> call) => PayloadDecoder.decode(
+        hexOf(withSigningTail(call)),
+        network: ChainRegistry.defaultNetwork,
+      );
+
+      final approval = decode([7, 4, ...body, 1])!;
+      expect(approval.action, 'personal_confirm');
+      expect(approval.fields['proposal_id'], id.toString());
+      expect(approval.fields['approve'], 'true');
+      expect(approval.fields['beneficiary_account_id'], '0x${'44' * 32}');
+      expect(approval.fields['amount_yuan'], contains('123.45'));
+      expect(approval.fields['remark'], '账单');
+      expect(approval.reviewFields['operation_fee_yuan'], '0.10 元');
+      expect(approval.reviewFields['execution_fee_yuan'], '1.12 元');
+      final rejection = decode([7, 4, ...body, 0])!;
+      expect(rejection.fields['approve'], 'false');
+      expect(rejection.reviewFields['operation_fee_yuan'], '0.10 元');
+      final retry = decode([7, 6, ...body])!;
+      expect(retry.action, 'personal_retry');
+      expect(retry.reviewFields['operation_fee_yuan'], '0.10 元');
+      expect(retry.reviewFields['execution_fee_yuan'], '1.12 元');
+      expect(decode([7, 4, ...body, 2]), isNull);
+      expect(decode([7, 4, ...body.take(body.length - 1), 1]), isNull);
+      expect(decode([20, 0, ...u128LeForTest(id), 0, 1]), isNull);
+      expect(decode([7, 5, ...u128LeForTest(id)])!.action, 'personal_finalize_expired');
+      expect(decode([7, 7, ...u128LeForTest(id), ...compactVec('取消')])!.action, 'personal_cancel');
+    });
+
     test('decodes personal close action as propose_close_personal', () {
       final payload = Uint8List.fromList([
-        0x07, 0x01, // 个人账户模块的关闭提案调用。 / Personal.propose_close
+        0x07, 0x03, // 个人账户模块的销户调用。 / Personal.close
         ...List<int>.filled(32, 0x33),
         ...List<int>.filled(32, 0x44),
       ]);
@@ -3286,7 +3218,9 @@ void _registerDecoder() {
       expect(decoded.fields.keys.toList(), [
         'account_id',
         'beneficiary_account_id',
+        'operation_fee_yuan',
       ]);
+      expect(decoded.reviewFields['operation_fee_yuan'], '0.10 元');
     });
     // 协议升级 propose_runtime_upgrade / developer_direct_upgrade 的 SCALE decoder 已删 / The SCALE decoder of protocol upgrade propose_runtime_upgrade / developer_direct_upgrade has been deleted
     // (call_data 含 600KB+ WASM,塞不进 QR;server 在 QR 里只放 32 字节 blake2 / (call_data contains 600KB+ WASM, can't be stuffed into QR; server only puts 32 bytes in QR blake2
