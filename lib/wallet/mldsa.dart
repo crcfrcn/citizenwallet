@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:citizenwallet/wallet/sr25519.dart';
 
-/// 算法和哈希复用 runtime/transaction/mldsa；传输归公共协议。 / Algorithm and hash reuse runtime/transaction/mldsa; transmission belongs to the public protocol.
+/// 算法和哈希复用 runtime/src/mldsa.rs；传输归公共协议。 / Algorithm and hash reuse runtime/src/mldsa.rs; transmission belongs to the public protocol.
 final class NativeMldsa {
   NativeMldsa._();
   static const publicBytes = 1952, signatureBytes = 3309;

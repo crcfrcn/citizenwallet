@@ -114,13 +114,18 @@ List<int> _mlsDeviceBindPayload({
       0,
     ];
 
+// 机构投票的岗位票据包含岗位码。 / A role ticket carries the voting office code.
+String _institutionVote(int proposal) {
+  final call = [20, 0, ..._u64Le(proposal), ..._u64Le(0), 1, ..._scaleString('LR'), 1];
+  return signingPayloadHex('0x' + _toHex(call));
+}
+
 List<int> _squareAccountActionPayload({
   required String accountId,
   required int expiresAt,
-  String action = 'cancel_membership',
 }) =>
     <int>[
-      ..._scaleString(action),
+      ..._scaleString('delete_account'),
       ..._scaleString(accountId),
       ..._scaleString('sqa_test'),
       ..._u64Le(expiresAt * 1000),
@@ -374,28 +379,29 @@ void main() {
       expect(service.verifyPayload(wrongPayer).status, SignDecisionStatus.reject);
     });
 
-    test('公民 App 会员用普通交易流程审阅、出签并拒绝篡改载荷', () async {
+    test('按链端公民付金标核验两种签名及载荷防篡改', () async {
       SharedPreferences.setMockInitialValues({});
       final fixture = jsonDecode(File('test/signing/call.json').readAsStringSync()) as Map;
-      final rows = fixture['citizen_app_membership'] as List;
-      expect(rows, hasLength(3));
+      final rows = (fixture['citizenpay'] as List).cast<Map<String, dynamic>>().where((row) => row['action'] == 'citizenpay_once');
+      expect(rows, isNotEmpty);
       for (final pq in [false, true]) {
         final manager = pq ? _FakeWalletManager(pq: true) : walletManager;
         final account = await manager.ensureAccount();
-        final membershipService = OfflineSignService(walletManager: manager);
+        final paymentService = OfflineSignService(walletManager: manager);
         for (final row in rows) {
           final action = row['action'] as String;
           final call = _hexToBytes(row['expected_call_data_hex'] as String);
+          call.setRange(2, 34, _hexToBytes(account.accountId));
           final request = _buildTestRequest(
             requestId: QrSigner.generateRequestId(),
             signerPublicKey: account.accountId,
             payloadHex: signingPayloadHex('0x${_toHex(call)}'),
             action: QrActions.fromDecodedAction(action),
           );
-          final decoded = membershipService.verifyPayload(request, accountId: account.accountId);
+          final decoded = paymentService.verifyPayload(request, accountId: account.accountId);
           expect(decoded.canSign, isTrue, reason: decoded.rejectReason);
-          expect(decoded.decoded!.reviewFields['cid_number'], row['payer_cid']);
-          final response = await membershipService.signParsedRequest(accountId: account.accountId, request: request);
+          expect(decoded.decoded!.reviewFields['recipient_cid_number'], row['recipient_cid']);
+          final response = await paymentService.signParsedRequest(accountId: account.accountId, request: request);
           final original = _messageForRequest(request);
           call[call.length - 1] ^= 1;
           final changed = NativeMldsa.reviewMessage(
@@ -412,6 +418,18 @@ void main() {
                 signatureHex: response.body.signatureHex), isFalse);
           }
         }
+      }
+    });
+
+    test('拒绝冒用公民付出款编号及未登记编号的错误载荷', () {
+      for (final index in [3, 4, 5]) {
+        final request = _buildTestRequest(
+          requestId: QrSigner.generateRequestId(),
+          signerPublicKey: signingAccount.accountId,
+          payloadHex: signingPayloadHex('0x' + _toHex([23, index, 0xff])),
+          action: 0x1700 + index,
+        );
+        expect(service.verifyPayload(request).status, SignDecisionStatus.reject);
       }
     });
 
@@ -1039,10 +1057,7 @@ void main() {
     });
 
     test('signParsedRequest should sign normal internal_vote (统一入口)', () async {
-      // 所有管理员投票走 InternalVote(20).cast(0) / All administrators vote to Go InternalVote(20).cast(0)
-      // payload = [0x14][0x00][u128_le proposal_id=1][Personal=0][approve=1] + 扩展尾 / Payload = [0x14][0x00][u128_le proposal_id=1][Personal=0][approve=1] + extended tail
-      final payloadHex =
-          signingPayloadHex('0x1400010000000000000000000000000000000001');
+      final payloadHex = _institutionVote(1);
       final request = _buildTestRequest(
         requestId: 'offline-req-test-0001',
         signerPublicKey: signingAccount.accountId,
@@ -1071,7 +1086,7 @@ void main() {
     test('非法表决bool即使携带合法签名尾也拒签且不调用签名器', () async {
       final id = List<int>.filled(16, 0)..[0] = 1;
       final cases = <(int, List<int>)>[
-        (QrActions.internalVote, [20, 0, ...id, 0]),
+        (QrActions.internalVote, [20, 0, ...id, 1, ..._scaleString('LR')]),
         (
           QrActions.jointVote,
           [
@@ -1082,7 +1097,7 @@ void main() {
             ..._scaleString('COMMITTEE_MEMBER')
           ]
         ),
-        (QrActions.castReferendum, [21, 1, ...id]),
+        (QrActions.castReferendum, [22, 4, ...id]),
         (
           QrActions.castRepresentativeVote,
           [26, 1, ...id, ..._scaleString('HOUSE_MEMBER')]
@@ -1114,8 +1129,7 @@ void main() {
     });
 
     test('同一请求 id 到期前只能签名一次', () async {
-      final payloadHex =
-          signingPayloadHex('0x1400010000000000000000000000000000000001');
+      final payloadHex = _institutionVote(1);
       final request = _buildTestRequest(
         requestId: 'offline-replay-test-0001',
         signerPublicKey: signingAccount.accountId,
@@ -1146,8 +1160,7 @@ void main() {
 
     test('signParsedRequest 拒绝 action 与 payload 不一致', () async {
       // decode 成功但 QR action 和 decoded.action 不一致 → 红色拒签。 / Decode is successful, but QR action and decoded.action are inconsistent → red visa refusal.
-      final payloadHex =
-          signingPayloadHex('0x1400070000000000000000000000000000000001');
+      final payloadHex = _institutionVote(7);
       expect(PayloadDecoder.decode(payloadHex)?.action, 'internal_vote');
       final request = _buildTestRequest(
         requestId: 'offline-req-test-action-mismatch',
@@ -1798,7 +1811,7 @@ void main() {
         requestId: 'offline-req-test-unknown-account',
         signerPublicKey: signingAccount.accountId,
         payloadHex:
-            signingPayloadHex('0x1400010000000000000000000000000000000001'),
+            _institutionVote(1),
         action: QrActions.internalVote,
       );
 

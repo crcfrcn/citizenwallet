@@ -227,7 +227,7 @@
       "  s.summary          = 'CitizenWallet 离线账户签名静态库'\n",
       "  s.description      = <<-DESC\n",
       "CitizenWallet 冷钱包离线签名，支持 sr25519 与 ML-DSA-65，\n",
-      "sr 使用钱包内部实现，PQ 直接复用 citizenchain/runtime/transaction/mldsa。\n",
+      "sr 使用钱包内部实现，PQ 直接复用 citizenchain/runtime/src/mldsa.rs。\n",
       "                       DESC\n",
       "  s.homepage         = 'https://github.com/crcfrcn/citizenwallet'\n",
       "  s.license          = { :type => 'MIT' }\n",

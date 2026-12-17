@@ -607,7 +607,7 @@ void _registerQr() {
 ///
 /// 该域此前对**裸 JSON 文本直签**(无 GMB 前缀、无 op_tag、不进 SIGN_OP_TAGS), / This domain previously signed **naked JSON text directly** (no GMB prefix, no op_tag, no SIGN_OP_TAGS),
 /// 2026-08-06 审计后收敛到统一哈希域。金标真源: / 2026-08-06 After the audit, it converged to the unified hash domain. Golden fixtures true source:
-/// `citizenchain/runtime/primitives/tests/fixtures/domain.json`
+/// `citizenchain/runtime/genesis/gold/domain.json`
 void _onchinaConfirmSigningDomain() {
   test('onchina 治理动作签 signing_message(0x20),与链端金标逐字节相同', () {
     // 金标向量:op_tag=0x20, scale_payload=0102030405060708 / Golden fixtures vector:op_tag=0x20, scale_payload=0102030405060708
@@ -644,8 +644,8 @@ void _onchinaConfirmSigningDomain() {
 //
 // 本文件的期望值一律来自真源(Rust 生成),自证由此变他证。 / The expected values of this document all come from the true source (Rust generation), and self-proverity becomes other proof from this.
 //
-// 真源:citizenchain/runtime/primitives/tests/fixtures/domain.json / True source: citizenchain/runtime/primitives/tests/fixtures/domain.json
-// 规范实现:citizenchain/runtime/primitives/src/sign.rs::signing_message / Specification implementation: citizenchain/runtime/primitives/src/sign.rs::signing_message
+// 真源:citizenchain/runtime/genesis/gold/domain.json / True source: citizenchain/runtime/genesis/gold/domain.json
+// 规范实现:citizenchain/runtime/genesis/src/sign.rs::signing_message / Specification implementation: citizenchain/runtime/genesis/src/sign.rs::signing_message
 // 契约:被签消息 = blake2_256( GMB(3B) || op_tag(1B) || payload ) / Contract: Signed message = blake2_256( GMB(3B) || op_tag(1B) || payload )
 
 const String _vectorsPath = 'test/signing/domain.json';

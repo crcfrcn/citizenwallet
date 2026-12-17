@@ -118,7 +118,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/build.mjs prepare ios
-          for fixture in test/signing/*.json; do cmp "$fixture" "../citizenchain/runtime/primitives/tests/fixtures/${fixture##*/}"; done
+          for fixture in test/signing/*.json; do cmp "$fixture" "../citizenchain/runtime/genesis/gold/${fixture##*/}"; done
           cargo test --locked --config "$CITIZENWALLET_CC58_CONFIG" --manifest-path "$CITIZENWALLET_SIGNER_MANIFEST"
           cargo build --locked --release --config "$CITIZENWALLET_CC58_CONFIG" --manifest-path "$CITIZENWALLET_SIGNER_MANIFEST"
           cd "$PRODUCT_WORK/project"

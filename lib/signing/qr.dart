@@ -222,12 +222,6 @@ class QrSigner {
   static const int maxPayloadChars = 32768;
   static const int _configurationPayloadChars = 2 * 1024 * 1024;
 
-  /// 链上中国岗位人员确认动作;与 primitives::sign::OP_SIGN_ONCHINA_CONFIRM 同值。 / The confirmation action of Chinese positions on the chain; the same value as primitives::sign::OP_SIGN_ONCHINA_CONFIRM.
-
-  /// 同一MLS公钥登记；与primitives的OP_SIGN_MLS_DEVICE_BIND=0x1C一致。 / The same MLS public key registration; consistent with OP_SIGN_MLS_DEVICE_BIND=0x1C of primitives.
-
-  /// 广场账户敏感动作；与 primitives::sign::OP_SIGN_SQUARE_ACTION 同值。 / Square account sensitive action; same value as primitives::sign::OP_SIGN_SQUARE_ACTION.
-
   /// 产品正式发布授权；对齐 primitives::sign::OP_SIGN_PUBLISH。 / The product is officially released for authorization; align primitives::sign::OP_SIGN_PUBLISH.
   static final RegExp _idPattern = RegExp(r'^[A-Za-z0-9_-]{16,128}$');
 
@@ -266,7 +260,11 @@ class QrSigner {
       if (raw.length > maxPayloadChars) {
         final data = decoded['b'];
         final action = data is Map<String, dynamic> ? data['a'] : null;
-        if (action != QrActions.institutionConfigurationApproval &&
+        if (action != QrActions.cityRegistryAppointmentApproval &&
+            action != QrActions.federalRegistryAppointmentApproval &&
+            action != QrActions.presidentialConfigurationApproval &&
+            action != QrActions.presidentialInstitutionConfiguration &&
+            action != QrActions.institutionConfigurationApproval &&
             action != QrActions.publicInstitutionConfiguration &&
             action != QrActions.privateInstitutionConfiguration &&
             action != QrActions.institutionAppointmentApproval &&

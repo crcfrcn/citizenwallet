@@ -19,12 +19,12 @@ name = "citizenwallet_signer"
 
 [dependencies]
 qr-protocol = { path = "../../citizenchain/crates/protocol", default-features = false, features = ["transport"] }
-mldsa = { path = "../../citizenchain/runtime/transaction/mldsa", default-features = false, features = ["ffi"] }
+runtime = { path = "../../citizenchain/runtime", default-features = false, features = ["ffi"] }
 schnorrkel = { version = "=0.11.5", default-features = false, features = ["preaudit_deprecated", "alloc", "getrandom"] }
 zeroize = "=1.9.0"
 
 [features]
-operation = ["mldsa/pq-only"]
+operation = ["runtime/pq-only"]
 
 [profile.release]
 opt-level = "z"        # 冷钱包体积优先 / Cold wallet volume priority

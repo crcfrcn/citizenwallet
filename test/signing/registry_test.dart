@@ -209,11 +209,17 @@ void _registerLabels() {
 // 验证链上pallet与call索引以及现行统一交易入口。 / Verify the pallet and call index on the chain and the current unified transaction entrance.
 
 void _registerRegistry() {
-  test('公私机构配置使用调用14及逐岗审批动作23', () {
-    expect(PalletRegistry.configureInstitutionCall, 14);
-    expect(QrActions.publicInstitutionConfiguration, 0x1e0e);
-    expect(QrActions.privateInstitutionConfiguration, 0x1f0e);
+  test('公私机构配置使用调用3及逐岗审批动作23', () {
+    expect(PalletRegistry.configureInstitutionCall, 3);
+    expect(QrActions.publicInstitutionConfiguration, 0x1e03);
+    expect(QrActions.privateInstitutionConfiguration, 0x1f03);
     expect(QrActions.institutionConfigurationApproval, 23);
+  });
+  test('总统府配置使用公权调用7和独立逐岗审批动作26', () {
+    expect(QrActions.presidentialInstitutionConfiguration, 0x1e07);
+    expect(QrActions.presidentialConfigurationApproval, 26);
+    expect(QrActions.federalRegistryAppointmentApproval, 27);
+    expect(QrActions.cityRegistryAppointmentApproval, 28);
   });
   group('PalletRegistry', () {
     // PalletRegistry 只登记 pallet/call 索引,放行由 decoder 两色识别决定。 / PalletRegistry only registers the pallet/call index, and the release is determined by the two-color identification of the decoder.
@@ -231,30 +237,30 @@ void _registerRegistry() {
         PalletRegistry.upgradePallet,
         PalletRegistry.destroyPallet,
         PalletRegistry.personalPallet,
-        PalletRegistry.grandpaKeyPallet,
+        PalletRegistry.managePallet,
         PalletRegistry.resolutionIssuePallet,
         PalletRegistry.offchainPallet,
         PalletRegistry.identityPallet,
-        PalletRegistry.electionVotePallet,
-        PalletRegistry.addressPallet,
+        PalletRegistry.citizenVotePallet,
       };
       // 个人治理保留7号，新28／29号来自同一动作注册表。 / Personal governance stays at 7; indices 28/29 come from the same action registry.
-      expect(pallets.length, 16);
+      expect(pallets.length, 15);
+      expect(pallets, isNot(contains(33)));
       expect(pallets, isNot(contains(34)));
       expect(pallets, contains(7));
       expect(pallets, containsAll([28, 29]));
     });
 
     test('投票引擎 sub-pallet call_index', () {
-      // 调用索引：InternalVote模块20的cast为0；JointVote模块21的cast_admin为0、cast_referendum为1；VotingEngine模块9的finalize_proposal为3。
-      // InternalVote(20).cast=0 / JointVote(21).cast_admin=0 /
-      // JointVote(21).cast_referendum=1 / VotingEngine(9).finalize_proposal=3
+      // 调用索引：InternalVote模块20的cast为0；JointVote模块21的机构表决为0、CitizenVote模块22的公投为4；VotingEngine模块9的finalize_proposal为3。
+      // InternalVote(20).cast=0 / JointVote(21).cast_role_vote=0 /
+      // CitizenVote(22).cast_referendum=4 / VotingEngine(9).finalize_proposal=3
       expect(PalletRegistry.internalVotePallet, 20);
       expect(PalletRegistry.internalVoteCall, 0);
       expect(PalletRegistry.jointVotePallet, 21);
       expect(PalletRegistry.jointVoteCall, 0);
-      expect(PalletRegistry.castReferendumCall, 1);
-      expect(PalletRegistry.electionVotePallet, 22);
+      expect(PalletRegistry.castReferendumCall, 4);
+      expect(PalletRegistry.citizenVotePallet, 22);
       expect(PalletRegistry.castPopularVoteCall, 2);
       expect(PalletRegistry.castMutualVoteCall, 3);
       expect(PalletRegistry.finalizeProposalCall, 3);
@@ -270,13 +276,9 @@ void _registerRegistry() {
     });
 
     test('业务 pallet 的 propose_X call_index 连续排列', () {
-      // 手动重试统一走 VotingEngine::retry_passed_proposal(9.4), / Manually retry to unify VotingEngine::retry_passed_proposal(9.4),
-      // 业务 pallet 不承载 execute_xxx wrapper。 / Business pallet does not carry execute_xxx wrapper.
-      expect(PalletRegistry.proposeTransferCall, 0);
-      expect(PalletRegistry.proposeSafetyFundCall, 1);
 
       // 机构管理员由 entity 任职结果管理；只有个人多签保留管理员集合变更调用。 / The administrator of the institution is managed by the results of the entity; only the individual's multiple signatures keep the administrator's collection change call.
-      expect(PalletRegistry.isPersonalAdminSetChangeCall(7, 3), isTrue);
+      expect(PalletRegistry.isPersonalAdminSetChangeCall(7, 1), isTrue);
       expect(PalletRegistry.isPersonalAdminSetChangeCall(29, 0), isFalse);
       expect(PalletRegistry.isPersonalAdminSetChangeCall(7, 2), isFalse);
       expect(PalletRegistry.isPersonalAdminSetChangeCall(7, 4), isFalse);
@@ -284,17 +286,16 @@ void _registerRegistry() {
       // PublicEntity(30) / PrivateEntity(31):机构登记管理。 / PublicEntity(30) / PrivateEntity(31): Institutional registration management.
       expect(PalletRegistry.publicEntityPallet, 30);
       expect(PalletRegistry.privateEntityPallet, 31);
-      expect(PalletRegistry.proposeCloseInstitutionCall, 1);
-      expect(PalletRegistry.updateInstitutionInfoCall, 6);
-      expect(PalletRegistry.addInstitutionAccountCall, 7);
-      expect(PalletRegistry.proposeInstitutionGovernanceCall, 8);
-      expect(PalletRegistry.registerInstitutionRolesCall, 9);
+      expect(PalletRegistry.proposeCloseInstitutionCall, 6);
+      expect(PalletRegistry.updateInstitutionInfoCall, 1);
+      expect(PalletRegistry.addInstitutionAccountCall, 5);
+      expect(PalletRegistry.proposeInstitutionGovernanceCall, 4);
 
       // Personal(7)保留现有成员治理位置，旧29号个人调用不恢复。 / Personal(7) retains member governance; old index-29 personal calls stay rejected.
       expect(PalletRegistry.personalPallet, 7);
       expect(PalletRegistry.proposeCreatePersonalCall, 0);
-      expect(PalletRegistry.proposeClosePersonalCall, 1);
-      expect(PalletRegistry.proposePersonalAdminSetChangeCall, 3);
+      expect(PalletRegistry.proposeClosePersonalCall, 3);
+      expect(PalletRegistry.proposePersonalAdminSetChangeCall, 1);
     });
 
     test('Identity(10) 身份注册 + 注册局占号/吊销 call_index', () {
@@ -331,13 +332,10 @@ void _registerRegistry() {
       expect(PalletRegistry.unregisterClearingBankCall, 52);
     });
 
-    test('Address call_index 与 runtime 对齐', () {
-      expect(PalletRegistry.addressPallet, 33);
-      expect(PalletRegistry.setAddressCatalogVersionCall, 0);
-      expect(PalletRegistry.setAddressNameCall, 1);
-      expect(PalletRegistry.removeAddressNameCall, 2);
-      expect(PalletRegistry.setAddressCall, 3);
-      expect(PalletRegistry.removeAddressCall, 4);
+    test('地址签名动作保留空位', () {
+      for (var code = 0x2100; code <= 0x2104; code++) {
+        expect(actionKeyByCode.containsKey(code), isFalse);
+      }
     });
 
     test('Square 退役编号保留空位，链下账号动作仍可用', () {
