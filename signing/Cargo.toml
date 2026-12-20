@@ -38,7 +38,3 @@ panic = "unwind"
 # APK/IPA 侧由各自打包配置分档剥离，策略与 CitizenApp 一致。 / The APK/IPA side is stripped by their respective packaging configurations, and the strategy is consistent with CitizenApp.
 strip = false
 debug = 1
-
-# 固定已验收正式CC58源码；构建入口按同一声明及锁核对正式Release。 / Pin the verified CC58 source and verify its release against the same manifest and lock.
-[patch.crates-io]
-cc58 = { git = "https://github.com/crcfrcn/cc58.git", rev = "56d8a30c86dc18b2ec3237307b2018531abaa54f" }

@@ -35,6 +35,29 @@ void main() {
   group('decoder', _registerDecoder);
   group('scale', _registerScale);
   group('28／29号最小离线审阅', registerExchangeReview);
+  test('自主注册钱包码保留分支上级和系统管理员签名摘要', () {
+    Uint8List bytes(String text) => Uint8List.fromList([
+      for (var i = 2; i < text.length; i += 2) int.parse(text.substring(i, i + 2), radix: 16),
+    ]);
+    String hex(List<int> value) => '0x${value.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join()}';
+    final gold = jsonDecode(File('test/signing/call.json').readAsStringSync()) as Map;
+    for (final suffix in ['', '_minimum']) {
+      final call = bytes((gold['self_registration${suffix}'] as Map)['expected_call_data_hex'] as String);
+      final chain = ChainRegistry.defaultNetwork;
+      final genesis = bytes(chain.genesisHash!);
+      final review = [...call, 0, 4, 0, 0, 1, 0, 0, 0, 8, 0, 0, 0, ...genesis, ...genesis, 0];
+      final decoded = PayloadDecoder.decode(hex(review), expectedAction: 'self_registration', network: chain);
+      expect(decoded?.fields['parent_cid_number'], 'GD001-SFGQ6-535265949-2026');
+      expect(decoded?.fields['representative_person_cid'], 'CN220-CTZN2-198805200-2026');
+
+      final approval = gold['self_registration_approval${suffix}'] as Map;
+      String base64(List<int> value) => base64Url.encode(value).replaceAll('=', '');
+      final body = SignRequestBody(action: 32,
+        signerPublicKey: base64(List<int>.filled(32, 0xa1)),
+        payload: base64(bytes(approval['expected_payload_hex'] as String)));
+      expect(hex(QrSigner.signingBytesFor(body)), approval['expected_digest_hex']);
+    }
+  });
 }
 
 // 验证交易载荷解码、充值原文和岗位权限审阅及篡改拒绝。 / Verify transaction load decoding, recharge the original text and post permission review and tamper with rejection.
@@ -1111,7 +1134,7 @@ void _registerDecoder() {
     final review = protocol.QrReviewService(context: walletReviewContext()).verifyPayload(
       protocol.SignReviewRequest(action: body.action, payloadBytes: body.payloadBytes,
         signerAccountId: body.signerPublicKeyHex,
-        expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 120),
+        expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds),
     );
     expect(review.status, SignDecisionStatus.normal);
     final signing = QrSigner.signingBytesFor(body);
@@ -1145,7 +1168,7 @@ void _registerDecoder() {
         final raw = QrEnvelope<SignRequestBody>(
           kind: QrKind.signRequest,
           id: QrSigner.generateRequestId(prefix: 'configuration-test-'),
-          expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 120,
+          expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds,
           body: SignRequestBody(
             action: QrActions.institutionConfigurationApproval,
             signerPublicKey: b64(account),
@@ -1579,7 +1602,7 @@ void _registerDecoder() {
       );
 
       final reviewer = protocol.QrReviewService(context: walletReviewContext());
-      final expiry = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 120;
+      final expiry = DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds;
       protocol.SignReviewRequest request(int action, Uint8List bytes) =>
           protocol.SignReviewRequest(
             action: action,
@@ -1731,7 +1754,8 @@ void _registerDecoder() {
 
       final current = Uint8List.fromList(golden);
       current.setRange(0, 32, _rebindAccount(ChainConstants.genesisHash));
-      final expiry = DateTime.now().millisecondsSinceEpoch + 60000;
+      final expiry = DateTime.now().millisecondsSinceEpoch +
+          maxQrRequestLifetimeSeconds * 1000;
       current.setRange(current.length - 40, current.length - 32, _rebindU64(BigInt.from(expiry)));
       final approval = PayloadDecoder.decode(hexOf(current),
         expectedAction: 'citizenpay_payout_approval', network: ChainRegistry.defaultNetwork);
@@ -2018,7 +2042,7 @@ void _registerDecoder() {
     });
 
     test('decodes revoke_cid raw call data (pallet=10 call=8)', () {
-      // 注册局吊销,逐字节对齐 onchina encode_revoke_cid_call: / Revocation by the registry, byte-by-byte alignment onchina encode_revoke_cid_call:
+      // 注册局吊销,逐字节对齐 onstate encode_revoke_cid_call: / Revocation by the registry, byte-by-byte alignment onstate encode_revoke_cid_call:
       // [10][8] actor_cid_number + cid_number。
       final callData = [
         0x0a,
@@ -2150,12 +2174,12 @@ void _registerDecoder() {
           isNull);
     });
 
-    test('decodes onchina_confirm with CC58 review fields', () {
+    test('decodes onstate_confirm with CC58 review fields', () {
       final actor = '0x${List.filled(32, '11').join()}';
       final target = '0x${List.filled(32, '22').join()}';
       const actorCidNumber = 'GD001-FRG0M-000000001-2026';
       final payload = jsonEncode({
-        'domain': 'onchina_admin_governance',
+        'domain': 'onstate_admin_governance',
         'qr_proto': 'QR_V1',
         'action_id': 'admin-action-test',
         'action_type': 'PASSKEY_REGISTER',
@@ -2173,7 +2197,7 @@ void _registerDecoder() {
           network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
-      expect(decoded!.action, 'onchina_confirm');
+      expect(decoded!.action, 'onstate_confirm');
       expect(decoded.fields['action_type'], '更新 Passkey');
       expect(decoded.reviewFields['actor_cid_number'], actorCidNumber);
       expect(decoded.reviewFields['actor_province_name'], '广东省');
@@ -2182,7 +2206,7 @@ void _registerDecoder() {
       expect(decoded.reviewFields.containsKey('payload_hash'), isFalse);
     });
 
-    test('decodes onchina admin action labels', () {
+    test('decodes onstate admin action labels', () {
       final actor = '0x${List.filled(32, '11').join()}';
       final target = '0x${List.filled(32, '22').join()}';
       const actorCidNumber = 'GD001-FRG0M-000000001-2026';
@@ -2194,7 +2218,7 @@ void _registerDecoder() {
 
       for (final entry in cases.entries) {
         final payload = jsonEncode({
-          'domain': 'onchina_admin_governance',
+          'domain': 'onstate_admin_governance',
           'qr_proto': 'QR_V1',
           'action_id': 'admin-action-${entry.key}',
           'action_type': entry.key,
@@ -2216,9 +2240,9 @@ void _registerDecoder() {
       }
     });
 
-    test('rejects legacy onchina admin action without actor CID', () {
+    test('rejects legacy onstate admin action without actor CID', () {
       final payload = jsonEncode({
-        'domain': 'onchina_admin_governance',
+        'domain': 'onstate_admin_governance',
         'qr_proto': 'QR_V1',
         'action_type': 'CREATE_ADMIN',
         'actor_public_key': '0x${List.filled(32, '11').join()}',
@@ -2535,7 +2559,7 @@ void _registerDecoder() {
 
     test('decodes retry_passed_proposal (pallet=9 call=4)', () {
       // Phase 4(2026-05-02): 业务 pallet 的 execute_xxx wrapper 全部物理删除, / Phase 4(2026-05-02): All execute_xxx wrapper of business pallet is physically deleted,
-      // 手动重试统一收口至 VotingEngine::retry_passed_proposal(9.4)。 / Manually retry to unify the port to VotingEngine::retry_passed_proposal(9.4).
+      // 手动重试统一收口至 VoteEngine::retry_passed_proposal(9.4)。 / Manually retry to unify the port to VoteEngine::retry_passed_proposal(9.4).
       final payload = buildProposalIdPayload(0x09, 0x04, 100);
       final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
           network: ChainRegistry.defaultNetwork);

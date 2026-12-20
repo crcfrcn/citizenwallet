@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {appendFileSync,cpSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,lstatSync,rmSync,writeFileSync} from 'node:fs';
 import {dirname,join,resolve,sep} from 'node:path';
 import {homedir,tmpdir} from 'node:os';
-import {tools,cc58Repository,chainRepository} from './config.mjs';
+import {tools,chainRepository} from './config.mjs';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 
@@ -13,48 +13,18 @@ const [command,requested='all']=process.argv.slice(2);
 const ci=process.env.GITHUB_ACTIONS==='true';
 const platforms=requested==='all'?['android','ios']:[requested];
 const flutterBin='flutter';
-let work,cc58,chainSource;
+let work,chainSource;
 
-// 只解析已经正式发布的完整Release；所有消费者复用同一个准确提交。 / Only a published full release is resolved. All consumers reuse this exact commit.
-export async function resolveCc58({fetchImpl=fetch,read=readFileSync}={}) {
- const declared=read(join(root,'signing/Cargo.toml'),'utf8').match(/^cc58\s*=\s*\{[^\n]+\}/mu)?.[0];
- const expected=declared?.match(/rev\s*=\s*"([a-f0-9]{40})"/u)?.[1];
- const entry=read(join(root,'signing/Cargo.lock'),'utf8').split('[[package]]').find(block=>/^\s*name = "cc58"/u.test(block));
- const version=entry?.match(/^version = "((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))"/mu)?.[1];
- if(!expected||!declared.includes(`git = "https://github.com/${cc58Repository}.git"`)||!version||
-   !entry.includes(`source = "git+https://github.com/${cc58Repository}.git?rev=${expected}#${expected}"`))throw Error('CC58正式依赖声明与锁不一致');
- const headers={Accept:'application/vnd.github+json',...(process.env.GH_TOKEN?{Authorization:'Bearer '+process.env.GH_TOKEN}:{})};
- const get=async path=>{
-  const response=await fetchImpl('https://api.github.com/'+path,{headers,signal:AbortSignal.timeout(30000)});
-  if(!response.ok)throw Error('CC58 正式版读取失败：'+response.status);
-  return response.json();
- };
- const release=await get('repos/'+cc58Repository+'/releases/tags/v'+version);
- if(release.draft!==false||release.prerelease!==false||release.tag_name!=='v'+version)throw Error('CC58 不是指定的正式版本');
- const tag=release.tag_name;
- let object=(await get('repos/'+cc58Repository+'/git/ref/tags/'+encodeURIComponent(tag))).object;
- for(let i=0;object?.type==='tag'&&i<5;i++)object=(await get('repos/'+cc58Repository+'/git/tags/'+object.sha)).object;
- if(object?.type!=='commit'||object.sha!==expected)throw Error('CC58 Tag 未指向声明的固定提交');
- const commit=object.sha;
- const download=async name=>{
-  const asset=release.assets?.find(asset=>asset.name===name);
-  if(!asset||new URL(asset.url).origin!=='https://api.github.com'||!/^sha256:[a-f0-9]{64}$/u.test(asset.digest??''))throw Error('CC58 缺少正式附件校验和：'+name);
-  const response=await fetchImpl(asset.url,{headers:{...headers,Accept:'application/octet-stream'},signal:AbortSignal.timeout(30000)});
-  if(!response.ok)throw Error('CC58 附件下载失败');
-  const bytes=Buffer.from(await response.arrayBuffer());
-  if('sha256:'+createHash('sha256').update(bytes).digest('hex')!==asset.digest)throw Error('CC58 附件校验失败：'+name);
-  return bytes;
- };
- const manifest=JSON.parse(await download('release-manifest.json'));
- if(manifest.repository!==cc58Repository||manifest.tag!==tag||manifest.version!==tag.slice(1)||manifest.source_sha!==commit||
-    manifest.verification?.head_sha!==commit||manifest.verification?.conclusion!=='success')throw Error('CC58 发布清单与 Tag 不一致');
- const verification=await get('repos/'+cc58Repository+'/actions/runs/'+manifest.verification.run_id);
- if(verification.head_sha!==commit||verification.conclusion!=='success'||verification.status!=='completed')throw Error('CC58 正式版自动化验证未通过');
- const crateName='cc58-'+tag.slice(1)+'.crate';
- const crate=await download(crateName);
- const digest=createHash('sha256').update(crate).digest('hex');
- if(manifest.assets?.find(asset=>asset.name===crateName)?.sha256!==digest)throw Error('CC58 Rust 附件与发布清单不一致');
- return {repository:cc58Repository,tag,commit,crate_sha256:digest};
+// 登记表与完整链规来自同一公民链检出。 / The registry and complete chain specs share one CitizenChain checkout.
+export function cc58Provenance(owner,commit,read=readFileSync){
+ if(!/^[0-9a-f]{40}$/u.test(commit))throw Error('公民链提交无效');
+ const path='cc58/cc58.json';
+ const manifest=read(join(owner,'cc58/Cargo.toml'),'utf8');
+ const version=/^version = "([0-9]+\.[0-9]+\.[0-9]+)"$/mu.exec(manifest)?.[1];
+ if(!version)throw Error('仓内 CC58 版本无效');
+ const bytes=read(join(owner,path));
+ if(!Array.isArray(JSON.parse(bytes).registry))throw Error('仓内 CC58 登记表无效');
+ return {repository:chainRepository,path,commit,version,registry_sha256:createHash('sha256').update(bytes).digest('hex')};
 }
 
 export function bundleChains(project,directory){
@@ -65,25 +35,12 @@ export function bundleChains(project,directory){
  if(!declaration.includes('    - assets/chains/'))throw Error('钱包必须声明唯一完整链规资源');
 }
 
-function writeCc58(value){
- const dir=join(work,'cc58');mkdirSync(dir,{recursive:true});
- const receipt=value;
- writeFileSync(join(dir,'release.json'),JSON.stringify(receipt,null,2)+'\n');
- writeFileSync(join(dir,'cargo.toml'),'[patch.crates-io.cc58]\ngit = "https://github.com/'+cc58Repository+'.git"\nrev = "'+value.commit+'"\n');
- cc58=receipt;
- console.log('CC58 '+JSON.stringify(receipt));
- if(ci)appendFileSync(process.env.GITHUB_ENV,'CITIZENWALLET_CC58_CONFIG='+join(dir,'cargo.toml')+'\nCITIZENWALLET_CC58_COMMIT='+value.commit+'\nCITIZENWALLET_SIGNER_MANIFEST='+join(work,'signer/Cargo.toml')+'\n');
-}
-export function prepareSigner(directory=join(work,'signer'),release=cc58,config=join(work,'cc58/cargo.toml')){
+export function prepareSigner(directory=join(work,'signer')){
  mkdirSync(directory,{recursive:true});
  for(const file of ['Cargo.toml','Cargo.lock','lib.rs','sr25519.rs'])copy(join(root,'signing',file),join(directory,file));
  const manifest=join(directory,'Cargo.toml');
  put(manifest,readFileSync(manifest,'utf8').replace(/path = "(\.\.\/\.\.\/citizenchain\/[^"\n]+)"/gu,(_,path)=>'path = '+JSON.stringify(resolve(root,'signing',path))));
- execFileSync('cargo',['+'+tools.rust,'--config',config,'metadata','--locked','--no-deps','--format-version','1','--manifest-path',manifest],{cwd:root,env:process.env,stdio:['ignore','ignore','inherit']});
- const lock=readFileSync(join(directory,'Cargo.lock'),'utf8');
- const entry=lock.split('[[package]]').find(block=>/^\s*name = "cc58"/u.test(block));
- if(!entry?.includes('#'+release.commit+'"'))throw Error('CC58 锁文件未固定本轮正式提交');
- if(ci&&process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,'CC58：`'+cc58.tag+'` · `'+cc58.commit+'`\n');
+ execFileSync('cargo',['+'+tools.rust,'metadata','--locked','--no-deps','--format-version','1','--manifest-path',manifest],{cwd:root,env:process.env,stdio:['ignore','ignore','inherit']});
 }
 // 同一公民链源码同时提供签名协议和完整链规；不维护SDK来源分支。 / Use the declared chain owner for complete specifications.
 function prepareChains(){
@@ -93,6 +50,9 @@ function prepareChains(){
  const files=readdirSync(directory).filter(file=>file.endsWith('.json')).sort();
  if(files.length!==195)throw Error('完整链规资源不齐');
  const commit=execFileSync('git',['-C',owner,'rev-parse','HEAD'],{encoding:'utf8'}).trim();
+ const provenance=cc58Provenance(owner,commit);
+ writeFileSync(join(work,'cc58.json'),JSON.stringify(provenance,null,2)+'\n');
+ console.log('CC58 '+JSON.stringify(provenance));
  const receipt={repository:chainRepository,commit,country_count:files.length};
  writeFileSync(join(work,'chains.json'),JSON.stringify(receipt,null,2)+'\n');
  console.log('Complete chains '+JSON.stringify(receipt));chainSource=directory;
@@ -177,7 +137,7 @@ async function prepare(platform){
 function nativeSigner(platform){
  const target=platform==='ios'?'aarch64-apple-ios':'aarch64-linux-android';
  const env={...process.env,CARGO_TARGET_DIR:ci?process.env.CARGO_TARGET_DIR:join(root,'build/native/rust'),RUSTUP_TOOLCHAIN:tools.rust};
- const args=['+'+tools.rust,'--config',join(work,'cc58/cargo.toml'),'build',...(ci?[]:['--offline']),'--locked','--release','--manifest-path',join(work,'signer/Cargo.toml'),'--target',target];
+ const args=['+'+tools.rust,'build',...(ci?[]:['--offline']),'--locked','--release','--manifest-path',join(work,'signer/Cargo.toml'),'--target',target];
  if(platform==='android'){
   const ndk=join(process.env.ANDROID_NDK_HOME,'toolchains/llvm/prebuilt/darwin-x86_64/bin');
   const clang=join(ndk,'aarch64-linux-android24-clang');
@@ -189,10 +149,6 @@ function nativeSigner(platform){
  return lib;
 }
 async function build(){try{
- if(ci){
-  cc58=JSON.parse(readFileSync(join(work,'cc58/release.json'),'utf8'));
-  if(cc58.repository!==cc58Repository||!/^v\d+\.\d+\.\d+$/u.test(cc58.tag)||!/^([a-f0-9]{40})$/u.test(cc58.commit))throw Error('缺少本轮 CC58 解析结果');
- }else writeCc58(await resolveCc58());
  prepareChains();
  prepareSigner();
  const artifacts=[];
@@ -232,9 +188,9 @@ async function build(){try{
  for await(const bytes of process.stdin)if(bytes.length)throw Error('安装消费通道只接受EOF');
 }finally{if(!ci)rmSync(work,{recursive:true,force:true});}}
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
- if(!['prepare','compile','resolve-cc58'].includes(command)||!(requested==='all'&&command==='compile'||['ios','android'].includes(requested))||command==='prepare'&&!ci)throw Error('用法：node scripts/build.mjs compile [all|android|ios]，Runner 使用 resolve-cc58/prepare android|ios');
+ if(!['prepare','compile'].includes(command)||!(requested==='all'&&command==='compile'||['ios','android'].includes(requested))||command==='prepare'&&!ci)throw Error('用法：node scripts/build.mjs compile [all|android|ios]，Runner 使用 prepare android|ios');
  if(!ci)Object.assign(process.env,{PATH:join(shared,'bin')+':'+(process.env.PATH||'/usr/bin:/bin'),FLUTTER_ROOT:join(shared,'flutter'),CARGO_HOME:join(shared,'rust/cargo'),RUSTUP_HOME:join(shared,'rust/rustup'),ANDROID_HOME:join(shared,'android'),ANDROID_SDK_ROOT:join(shared,'android'),ANDROID_NDK_HOME:join(shared,'android/ndk',tools.ndk)});
- work=ci?resolve(process.env.PRODUCT_WORK??''):command==='resolve-cc58'?join(root,'build',requested,'cc58-prepare'):mkdtempSync(join(tmpdir(),'citizenwallet-installer-'));
+ work=ci?resolve(process.env.PRODUCT_WORK??''):mkdtempSync(join(tmpdir(),'citizenwallet-installer-'));
  if(ci&&(!process.env.GITHUB_ENV||!work.startsWith(join(root,'build',requested)+sep)))throw Error('Runner 工程必须在对应平台的 build 目录内');
- if(command==='resolve-cc58')writeCc58(await resolveCc58());else await build();
+ await build();
 }

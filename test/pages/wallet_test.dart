@@ -425,7 +425,7 @@ void _registerWallet() {
       find.descendant(of: addAccountButton, matching: find.byType(Icon)),
       findsNothing,
     );
-    final qrEntry = find.byTooltip('显示账户码');
+    final qrEntry = find.byTooltip(CitizenWalletApp.text("walletAccountQr"));
     expect(qrEntry, findsWidgets);
     expect(find.byIcon(Icons.chevron_right), findsWidgets);
 

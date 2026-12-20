@@ -252,9 +252,9 @@ void _registerRegistry() {
     });
 
     test('投票引擎 sub-pallet call_index', () {
-      // 调用索引：InternalVote模块20的cast为0；JointVote模块21的机构表决为0、CitizenVote模块22的公投为4；VotingEngine模块9的finalize_proposal为3。
+      // 调用索引：InternalVote模块20的cast为0；JointVote模块21的机构表决为0、CitizenVote模块22的公投为4；VoteEngine模块9的finalize_proposal为3。
       // InternalVote(20).cast=0 / JointVote(21).cast_role_vote=0 /
-      // CitizenVote(22).cast_referendum=4 / VotingEngine(9).finalize_proposal=3
+      // CitizenVote(22).cast_referendum=4 / VoteEngine(9).finalize_proposal=3
       expect(PalletRegistry.internalVotePallet, 20);
       expect(PalletRegistry.internalVoteCall, 0);
       expect(PalletRegistry.jointVotePallet, 21);
@@ -312,9 +312,9 @@ void _registerRegistry() {
       expect(PalletRegistry.revokeCidCall, 8);
     });
 
-    test('VotingEngine 统一手动重试/取消入口', () {
+    test('VoteEngine 统一手动重试/取消入口', () {
       // 业务 pallet 不承载 execute_xxx / cancel_failed_xxx, / Business pallet does not carry execute_xxx / cancel_failed_xxx,
-      // 统一收口至 VotingEngine 的 4/5 两个 call_index。 / Unify the two call_indexes of 4/5 of VotingEngine.
+      // 统一收口至 VoteEngine 的 4/5 两个 call_index。 / Unify the two call_indexes of 4/5 of VoteEngine.
       expect(PalletRegistry.retryPassedProposalCall, 4);
       expect(PalletRegistry.cancelPassedProposalCall, 5);
     });

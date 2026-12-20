@@ -149,7 +149,7 @@ void _registerQr() {
         'p': QrProtocols.qrV1,
         'k': QrKind.signRequest.code,
         'i': 'test-valid-req-id-0001',
-        'e': now + 90,
+        'e': now + maxQrRequestLifetimeSeconds,
         'b': SignRequestBody.fromHex(
           action: QrActions.transferWithRemark,
           signerPublicKeyHex: testSignerPublicKeyHex,
@@ -342,7 +342,7 @@ void _registerQr() {
       final request = QrEnvelope<SignRequestBody>(
         kind: QrKind.signRequest,
         id: 'resp-test-req-id-0001',
-        expiresAt: now + 90,
+        expiresAt: now + maxQrRequestLifetimeSeconds,
         body: SignRequestBody.fromHex(
           action: QrActions.login,
           signerPublicKeyHex: testSignerPublicKeyHex,
@@ -374,11 +374,11 @@ void _registerQr() {
       final request = QrEnvelope<SignRequestBody>(
         kind: QrKind.signRequest,
         id: 'targeted-login-request',
-        expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90,
+        expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds,
         body: SignRequestBody.fromHex(
           action: QrActions.login,
           signerPublicKeyHex: testSignerPublicKeyHex,
-          payloadHex: '0x6f6e6368696e61',
+          payloadHex: '0x6f6e7374617465',
         ),
       );
 
@@ -541,7 +541,7 @@ void _registerQr() {
         final envelope = QrEnvelope<SignRequestBody>(
           kind: QrKind.signRequest,
           id: QrSigner.generateRequestId(),
-          expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 60,
+          expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds,
           body: SignRequestBody(
             action: action,
             signerPublicKey: '',
@@ -600,7 +600,7 @@ void _registerQr() {
     });
   });
 
-  _onchinaConfirmSigningDomain();
+  _onstateConfirmSigningDomain();
 }
 
 /// 链上中国治理动作签名域(op_tag 0x20)与链端金标逐字节对拍。 / The on-chain China governance action signature domain (op_tag 0x20) and the chain-end golden fixtures are byte-by-byte.
@@ -608,12 +608,12 @@ void _registerQr() {
 /// 该域此前对**裸 JSON 文本直签**(无 GMB 前缀、无 op_tag、不进 SIGN_OP_TAGS), / This domain previously signed **naked JSON text directly** (no GMB prefix, no op_tag, no SIGN_OP_TAGS),
 /// 2026-08-06 审计后收敛到统一哈希域。金标真源: / 2026-08-06 After the audit, it converged to the unified hash domain. Golden fixtures true source:
 /// `citizenchain/runtime/genesis/gold/domain.json`
-void _onchinaConfirmSigningDomain() {
-  test('onchina 治理动作签 signing_message(0x20),与链端金标逐字节相同', () {
+void _onstateConfirmSigningDomain() {
+  test('onstate 治理动作签 signing_message(0x20),与链端金标逐字节相同', () {
     // 金标向量:op_tag=0x20, scale_payload=0102030405060708 / Golden fixtures vector:op_tag=0x20, scale_payload=0102030405060708
     final payload = Uint8List.fromList([1, 2, 3, 4, 5, 6, 7, 8]);
     final body = SignRequestBody(
-      action: QrActions.onchinaConfirm,
+      action: QrActions.onstateConfirm,
       alg: 1,
       signerPublicKey: base64Url.encode(Uint8List(32)).replaceAll('=', ''),
       payload: base64Url.encode(payload).replaceAll('=', ''),

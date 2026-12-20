@@ -117,7 +117,7 @@ List<int> _mlsDeviceBindPayload({
 // 机构投票的岗位票据包含岗位码。 / A role ticket carries the voting office code.
 String _institutionVote(int proposal) {
   final call = [20, 0, ..._u64Le(proposal), ..._u64Le(0), 1, ..._scaleString('LR'), 1];
-  return signingPayloadHex('0x' + _toHex(call));
+  return signingPayloadHex('0x${_toHex(call)}');
 }
 
 List<int> _squareAccountActionPayload({
@@ -222,7 +222,7 @@ void main() {
       final request = QrEnvelope<SignRequestBody>(
         kind: QrKind.signRequest,
         id: QrSigner.generateRequestId(),
-        expiresAt: now + 120,
+        expiresAt: now + maxQrRequestLifetimeSeconds,
         body: body,
       );
       expect(
@@ -426,7 +426,7 @@ void main() {
         final request = _buildTestRequest(
           requestId: QrSigner.generateRequestId(),
           signerPublicKey: signingAccount.accountId,
-          payloadHex: signingPayloadHex('0x' + _toHex([23, index, 0xff])),
+          payloadHex: signingPayloadHex('0x${_toHex([23, index, 0xff])}'),
           action: 0x1700 + index,
         );
         expect(service.verifyPayload(request).status, SignDecisionStatus.reject);
@@ -690,7 +690,7 @@ void main() {
             signerPublicKey: signer ?? signingAccount.accountId,
             payloadHex: '0x${_toHex(bytes)}',
             action: action ?? QrActions.cidRebind,
-            expiresAt: end ?? now + 300,
+            expiresAt: end ?? now + maxQrRequestLifetimeSeconds,
           );
       final first = request(authorization);
       expect(service.verifyPayload(first).canSign, true);
@@ -790,7 +790,7 @@ void main() {
         signerPublicKey: signingAccount.accountId,
         payloadHex: '0x${_toHex(raw)}',
         action: QrActions.topup,
-        expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 120,
+        expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds,
       );
       expect(service.verifyPayload(request).canSign, true);
       final response = await service.signParsedRequest(
@@ -816,7 +816,7 @@ void main() {
       expect(walletManager.signCallCount, 1);
     });
     test('首次绑定和注册局换绑审阅明确账户、槽位和防重放字段', () {
-      final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90;
+      final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds;
       const cid = 'CN220-CTZN2-198805200-2026';
       final signer = signingAccount.accountId;
       final occupyRequest = _buildTestRequest(
@@ -860,7 +860,7 @@ void main() {
         signerPublicKey: signer,
         payloadHex: '0x${_toHex(cidBindingPayload(cid, now - 1, signer: signer))}',
         action: QrActions.citizenOccupy,
-        expiresAt: now + 90,
+        expiresAt: now + maxQrRequestLifetimeSeconds,
       );
       expect(service.verifyPayload(mismatch).status, SignDecisionStatus.reject);
       expect(service.verifyPayload(mismatch).rejectReason, contains('有效期'));
@@ -870,13 +870,13 @@ void main() {
         signerPublicKey: signer,
         payloadHex: '0x${_toHex([cid.length << 2, ...cid.codeUnits])}',
         action: QrActions.citizenOccupy,
-        expiresAt: now + 90,
+        expiresAt: now + maxQrRequestLifetimeSeconds,
       );
       expect(service.verifyPayload(legacy).status, SignDecisionStatus.reject);
     });
 
     test('发布授权严格绑定外层期限、使用 0x24 域且同一请求只能签一次', () async {
-      final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90;
+      final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds;
       final payload = _publishAuthorizationPayload(
         product: 'citizenserve',
         platform: 'cloudflare',
@@ -933,14 +933,14 @@ void main() {
         signerPublicKey: signingAccount.accountId,
         payloadHex: '0x${_toHex(payload)}',
         action: QrActions.citizenserveCloudflarePublish,
-        expiresAt: expiresAt + 1,
+        expiresAt: expiresAt - 1,
       );
       expect(service.verifyPayload(mismatch).status, SignDecisionStatus.reject);
       expect(service.verifyPayload(mismatch).rejectReason, contains('过期时间'));
     });
 
     test('退役的节点部署请求码 16 无法签名', () async {
-      final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90;
+      final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds;
       final payload = _nodeDeployPayload(expiresAt);
       final request = _buildTestRequest(
         requestId: 'offline-node-deploy-authorization',
@@ -959,7 +959,8 @@ void main() {
     test('MLS设备登记检查账户及签名封套不得延长授权', () async {
       const cid = 'CN220-CTZN2-198805200-2026';
       final issuedAtMillis = DateTime.now().millisecondsSinceEpoch;
-      final expiresAtMillis = issuedAtMillis + 60000;
+      final expiresAtMillis = issuedAtMillis +
+          maxQrRequestLifetimeSeconds * 1000;
       final payload = _mlsDeviceBindPayload(
         cidNumber: cid,
         accountId: signingAccount.accountId,
@@ -990,11 +991,17 @@ void main() {
         isTrue,
       );
 
+      // 短授权仅供反例，外层即使在二维码协议窗口内也不能延长内层授权。
+      final shortAuthorization = _mlsDeviceBindPayload(
+        cidNumber: cid,
+        accountId: signingAccount.accountId,
+        expiresAtMillis: issuedAtMillis + 60 * 1000,
+      );
       for (final seconds in [61, 120, 299]) {
         final mismatchedExpiry = _buildTestRequest(
           requestId: 'offline-mls-device-bind-expiry-$seconds',
           signerPublicKey: signingAccount.accountId,
-          payloadHex: '0x${_toHex(payload)}',
+          payloadHex: '0x${_toHex(shortAuthorization)}',
           action: QrActions.mlsDeviceBind,
           expiresAt: issuedAtMillis ~/ 1000 + seconds,
         );
@@ -1020,7 +1027,7 @@ void main() {
     });
 
     test('副账户按指定账户签署补绑授权，主账户不能替副账户授权', () async {
-      final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90;
+      final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds;
       const cid = 'CN220-CTZN2-198805200-2026';
       final signer = signingAccount.accountId;
       final payload = cidBindingPayload(cid, expiresAt, signer: signer, addBackups: true);
@@ -1501,10 +1508,17 @@ void main() {
       final fixture =
           jsonDecode(File('test/signing/call.json').readAsStringSync())
               as Map<String, dynamic>;
-      final rows = (fixture['cases'] as List)
+      final governance = (fixture['cases'] as List)
           .cast<Map<String, dynamic>>()
-          .where((row) => [30, 31].contains(row['pallet_index']));
-      for (final row in rows) {
+          .where((row) => [30, 31].contains(row['pallet_index']))
+          .toList();
+      final registrations =
+          (fixture['institution_registrations'] as List).cast<Map<String, dynamic>>();
+      expect(governance.map((row) => (row['pallet_index'], row['call_index'])),
+          unorderedEquals([(30, 4), (31, 4)]));
+      expect(registrations.map((row) => (row['pallet_index'], row['call_index'])),
+          unorderedEquals([(30, 0), (31, 0)]));
+      for (final row in [...governance, ...registrations]) {
         final action = QrActions.chain(
             row['pallet_index'] as int, row['call_index'] as int);
         final request = _buildTestRequest(
@@ -1516,8 +1530,17 @@ void main() {
         );
         final verification = service.verifyPayload(request);
         expect(verification.canSign, isTrue, reason: verification.rejectReason);
-        expect(verification.decoded!.reviewFields['governance_detail'],
-            contains('CN220-CTZN2-198805200-2026'));
+        final review = verification.decoded!.reviewFields;
+        if (row['call_index'] == 0) {
+          final fields = row['fields'] as Map<String, dynamic>;
+          expect(review, containsPair('representative_person_cid',
+              fields['representative_person_cid']));
+          expect(review, containsPair('actor_cid_number',
+              fields['actor_cid_number']));
+        } else {
+          expect(review['governance_detail'],
+              contains('CN220-CTZN2-198805200-2026'));
+        }
         final response = await service.signParsedRequest(
             accountId: signingAccount.accountId, request: request);
         expect(
@@ -1614,11 +1637,11 @@ void main() {
     });
 
     test('链上中国确认使用真实account_id字段与原0x20域，旧管理员入口拒签', () async {
-      final expiry = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 120;
+      final expiry = DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds;
       final payload = <String, Object>{
-        'domain': 'onchina_admin_governance',
+        'domain': 'onstate_admin_governance',
         'qr_proto': 'QR_V1',
-        'action_id': 'onchina-confirm-real-wire',
+        'action_id': 'onstate-confirm-real-wire',
         'action_type': 'INSTITUTION_CREATE_ACCOUNT',
         'account_id': signingAccount.accountId,
         'actor_cid_number': 'ZS001-FRG07-249474503-2026',
@@ -1633,9 +1656,9 @@ void main() {
           requestId: id,
           signerPublicKey: signingAccount.accountId,
           payloadHex: '0x${_toHex(utf8.encode(jsonEncode(payload)))}',
-          action: QrActions.onchinaConfirm,
+          action: QrActions.onstateConfirm,
           expiresAt: expiry);
-      final valid = request('onchina-confirm-signed');
+      final valid = request('onstate-confirm-signed');
       final checked = service.verifyPayload(valid);
       expect(checked.canSign, isTrue, reason: checked.rejectReason);
       expect(checked.decoded!.reviewFields['account_id'],
@@ -1649,18 +1672,18 @@ void main() {
               signatureHex: response.body.signatureHex),
           isTrue);
       payload['account_id'] = '0x${'11' * 32}';
-      expect(service.verifyPayload(request('onchina-wrong-account')).canSign,
+      expect(service.verifyPayload(request('onstate-wrong-account')).canSign,
           isFalse);
       payload['account_id'] = signingAccount.accountId;
       for (final old in ['CREATE_ADMIN', 'UPDATE_ADMIN', 'DELETE_ADMIN']) {
         payload['action_type'] = old;
-        expect(service.verifyPayload(request('onchina-rejected-$old')).canSign,
+        expect(service.verifyPayload(request('onstate-rejected-$old')).canSign,
             isFalse);
       }
       payload['action_type'] = 'INSTITUTION_CREATE_ACCOUNT';
       payload['actor_public_key'] = payload.remove('account_id')!;
       expect(
-          service.verifyPayload(request('onchina-legacy-public-key')).canSign,
+          service.verifyPayload(request('onstate-legacy-public-key')).canSign,
           isFalse);
     });
 
@@ -1743,7 +1766,7 @@ void main() {
     });
 
     test('verifyPayload 允许 Cold 对同账户广场动作按 0x1D 域签名', () {
-      final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90;
+      final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds;
       final request = _buildTestRequest(
         requestId: 'offline-req-test-square-action',
         signerPublicKey: signingAccount.accountId,
@@ -1766,7 +1789,7 @@ void main() {
     });
 
     test('verifyPayload 拒绝广场动作载荷账户与请求签名账户不一致', () {
-      final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90;
+      final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds;
       final request = _buildTestRequest(
         requestId: 'offline-req-square-account-mismatch',
         signerPublicKey: signingAccount.accountId,

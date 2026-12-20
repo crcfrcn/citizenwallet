@@ -1,12 +1,14 @@
 // 验证登录请求、响应关联及有效期。 / Verify the login request, response association and validity period.
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizenwallet/protocol/qr.dart';
 import 'package:citizenwallet/protocol/envelope.dart';
 import 'package:citizenwallet/protocol/sign.dart';
 import 'package:citizenwallet/signing/login.dart';
 
-String _loginRaw(String id, {int? expiresAt}) {
+String _loginRaw(String id, {int? expiresAt, String system = 'onstate'}) {
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
   return QrEnvelope<SignRequestBody>(
     kind: QrKind.signRequest,
@@ -15,7 +17,7 @@ String _loginRaw(String id, {int? expiresAt}) {
     body: SignRequestBody.fromHex(
       action: QrActions.login,
       signerPublicKeyHex: '0x${'ab' * 32}',
-      payloadHex: '0x6f6e6368696e61', // 系统标识字面量onchina。 / 'onchina'
+      payloadHex: '0x${utf8.encode(system).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join()}',
     ),
   ).toRawJson();
 }
@@ -28,6 +30,25 @@ void main() {
     expect(isQrRequestExpiryValid(now + 601, now), false);
     expect(isQrRequestExpiryValid(now, now), false);
     expect(isQrRequestExpiryValid(now - 1, now), false);
+  });
+
+  test('扫码审核显示实际应用名称并绑定签名原文', () {
+    const id = 'offline-req-test-0001';
+    final account = '0x${'ab' * 32}';
+    for (final (system, name) in [
+      ('onstate', '链上中国平台'),
+      ('https://private.crcfrcn.com', '私权机构工作台'),
+      ('https://personal.crcfrcn.com', '个人应用'),
+    ]) {
+      final request = parseLoginSignRequest(_loginRaw(id, system: system));
+      expect(loginSystemDisplayName(request), name);
+      expect(buildSignMessage(request, account),
+          'QR_V1|2|$id|$system|${request.expiresAt}|${account.substring(2)}');
+    }
+    expect(
+      () => parseLoginSignRequest(_loginRaw(id, system: 'https://private.crcfrcn.com/')),
+      throwsA(isA<LoginQrException>()),
+    );
   });
 
   group('parseLoginSignRequest 请求 id 校验', () {

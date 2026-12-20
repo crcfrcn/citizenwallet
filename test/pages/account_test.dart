@@ -86,7 +86,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byTooltip('显示账户码'));
+    await tester.tap(find.byTooltip(CitizenWalletApp.text("walletAccountQr")));
     await tester.pumpAndSettle();
 
     // 弹窗:二维码 + 关闭/复制双按钮;说明文案已删,无任何时效文案。 / Pop-up window: QR code + close/copy double button; indicating that the copy has been deleted and there is no statute of limitations.

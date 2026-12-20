@@ -7,7 +7,7 @@ import {join,dirname} from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {describeAction,platforms,repository} from '../scripts/config.mjs';
-import {resolveCc58,bundleChains} from '../scripts/build.mjs';
+import {cc58Provenance,bundleChains} from '../scripts/build.mjs';
 const root=dirname(import.meta.dirname);
 
 function workflowStep(platform,name){
@@ -48,10 +48,12 @@ test('两平台准确SHA、ASCII附件及中文label生效，损坏附件和默�
   const version='1.2.3',title=`公民钱包·${platforms[target]}·v${version}`,base=`citizenwallet-${target}-v${version}`,output=join(work,'artifact');mkdirSync(output);
   for(const suffix of target==='ios'?['ipa']:['apk','aab'])writeFileSync(join(output,base+'.'+suffix),'synthetic '+suffix);
   writeFileSync(join(work,'chains.json'),JSON.stringify({repository:'crcfrcn/citizenchain',commit:'c'.repeat(40),chains_sha256:'d'.repeat(64),country_count:195,local_changes:false}));
-  mkdirSync(join(work,'cc58'));writeFileSync(join(work,'cc58/release.json'),JSON.stringify({repository:'crcfrcn/cc58',tag:'v1.53.0',commit:'a'.repeat(40),crate_sha256:'b'.repeat(64)}));
+  const registry={repository:'crcfrcn/citizenchain',path:'cc58/cc58.json',version:'1.51.6',commit:'c'.repeat(40),registry_sha256:'b'.repeat(64)};
+  writeFileSync(join(work,'cc58.json'),JSON.stringify(registry));
   const settings={PRODUCT_WORK:work,PRODUCT_VERSION:version,PRODUCT_ARTIFACT:base,GITHUB_RUN_ID:'42',GITHUB_RUN_ATTEMPT:'1',GITHUB_RUN_NUMBER:'42',GITHUB_SHA:'a'.repeat(40)};
   shell(workflowStep(target,'装配并核对正式附件'),settings);
   const names=readdirSync(output).sort(),proof=JSON.parse(readFileSync(join(work,'proof.json')));
+  assert.deepEqual(proof.cc58,registry);
   assert.equal(names.length,target==='ios'?3:4);assert.ok(names.every(name=>/^[A-Za-z0-9._-]+$/u.test(name)));
   for(const asset of proof.assets){assert.equal(asset.label,title+'.'+asset.name.split('.').at(-1));assert.equal(asset.sha256,createHash('sha256').update(readFileSync(join(output,asset.name))).digest('hex'));}
   const source=join(work,'gh.mjs'),state=join(work,'state.json'),server=join(work,'server');mkdirSync(server);writeFileSync(state,JSON.stringify({tag:false,release:null}));
@@ -194,29 +196,20 @@ test('设置页只显示设备已安装版本，版本初值只有pubspec一处'
 });
 
 
-test('CC58 仅解析正式Rust发布，不读取网络登记表；拒绝预发布及损坏附件',async()=>{
- const commit='a'.repeat(40),crate=Buffer.from('synthetic Rust crate');
- const read=file=>String(file).endsWith('Cargo.lock') ? `[[package]]\nname = "cc58"\nversion = "1.99.0"\nsource = "git+https://github.com/crcfrcn/cc58.git?rev=${commit}#${commit}"\n` : `cc58 = { git = "https://github.com/crcfrcn/cc58.git", rev = "${commit}" }`;
- const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
- const manifest=Buffer.from(JSON.stringify({repository:'crcfrcn/cc58',tag:'v1.99.0',version:'1.99.0',source_sha:commit,
-  verification:{run_id:42,head_sha:commit,conclusion:'success'},assets:[{name:'cc58-1.99.0.crate',sha256:hash(crate)}]}));
- for(const broken of ['', 'prerelease','tag','run','asset']){
-  const calls=[];
-  const fetchImpl=async url=>{
-   calls.push(url);
-   if(url.endsWith('/releases/tags/v1.99.0'))return Response.json({tag_name:'v1.99.0',draft:false,prerelease:broken==='prerelease',assets:[
-    {name:'release-manifest.json',url:'https://api.github.com/manifest',digest:'sha256:'+hash(manifest)},
-    {name:'cc58-1.99.0.crate',url:'https://api.github.com/crate',digest:'sha256:'+hash(crate)}]});
-   if(url.includes('/git/ref/tags/'))return Response.json({object:{type:'commit',sha:broken==='tag'?'c'.repeat(40):commit}});
-   if(url.endsWith('/manifest'))return new Response(manifest);
-   if(url.endsWith('/crate'))return new Response(broken==='asset'?Buffer.from('corrupt'):crate);
-   if(url.includes('/actions/runs/'))return Response.json({head_sha:commit,status:'completed',conclusion:broken==='run'?'failure':'success'});
-   throw Error('Unexpected API '+url);
-  };
-  if(broken)await assert.rejects(resolveCc58({fetchImpl,read}));
-  else{const resolved=await resolveCc58({fetchImpl,read});assert.equal(resolved.commit,commit);assert.equal(resolved.tag,'v1.99.0');assert.equal(resolved.crate_sha256,hash(crate));assert.equal(calls.filter(url=>url.endsWith('/releases/tags/v1.99.0')).length,1);}
- }
- await assert.rejects(resolveCc58({read:()=>'',fetchImpl:()=>assert.fail('锁缺失时不得请求网络')}),/声明与锁不一致/);
+test('钱包从同一公民链检出记录 CC58 登记表来源',()=>{
+ const commit='a'.repeat(40),registry=Buffer.from('{"registry":[]}');
+ const files=new Map([
+  ['/fixture/cc58/Cargo.toml','version = "1.51.6"'],
+  ['/fixture/cc58/cc58.json',registry],
+ ]);
+ const read=file=>files.get(file);
+ assert.deepEqual(cc58Provenance('/fixture',commit,read),{
+  repository:'crcfrcn/citizenchain',path:'cc58/cc58.json',commit,version:'1.51.6',
+  registry_sha256:createHash('sha256').update(registry).digest('hex'),
+ });
+ assert.throws(()=>cc58Provenance('/fixture','main',read),/提交无效/);
+ files.set('/fixture/cc58/Cargo.toml','name = "cc58"');
+ assert.throws(()=>cc58Provenance('/fixture',commit,read),/版本无效/);
 });
 
 

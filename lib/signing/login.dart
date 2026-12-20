@@ -14,14 +14,9 @@ typedef LoginSignRequestEnvelope = QrEnvelope<SignRequestBody>;
 typedef LoginSignResponseEnvelope = QrEnvelope<SignResponseBody>;
 
 /// 展示用辅助:从登录签名请求中获取人可读系统名。 / Display assistance: obtain the readable system name from the login signature request.
-String loginSystemDisplayName(LoginSignRequestEnvelope c) {
-  switch (_loginSystem(c).toLowerCase()) {
-    case 'onchina':
-      return '链上中国平台';
-    default:
-      return _loginSystem(c).toUpperCase();
-  }
-}
+String loginSystemDisplayName(LoginSignRequestEnvelope request) =>
+    protocol.loginSystemName(request.body.payloadBytes) ??
+    (throw const LoginQrException('登录二维码载荷无效'));
 
 bool isLoginSignRequestExpired(LoginSignRequestEnvelope c) {
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -71,21 +66,14 @@ LoginSignRequestEnvelope parseLoginSignRequest(String raw) {
   if (!isQrRequestExpiryValid(env.expiresAt!, now)) {
     throw const LoginQrException('登录二维码有效期过长');
   }
-  _loginSystem(
-    QrEnvelope<SignRequestBody>(
-      kind: QrKind.signRequest,
-      id: env.id,
-      expiresAt: env.expiresAt,
-      body: body,
-    ),
-  );
-
-  return QrEnvelope<SignRequestBody>(
+  final request = QrEnvelope<SignRequestBody>(
     kind: QrKind.signRequest,
     id: env.id,
     expiresAt: env.expiresAt,
     body: body,
   );
+  loginSystemDisplayName(request);
+  return request;
 }
 
 /// 构建用户签名消息(CitizenWallet 钱包用自己的私钥签这串)。 / Build a user signature message (CitizenWallet wallet uses its own private key to sign this string).
@@ -114,16 +102,6 @@ LoginSignResponseEnvelope buildLoginSignResponse({
       signatureHex: signatureHex,
     ),
   );
-}
-
-// 内部工具 / Internal tools
-// 登录 payload 固定为 `system` 的 UTF-8 字节(平台系统签名已删,无 sys_sig)。 / Log in payload fixed to `system` UTF-8 bytes (the platform system signature has been deleted, no sys_sig).
-String _loginSystem(LoginSignRequestEnvelope c) {
-  final text = utf8.decode(c.body.payloadBytes, allowMalformed: false);
-  if (text != 'onchina') {
-    throw const LoginQrException('登录二维码载荷无效');
-  }
-  return text;
 }
 
 class LoginQrException implements Exception {

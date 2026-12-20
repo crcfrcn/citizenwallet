@@ -39,11 +39,12 @@ String _loginMessage({
   required String requestId,
   required String accountId,
   required int expiresAt,
+  String system = 'onstate',
 }) {
   return buildSignatureMessage(
     kind: QrKind.signResponse,
     id: requestId,
-    system: 'onchina',
+    system: system,
     expiresAt: expiresAt,
     principal: accountId,
   );
@@ -321,7 +322,7 @@ void main() {
       await db.signedRequests.put(
         SignedRequest()
           ..requestId = 'active'
-          ..expiresAt = now + 60,
+          ..expiresAt = now + maxQrRequestLifetimeSeconds,
       );
     });
     expect(
@@ -334,7 +335,7 @@ void main() {
     expect(
       await SignedQrRequestStore.claim(
         requestId: 'valid-record',
-        expiresAt: now + 90,
+        expiresAt: now + maxQrRequestLifetimeSeconds,
       ),
       isTrue,
     );
@@ -501,27 +502,41 @@ void main() {
     expect(hardwareVault.decryptCalls, decryptCalls);
   });
 
-  test('登录签名请求 ID 成功签名后持久化拒绝重复调用', () async {
+  test('三类登录均可签，仍拒绝重复请求及未登记来源', () async {
     final created = await manager.importWallet(kDevPhrase);
     final decryptCalls = hardwareVault.decryptCalls;
+    final account = created.primaryAccount.accountId;
+    final expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 120;
+    for (final (id, system) in [
+      ('login-replay-onstate', 'onstate'),
+      ('login-replay-personal', 'https://personal.crcfrcn.com'),
+      ('login-replay-private', 'https://private.crcfrcn.com'),
+    ]) {
+      final message = _loginMessage(requestId: id, accountId: account,
+          expiresAt: expiresAt, system: system);
+      final result = await manager.signUtf8ForAccount(account, message);
+      expect(result.signerPublicKey, account);
+      await expectLater(manager.signUtf8ForAccount(account, message),
+          throwsA(isA<WalletAuthException>().having(
+              (error) => error.message, 'message', contains('已处理'))));
+    }
     final message = _loginMessage(
-      requestId: 'login-replay-test-0001',
-      accountId: created.primaryAccount.accountId,
-      expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90,
+      requestId: 'login-unknown-origin',
+      accountId: account,
+      expiresAt: expiresAt,
+      system: 'https://personal.crcfrcn.com.invalid',
     );
-
-    await manager.signUtf8ForAccount(created.primaryAccount.accountId, message);
     await expectLater(
-      manager.signUtf8ForAccount(created.primaryAccount.accountId, message),
+      manager.signUtf8ForAccount(account, message),
       throwsA(
         isA<WalletAuthException>().having(
           (error) => error.message,
           'message',
-          contains('已处理'),
+          '登录签名请求格式无效',
         ),
       ),
     );
-    expect(hardwareVault.decryptCalls - decryptCalls, 1);
+    expect(hardwareVault.decryptCalls - decryptCalls, 3);
   });
 
   test('登录签名认证失败会释放请求占位，允许用户再次确认', () async {
@@ -531,7 +546,7 @@ void main() {
     final message = _loginMessage(
       requestId: 'login-retry-test-00001',
       accountId: created.primaryAccount.accountId,
-      expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90,
+      expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds,
     );
 
     await expectLater(

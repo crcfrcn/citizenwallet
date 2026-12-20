@@ -91,7 +91,7 @@ void main() {
     final request = QrEnvelope<SignRequestBody>(
         kind: QrKind.signRequest,
         id: 'utility-full-page',
-        expiresAt: now + 90,
+        expiresAt: now + maxQrRequestLifetimeSeconds,
         body: SignRequestBody.fromHex(
             action: QrActions.fromDecodedAction('force_batch'),
             signerPublicKeyHex: signerPk,
@@ -136,7 +136,7 @@ void main() {
       final request = QrEnvelope<SignRequestBody>(
           kind: QrKind.signRequest,
           id: QrSigner.generateRequestId(),
-          expiresAt: now + 120,
+          expiresAt: now + maxQrRequestLifetimeSeconds,
           body: SignRequestBody.fromHex(
               action: pair.$1,
               signerPublicKeyHex: signerPk,
@@ -164,7 +164,7 @@ void main() {
     final request = QrEnvelope<SignRequestBody>(
       kind: QrKind.signRequest,
       id: 'offline-req-hashonly-0001',
-      expiresAt: now + 90,
+      expiresAt: now + maxQrRequestLifetimeSeconds,
       body: SignRequestBody.fromHex(
         action: QrActions.runtimeUpgradeHash,
         signerPublicKeyHex: signerPk,
@@ -198,7 +198,7 @@ void main() {
     final request = QrEnvelope<SignRequestBody>(
       kind: QrKind.signRequest,
       id: 'offline-reject-0014',
-      expiresAt: now + 90,
+      expiresAt: now + maxQrRequestLifetimeSeconds,
       body: SignRequestBody.fromHex(
         action: 14,
         signerPublicKeyHex: signerPk,
@@ -227,7 +227,7 @@ void main() {
   });
 
   testWidgets('退役的节点部署二维码展示拒签并禁用确认', (tester) async {
-    final expires = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90;
+    final expires = DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds;
     final payload = <int>[
       2,
       ...'citizenchain'.codeUnits,
@@ -295,7 +295,7 @@ void main() {
       final request = QrEnvelope<SignRequestBody>(
           kind: QrKind.signRequest,
           id: QrSigner.generateRequestId(),
-          expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90,
+          expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds,
           body: SignRequestBody.fromHex(
               action: action == 'unknown'
                   ? 0x1d00
@@ -339,7 +339,7 @@ void main() {
   testWidgets('占号授权显示 CID 和指定的副账户', (tester) async {
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     const cid = 'CN220-CTZN2-198805200-2026';
-    final expiresAt = now + 90;
+    final expiresAt = now + maxQrRequestLifetimeSeconds;
     final authorization = cidBindingPayload(cid, expiresAt, signer: signerPk);
     final payloadB64 =
         base64Url.encode(authorization).replaceAll('=', '');
