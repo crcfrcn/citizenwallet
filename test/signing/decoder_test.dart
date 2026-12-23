@@ -35,7 +35,7 @@ void main() {
   group('decoder', _registerDecoder);
   group('scale', _registerScale);
   group('28／29号最小离线审阅', registerExchangeReview);
-  test('自主注册钱包码保留分支上级和系统管理员签名摘要', () {
+  test('自主注册钱包码核对独立主体及系统管理员签名摘要', () {
     Uint8List bytes(String text) => Uint8List.fromList([
       for (var i = 2; i < text.length; i += 2) int.parse(text.substring(i, i + 2), radix: 16),
     ]);
@@ -47,7 +47,9 @@ void main() {
       final genesis = bytes(chain.genesisHash!);
       final review = [...call, 0, 4, 0, 0, 1, 0, 0, 0, 8, 0, 0, 0, ...genesis, ...genesis, 0];
       final decoded = PayloadDecoder.decode(hex(review), expectedAction: 'self_registration', network: chain);
-      expect(decoded?.fields['parent_cid_number'], 'GD001-SFGQ6-535265949-2026');
+      expect(decoded?.fields['cid_number'], 'GD001-SFLP3-446948617-2026');
+      expect(decoded?.fields.containsKey('parent_cid_number'), isFalse);
+      expect(decoded?.fields['institution_code'], 'SFLP');
       expect(decoded?.fields['representative_person_cid'], 'CN220-CTZN2-198805200-2026');
 
       final approval = gold['self_registration_approval${suffix}'] as Map;
@@ -66,7 +68,7 @@ void main() {
 String topupText() => [
       'CitizenServe Topup',
       'service_origin=https://www.crcfrcn.com',
-      'chain_genesis_hash=0x18847a5dfd263272f2e7727836fe6582f8c4463ff48609df7b96d5e4d9dd24dd',
+      'genesis_hash=0x18847a5dfd263272f2e7727836fe6582f8c4463ff48609df7b96d5e4d9dd24dd',
       'account_id=0x${'04' * 32}',
       'package_id=pkg_10',
       'token=USDC',
@@ -75,7 +77,7 @@ String topupText() => [
       'recv_address=0x5ce9b56b9d1812a7cf29841e21756f09ca7d223b',
       'pay_amount=10000000',
       'coin_fen=1000000',
-      'config_hash=7a23b32539cb70929b41e500001bc4283611c837e7d8bebad085c2124834d267',
+      'config_hash=eced94ea048a2f2fb7d6318deb9fd68f355cc42f91a045b23f572e6080d3dd64',
       'recovery_hash=${'01' * 32}',
       '',
     ].join('\n');
@@ -262,6 +264,8 @@ void _registerDecoder() {
   test('充值原文字段/换行/金额/收款/资产篡改均不能冷签', () {
     final raw = topupText();
     for (final bad in [
+      raw.replaceFirst('genesis_hash=', 'chain_genesis_hash='),
+      raw.replaceFirst('genesis_hash=', 'chain_genesis_hash=invalid\ngenesis_hash='),
       raw.replaceAll('\n', '\r\n'),
       raw.trimRight(),
       raw.replaceFirst('package_id=pkg_10', 'package_id=pkg_0'),
@@ -793,7 +797,7 @@ void _registerDecoder() {
     return '$r5-$code$check-000000001-$year';
   }
 
-  test('CID u32年份沿用32字节激活和解密槽并拒绝越界写法', () {
+  test('CID u32年份沿用32字节岗位授权槽并拒绝越界写法', () {
     for (final year in [
       '0000',
       '0001',
@@ -823,16 +827,10 @@ void _registerDecoder() {
         ...signer,
         ...tail
       ];
-      final decrypt = [0x47, 0x4d, 0x42, 0x19, ...slot, ...signer, ...tail];
       expect(activate, hasLength(97));
-      expect(decrypt, hasLength(92));
       final activated = PayloadDecoder.decode(hexOf(activate),
           network: ChainRegistry.defaultNetwork);
-      final decrypted = PayloadDecoder.decode(hexOf(decrypt),
-          network: ChainRegistry.defaultNetwork);
       expect(activated?.fields['cid_number'], accepted ? cid : null,
-          reason: year);
-      expect(decrypted?.fields['cid_number'], accepted ? cid : null,
           reason: year);
       if (year == '4294967295') {
         expect(cid, 'GD001-CGOVU-000000001-4294967295');
@@ -1706,14 +1704,14 @@ void _registerDecoder() {
           isNull);
     });
 
-    test('23:4 审阅机构出款条款，20:0 保持已有投票格式', () {
+    test('23:2 审阅机构出款条款，20:0 保持已有投票格式', () {
       const cid = 'LN001-NRC0G-944805165-2026';
       const role = 'ACCOUNT_ADMINISTRATOR';
       final source = '0x${'22' * 32}';
       final recipient = '0x${'33' * 32}';
       final validUntil = DateTime.now().millisecondsSinceEpoch + 300000;
       final call = Uint8List.fromList([
-        23, 4, cid.length << 2, ...cid.codeUnits, role.length << 2, ...role.codeUnits,
+        23, 2, cid.length << 2, ...cid.codeUnits, role.length << 2, ...role.codeUnits,
         ..._rebindAccount(source), ..._rebindAccount(recipient),
         232, 3, ...List<int>.filled(14, 0), 10, ...List<int>.filled(15, 0),
         ..._rebindU64(BigInt.from(validUntil)),
@@ -1736,7 +1734,7 @@ void _registerDecoder() {
       expect(ballot?.fields['proposal_id'], '340282366920938463463374607431768211455');
     });
 
-    test('公民付出款批准与 23:3 提交复用同一份出款审阅', () {
+    test('公民付出款批准与 23:1 提交复用同一份出款审阅', () {
       final fixture = jsonDecode(File('test/signing/domain.json').readAsStringSync())
           as Map<String, dynamic>;
       final row = (fixture['vectors'] as List).cast<Map<String, dynamic>>()
@@ -1777,7 +1775,7 @@ void _registerDecoder() {
       expect(PayloadDecoder.decode(hexOf([...current, 0]),
         expectedAction: 'citizenpay_payout_approval', network: ChainRegistry.defaultNetwork), isNull);
       final call = [
-        23, 3, ...current, 8,
+        23, 1, ...current, 8,
         ...List.filled(32, 0x55), 1, 1, ...List.filled(64, 0xee),
         ...List.filled(32, 0x66), 1, 1, ...List.filled(64, 0xef),
       ];
@@ -1787,7 +1785,7 @@ void _registerDecoder() {
       expect(submitted?.fields, approval?.fields);
     });
 
-    test('公民付严格审阅支付账户与期次类型', () {
+    test('公民付严格审阅单笔付款账户与收款主体', () {
       final fixture = jsonDecode(File('test/signing/call.json').readAsStringSync())
           as Map<String, dynamic>;
       for (final row in (fixture['citizenpay'] as List).cast<Map<String, dynamic>>()) {
@@ -2258,75 +2256,57 @@ void _registerDecoder() {
           isNull);
     });
 
-    test(
-      'decodes clearing bank binding and switching with institution CID',
-      () {
-        const currentBankCid = 'AH001-SCB0N-202605010-2026';
-        const newBankCid = 'GD001-SCB0N-202605011-2026';
-        final bind = PayloadDecoder.decode(
-            hexOf(withSigningTail([19, 30, ...compactVec(currentBankCid)])),
-            network: ChainRegistry.defaultNetwork);
-        final switching = PayloadDecoder.decode(
-            hexOf(withSigningTail([19, 33, ...compactVec(newBankCid)])),
-            network: ChainRegistry.defaultNetwork);
+    test('旧清算绑定、转行、充值和提现载荷不再审阅', () {
+      for (final call in [
+        [19, 30, ...compactVec('AH001-SCB0N-202605010-2026')],
+        [19, 33, ...compactVec('GD001-SCB0N-202605011-2026')],
+        [19, 31, ...compactU32(12345)],
+        [19, 32, ...compactU32(500)],
+      ]) {
+        expect(PayloadDecoder.decode(hexOf(withSigningTail(call)),
+            network: ChainRegistry.defaultNetwork), isNull);
+      }
+    });
 
-        expect(bind?.action, 'bind_clearing_bank');
-        expect(bind?.fields, {'bank_cid_number': currentBankCid});
-        expect(switching?.action, 'switch_clearing_bank');
-        expect(switching?.fields, {'new_bank_cid_number': newBankCid});
-      },
-    );
-
-    test(
-      'decodes clearing bank deposit and withdrawal without bank account',
-      () {
-        final deposit = PayloadDecoder.decode(
-            hexOf(withSigningTail([19, 31, ...compactU32(12345)])),
-            network: ChainRegistry.defaultNetwork);
-        final withdrawal = PayloadDecoder.decode(
-            hexOf(withSigningTail([19, 32, ...compactU32(500)])),
-            network: ChainRegistry.defaultNetwork);
-
-        expect(deposit?.action, 'deposit_clearing_bank');
-        expect(deposit?.fields, {'amount_yuan': '123.45 元'});
-        expect(withdrawal?.action, 'withdraw_clearing_bank');
-        expect(withdrawal?.fields, {'amount_yuan': '5.00 元'});
-      },
-    );
-
-    test('decodes clearing bank register node call', () {
+    test('decodes offbank register node call', () {
       const cidNumber = 'AH001-SZG1Z-883241719-2026';
-      const peerId = '12D3KooWABCDEFG1234567890abcdefghijk';
+      const peerId = '12D3KooW12345678901234567890123456789012345678';
       const domain = 'l2.example.com';
-      final payload = Uint8List.fromList([
-        19,
-        50,
-        ...compactVec(cidNumber),
-        ...compactVec('CLEARING_OPERATOR'),
-        ...compactVec(peerId),
-        ...compactVec(domain),
-        ...u16Le(9944),
+      List<int> seat(String role, int wallet) => [
+        ...compactVec(role), ...List.filled(32, wallet), 1, 1, ...List.filled(64, 7),
+      ];
+      final prefix = [
+        19, 7, ...compactVec(cidNumber), ...compactVec('LR'),
+        ...compactVec(peerId), ...compactVec(domain), ...u16Le(9944),
+      ];
+      expect(PayloadDecoder.decode(hexOf(withSigningTail(prefix))), isNull);
+      // 现行登记包含注资、状态指纹、期限及两席确认，所属链取外层交易。
+      final payload = withSigningTail([
+        ...prefix, ...u64Le(100000000), ...u64Le(0), ...List.filled(32, 1),
+        ...u64Le(90), ...compactU32(2), ...seat('LR', 1), ...seat('SYSTEM_ADINISTRATOR', 2),
       ]);
-
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
+      final genesis = PayloadDecoder.readSigningPayloadContext(payload)!.genesisHash;
+      expect(genesis, hexOf(Uint8List.fromList(tailGenesis)));
+      expect(walletReviewContext().registeredNetwork(genesis), isNull);
+      final decoded = PayloadDecoder.decode(hexOf(payload),
           network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
-      expect(decoded!.action, 'register_clearing_bank');
+      expect(decoded!.action, 'register_offbank');
       expect(decoded.fields['actor_cid_number'], cidNumber);
       expect(decoded.fields['peer_id'], peerId);
       expect(decoded.fields['rpc_domain'], domain);
       expect(decoded.fields['rpc_port'], '9944');
     });
 
-    test('decodes clearing bank endpoint update call', () {
+    test('decodes offbank endpoint update call', () {
       const cidNumber = 'AH001-SZG1Z-883241719-2026';
       const domain = 'new-l2.example.com';
       final payload = Uint8List.fromList([
         19,
-        51,
+        8,
         ...compactVec(cidNumber),
-        ...compactVec('CLEARING_OPERATOR'),
+        ...compactVec('OFFBANK_OPERATOR'),
         ...compactVec(domain),
         ...u16Le(443),
       ]);
@@ -2335,38 +2315,48 @@ void _registerDecoder() {
           network: ChainRegistry.defaultNetwork);
 
       expect(decoded, isNotNull);
-      expect(decoded!.action, 'update_clearing_bank_endpoint');
+      expect(decoded!.action, 'update_offbank_endpoint');
       expect(decoded.fields['actor_cid_number'], cidNumber);
       expect(decoded.fields['new_domain'], domain);
       expect(decoded.fields['new_port'], '443');
     });
 
-    test('decodes clearing bank unregister call', () {
+    test('decodes offbank unregister call', () {
       const cidNumber = 'AH001-SZG1Z-883241719-2026';
-      final payload = Uint8List.fromList([
-        19,
-        52,
-        ...compactVec(cidNumber),
-        ...compactVec('CLEARING_OPERATOR'),
-      ]);
-
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
-          network: ChainRegistry.defaultNetwork);
-
+      DecodedPayload? read(List<int> call) => PayloadDecoder.decode(
+          hexOf(withSigningTail(call)), network: ChainRegistry.defaultNetwork);
+      final prefix = [19, 9, ...compactVec(cidNumber)];
+      expect(read([...prefix, ...compactVec('OFFBANK_OPERATOR')]), isNull);
+      // 注销由系统岗位联署，审阅必须同时列出转出账户和所属机构收款账户。
+      List<int> seat(int id) => [
+        ...compactVec('SYSTEM_ADINISTRATOR'), ...List.filled(32, id),
+        1, 1, ...List.filled(64, 7),
+      ];
+      final call = [
+        ...prefix, ...compactVec('SYSTEM_ADINISTRATOR'),
+        ...u128LeForTest(BigInt.from(99999991)), ...List.filled(32, 7),
+        ...u64Le(1900000000), ...compactU32(2), ...seat(1), ...seat(2),
+      ];
+      final decoded = read(call);
       expect(decoded, isNotNull);
-      expect(decoded!.action, 'unregister_clearing_bank');
+      expect(decoded!.action, 'unregister_offbank');
+      expect(decoded.reviewFields['recipient_account_id'], isNotEmpty);
+      expect(decoded.reviewFields['source_account_id'], isNotEmpty);
+      expect(decoded.reviewFields['recipient_account_id'],
+          isNot(decoded.reviewFields['source_account_id']));
+      expect(read([...call, 0]), isNull);
       expect(decoded.fields['actor_cid_number'], cidNumber);
     });
 
     test(
-      'decodes clearing bank fee proposal with CID and institution account',
+      'decodes offbank fee proposal with CID and institution account',
       () {
         final institutionAccount = List<int>.filled(32, 0x55);
         final payload = [
           19,
-          40,
+          5,
           ...compactVec(nrcActorCid),
-          ...compactVec('CLEARING_OPERATOR'),
+          ...compactVec('OFFBANK_OPERATOR'),
           ...institutionAccount,
           ...u32Le(35),
         ];
@@ -2412,64 +2402,6 @@ void _registerDecoder() {
           hexOf(withSigningTail(address)),
           network: ChainRegistry.defaultNetwork);
       expect(addressDecoded, isNull);
-    });
-
-    test('decodes clearing bank decrypt challenge', () {
-      const cidNumber = 'AH001-SZG1Z-883241719-2026';
-      final idBytes = List<int>.filled(32, 0);
-      final rawId = ascii.encode(cidNumber);
-      for (var i = 0; i < rawId.length; i++) {
-        idBytes[i] = rawId[i];
-      }
-      final payload = Uint8List.fromList([
-        // 二进制前缀 GMB || 0x19。 / Binary prefix GMB || 0x19.
-        0x47, 0x4D, 0x42, 0x19,
-        ...idBytes,
-        ...List<int>.filled(32, 0xAA),
-        1,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        ...List<int>.filled(16, 0xBB),
-      ]);
-
-      final decoded = PayloadDecoder.decode(hexOf(payload),
-          network: ChainRegistry.defaultNetwork);
-
-      expect(decoded, isNotNull);
-      expect(decoded!.action, 'clearing_decrypt');
-      expect(decoded.fields['cid_number'], cidNumber);
-      expect(decoded.summary, '清算解密授权 - $cidNumber');
-    });
-
-    test('rejects legacy 48-byte clearing bank decrypt challenge', () {
-      const cidNumber = 'AH001-SZG1Z-883241719-2026';
-      final idBytes = List<int>.filled(48, 0);
-      final rawId = ascii.encode(cidNumber);
-      for (var i = 0; i < rawId.length; i++) {
-        idBytes[i] = rawId[i];
-      }
-      final payload = Uint8List.fromList([
-        0x47,
-        0x4D,
-        0x42,
-        0x19,
-        ...idBytes,
-        ...List<int>.filled(32, 0xAA),
-        ...List<int>.filled(8, 0),
-        ...List<int>.filled(16, 0xBB),
-      ]);
-
-      expect(
-        PayloadDecoder.decode(hexOf(payload),
-            network: ChainRegistry.defaultNetwork),
-        isNull,
-        reason: '目标态只接受协议单源定义的 32B 机构 CID 槽位',
-      );
     });
 
     test('审阅签署的机构转账账户、金额和备注', () {
@@ -2620,7 +2552,7 @@ void _registerDecoder() {
 
     test('系统管理四个调用及两种审批域与 Runtime 金标一致', () {
       final fixture = jsonDecode(File('test/signing/call.json').readAsStringSync()) as Map;
-      final rows = fixture['manage'] as List;
+      final rows = fixture['Manage'] as List;
       final seed = List<int>.filled(32, 0xaf);
       final signer = NativeMldsa.accountId(NativeMldsa.publicKey(seed));
       const actions = ['lr_administrators', 'all_administrators', 'grandpakey_change', 'emergency_grandpakey_change'];
@@ -3154,14 +3086,12 @@ void _registerDecoder() {
         decoded.fields['institution_account_id'],
         '0x${hexLower(institutionAccount)}',
       );
-      expect(decoded.fields.containsKey('beneficiary_account_id'), isFalse);
+      expect(decoded.fields.containsKey('recipient_account_id'), isFalse);
     });
 
     test('rejects unknown out-of-range pallet index', () {
-      // 新号表 pallet 连续 0..34(SquarePost=34);0x23=35 不存在 → decoder 拒签。 / New pallet consecutive 0..34(SquarePost=34);0x23=35 does not exist → decoder rejects signature.
-      // (旧“淘汰机构生命周期 pallet 17”已随连续化消失,17 现为 Multisig。) / (The old "elimination institution lifecycle pallet 17" has disappeared with the continuity, and 17 is now Multisig.)
       final payload = Uint8List.fromList([
-        0x23,
+        0xff,
         0x01,
         ...List<int>.filled(32, 0x11),
         ...List<int>.filled(32, 0x22),
@@ -3169,78 +3099,6 @@ void _registerDecoder() {
       final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
           network: ChainRegistry.defaultNetwork);
       expect(decoded, isNull);
-    });
-
-    test('rejects all seven retired Square calls with valid legacy payloads', () {
-      const creatorCid = 'CN220-CTZN2-198805200-2026';
-      final calls = <({List<int> callData, String action})>[
-        (
-          callData: [
-            34,
-            0,
-            ...compactVec('post-1'),
-            1,
-            ...List<int>.filled(32, 0x22),
-            ...compactVec('receipt-1'),
-          ],
-          action: 'publish_post',
-        ),
-        (
-          callData: [34, 1, 0, 0, 2, ...u128LeForTest(BigInt.from(599900))],
-          action: 'subscribe',
-        ),
-        (callData: [34, 2, 1, ...compactVec(creatorCid)], action: 'cancel'),
-        (
-          callData: [
-            34,
-            3,
-            ...compactU32(1),
-            ...compactVec('t1'),
-            ...compactVec('核心支持者'),
-            ...compactU32(2),
-            0,
-            ...u128LeForTest(BigInt.from(990)),
-            2,
-            ...u128LeForTest(BigInt.from(9990)),
-          ],
-          action: 'set_creator_plans',
-        ),
-        (
-          callData: [
-            34,
-            4,
-            1,
-            ...compactVec(creatorCid),
-            1,
-            ...compactVec('t1'),
-            1,
-            ...u128LeForTest(BigInt.from(2990)),
-          ],
-          action: 'change_subscription_plan',
-        ),
-        (
-          callData: [
-            34,
-            5,
-            ...compactVec('GD001-SFGQ0-000000001-2026'),
-            ...compactVec('GENESIS_PRODUCT_MANAGER'),
-            1,
-            ...u128LeForTest(BigInt.from(123456)),
-          ],
-          action: 'propose_set_platform_price',
-        ),
-        (
-          callData: [34, 6, ...compactVec('t1'), ...compactVec('铁杆粉丝')],
-          action: 'update_creator_tier_name',
-        ),
-      ];
-
-      for (final item in calls) {
-        final decoded = PayloadDecoder.decode(
-            hexOf(withSigningTail(item.callData)),
-            network: ChainRegistry.defaultNetwork);
-        expect(decoded, isNull, reason: item.action);
-      }
     });
 
     test('personal confirmations review the exact original transfer', () {
@@ -3266,7 +3124,7 @@ void _registerDecoder() {
       expect(approval.action, 'personal_confirm');
       expect(approval.fields['proposal_id'], id.toString());
       expect(approval.fields['approve'], 'true');
-      expect(approval.fields['beneficiary_account_id'], '0x${'44' * 32}');
+      expect(approval.fields['recipient_account_id'], '0x${'44' * 32}');
       expect(approval.fields['amount_yuan'], contains('123.45'));
       expect(approval.fields['remark'], '账单');
       expect(approval.reviewFields['operation_fee_yuan'], '0.10 元');
@@ -3297,7 +3155,7 @@ void _registerDecoder() {
       expect(decoded!.action, 'propose_close_personal');
       expect(decoded.fields.keys.toList(), [
         'account_id',
-        'beneficiary_account_id',
+        'recipient_account_id',
         'operation_fee_yuan',
       ]);
       expect(decoded.reviewFields['operation_fee_yuan'], '0.10 元');
@@ -3985,8 +3843,6 @@ void _registerDecoder() {
   });
 
   // 二进制前缀域金标：冷钱包 decode() 必须能解析对应的链上构造结果。 / Binary prefix domain golden fixtures: Cold wallet decode() must be able to parse the corresponding on-chain construction results.
-  // 用相同 4B 前缀(GMB||0x18 / GMB||0x19)构造的 payload。fixture 是 Rust 切片 / Payload constructed with the same 4B prefix (GMB||0x18 / GMB||0x19). Fixture is Rust slice
-  // 导出的副本(canonical 真源 genesis/gold),四方逐字节锁步。 / The exported copy (canonical true source genesis/gold), four-way byte-by-byte lock step.
   group('二进制前缀域金标(node/citizenapp 构造 ↔ 冷钱包 decode 锁步)', () {
     final file = File(
       'test/signing/binary.json',
@@ -4014,17 +3870,6 @@ void _registerDecoder() {
       },
     );
 
-    test(
-        'CLEARING_DECRYPT fixture payload → decode 解出 clearing_decrypt + cid_number',
-        () {
-      final v = byTag['0x19']!;
-      final inputs = v['sample_inputs'] as Map<String, dynamic>;
-      final decoded = PayloadDecoder.decode('0x${v['payload_hex']}',
-          network: ChainRegistry.defaultNetwork);
-      expect(decoded, isNotNull);
-      expect(decoded!.action, 'clearing_decrypt');
-      expect(decoded.fields['cid_number'], inputs['cid_number']);
-    });
   });
 }
 
@@ -4316,9 +4161,12 @@ void registerExchangeReview() {
   });
   test('未知执行链显示签入创世哈希和原始数量，不冒用CN精度', () {
     final unknown = '0x${'99' * 32}';
-    final decoded = PayloadDecoder.decode(
-        exchangePayload(exchangeCallBytes('swap_exact_in'), genesis: unknown))!;
-    expect(decoded.reviewFields['execution_chain'], contains(unknown));
+    final payload = exchangePayload(exchangeCallBytes('swap_exact_in'), genesis: unknown);
+    final decoded = PayloadDecoder.decode(payload)!;
+    final context = PayloadDecoder.readSigningPayloadContext(
+        Uint8List.fromList(_rebindAccount(payload)))!;
+    expect(context.genesisHash, unknown);
+    expect(walletReviewContext().registeredNetwork(context.genesisHash), isNull);
     expect(decoded.reviewFields['amount_in'], contains('10000 最小单位'));
     expect(decoded.reviewFields['amount_in'], isNot(contains('GMB')));
   });

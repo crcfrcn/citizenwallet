@@ -27,7 +27,6 @@ import 'package:citizenwallet/wallet/sr25519.dart';
 import 'package:citizenwallet/wallet/mldsa.dart';
 import '../support/reference_keyring.dart';
 import 'package:citizenwallet/signing/service.dart';
-import 'package:citizenwallet/signing/labels.dart';
 import 'package:citizenwallet/signing/decoder.dart';
 import 'package:citizenwallet/protocol/qr.dart';
 import 'package:citizenwallet/protocol/envelope.dart';
@@ -334,7 +333,92 @@ void main() {
 
     tearDown(() => WalletIsar.instance.resetForTest());
 
-    test('公民付按次、签约与终止复用钱包真实签名', () async {
+    for (final pq in [false,true]) {
+      test('资金授权、撤销和普通付款审阅及回签防重 pq=$pq', () async {
+        SharedPreferences.setMockInitialValues({});
+        final input = jsonDecode(File('test/signing/domain.json').readAsStringSync()) as Map;
+        final manager = _FakeWalletManager(pq: pq);
+        final account = (await manager.ensureAccount()).accountId;
+        final funding = OfflineSignService(walletManager: manager);
+        var checked = 0;
+        for (final row in [...input['vectors'], ...input['mandate_vectors'], ...input['payment_vectors']]) {
+          final action = const {'0x27':33,'0x28':34,'0x29':35}[row['op_tag']];
+          if (action == null) continue;
+          final bytes = Uint8List.fromList(_hexToBytes(row['scale_payload_hex']));
+          final deadline = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 240;
+          bytes.setRange(0,32,_hexToBytes(ChainRegistry.defaultNetwork.genesisHash!));
+          // 仅替换公开样例中的付款账户、目标链和时间，保留银行与收款人。
+          final offset = action == 33 ? 86 : 59;
+          expect(bytes.sublist(offset,offset+32), List.filled(32,0xa1));
+          bytes.setRange(offset,offset+32,_hexToBytes(account));
+          ByteData.sublistView(bytes).setUint64(bytes.length-8,deadline*1000,Endian.little);
+          SignRequestEnvelope make(int code, {List<int>? data, int? expires}) => _buildTestRequest(
+              requestId: QrSigner.generateRequestId(), signerPublicKey: account,
+              payloadHex: '0x${_toHex(data ?? bytes)}', action: code, expiresAt: expires ?? deadline);
+          final request = make(action);
+          final verification = funding.verifyPayload(request,accountId:account);
+          expect(verification.canSign,isTrue,reason:verification.rejectReason);
+          final fields = verification.decoded!.reviewFields;
+          expect(verification.entries.map((e) => e.key), containsAll(fields.keys));
+          expect(verification.entries.map((e) => e.key).toSet(), hasLength(verification.entries.length));
+          expect(fields.containsKey('citizenpay_expected_signer'),isFalse);
+          expect(fields.containsKey('request_id'),action==35);
+          expect(fields.containsKey('authorization_id'),action!=35);
+          if (action==35) {
+            expect(fields['funding_scope'],'仅本次付款');
+            expect(fields['offbank_cid_number']!=fields['recipient_offbank_cid'],row['name']=='cross_offbank');
+          } else if(action==33) {
+            expect(fields['immediate'],row['name']=='personal_deferred'?'否':'是');
+            expect(fields['funding_scope'],contains('可撤销'));
+          }
+          for(final bad in [
+            for (final code in [33,34,35]) if (code!=action) make(code),
+            make(action,expires:deadline+1),make(action,data:bytes.sublist(0,32)),
+            make(action,data:[...bytes,0]),make(action,data:bytes.sublist(1)),
+            make(action,data:Uint8List.fromList(bytes)..fillRange(0,32,0)),
+            make(action,data:Uint8List.fromList(bytes)..[39]=0),
+            make(action,data:Uint8List.fromList(bytes)..[offset]^=1),
+            if (action==33) make(action,data:Uint8List.fromList(bytes)..[bytes.length-9]=2),
+            // 授权号或请求号紧邻截止时间，授权另含一字节首笔标记。
+            make(action, data: Uint8List.fromList(bytes)
+              ..fillRange(bytes.length - (action == 33 ? 41 : 40),
+                  bytes.length - (action == 33 ? 9 : 8), 0)),
+            make(action, data: bytes.sublist(0, bytes.length - 1)),
+            if (action == 35) make(action, data: Uint8List.fromList(bytes)..[offset + 33] = 0),
+          ]) {
+            expect(funding.verifyPayload(bad).canSign,isFalse);
+          }
+          if (action != 34) {
+            final start = bytes.length - (action == 33 ? 73 : 72);
+            expect(funding.verifyPayload(make(action,data:Uint8List.fromList(bytes)
+                ..fillRange(start,start+16,0))).canSign,isFalse);
+            expect(funding.verifyPayload(make(action,data:Uint8List.fromList(bytes)
+                ..fillRange(start,start+32,255))).canSign,isFalse);
+          }
+          expect(manager.signCallCount, checked);
+          final response=await funding.signParsedRequest(accountId:account,request:request);
+          expect(response.id,request.id);
+          expect(response.expiresAt,deadline);
+          final message=QrSigner.signingBytesFor(request.body,expiresAt:deadline);
+          final altered=Uint8List.fromList(message)..[0]^=1;
+          if(pq) {
+            final public=base64Url.decode(base64Url.normalize(response.body.pqPublicKey!));
+            expect(NativeMldsa.verify(public,response.body.signatureBytes,message),isTrue);
+            expect(NativeMldsa.verify(public,response.body.signatureBytes,altered),isFalse);
+          } else {
+            expect(_verifySr25519(signerPublicKeyHex:account,message:message,signatureHex:response.body.signatureHex),isTrue);
+            expect(_verifySr25519(signerPublicKeyHex:account,message:altered,signatureHex:response.body.signatureHex),isFalse);
+          }
+          await expectLater(funding.signParsedRequest(accountId:account,request:request),
+              throwsA(isA<OfflineSignException>()));
+          checked++;
+        }
+        expect(checked,6);
+        expect(manager.signCallCount,6);
+      });
+    }
+
+    test('公民付单笔付款绑定付款账户与收款主体', () async {
       SharedPreferences.setMockInitialValues({});
       final root = jsonDecode(File('test/signing/call.json').readAsStringSync())
           as Map<String, dynamic>;
@@ -342,9 +426,8 @@ void main() {
       for (final row in rows) {
         final action = row['action'] as String;
         final call = _hexToBytes(row['expected_call_data_hex'] as String);
-        if (action == 'citizenpay_once' || row['recipient_kind'] == 'person') {
-          call.setRange(2, 34, _hexToBytes(signingAccount.accountId));
-        }
+        expect(action, 'citizenpay_once');
+        call.setRange(2, 34, _hexToBytes(signingAccount.accountId));
         final request = _buildTestRequest(
           requestId: QrSigner.generateRequestId(),
           signerPublicKey: signingAccount.accountId,
@@ -357,10 +440,8 @@ void main() {
             reason: verification.rejectReason);
         expect(verification.decoded!.reviewFields['recipient_account_id'],
             row['recipient_account_id']);
-        if (action != 'citizenpay_terminate') {
-          expect(verification.decoded!.reviewFields['recipient_cid_number'],
-              row['recipient_cid']);
-        }
+        expect(verification.decoded!.reviewFields['recipient_cid_number'],
+            row['recipient_cid']);
         final response = await service.signParsedRequest(
             accountId: signingAccount.accountId, request: request);
         expect(_verifySr25519(
@@ -421,8 +502,30 @@ void main() {
       }
     });
 
+    test('普通钱包不能直接签署 Root 费率上限', () {
+      final request = _buildTestRequest(
+        requestId: QrSigner.generateRequestId(),
+        signerPublicKey: signingAccount.accountId,
+        payloadHex: signingPayloadHex('0x130623000000'),
+        action: 0x1306,
+      );
+      expect(service.verifyPayload(request).status, SignDecisionStatus.reject);
+    });
+
+    test('旧清算动作全部拒签', () {
+      for (final index in [30, 31, 32, 33, 34, 40, 41, 50, 51, 52]) {
+        final request = _buildTestRequest(
+          requestId: QrSigner.generateRequestId(),
+          signerPublicKey: signingAccount.accountId,
+          payloadHex: signingPayloadHex('0x${_toHex([19, index, 4])}'),
+          action: 0x1300 + index,
+        );
+        expect(service.verifyPayload(request).status, SignDecisionStatus.reject);
+      }
+    });
+
     test('拒绝冒用公民付出款编号及未登记编号的错误载荷', () {
-      for (final index in [3, 4, 5]) {
+      for (final index in [1, 2, 3, 4, 5]) {
         final request = _buildTestRequest(
           requestId: QrSigner.generateRequestId(),
           signerPublicKey: signingAccount.accountId,
@@ -587,8 +690,7 @@ void main() {
       expect(result.recipientNetwork, isNull);
       final receiver = result.decoded!.fields['recipient_account_id']!;
       expect(
-          fieldValueText('recipient_account_id', receiver,
-              network: result.recipientNetwork),
+          result.entries.singleWhere((e) => e.key == 'recipient_account_id').value,
           receiver);
     });
 
@@ -1309,31 +1411,17 @@ void main() {
       expect(walletManager.signCallCount, 0);
     });
 
-    test('verifyPayload rejects retired Square actions and relabeled calls', () {
-      final price = List<int>.filled(16, 0)..[0] = 100;
-      final legacyCalls = <int, List<int>>{
-        0x2201: [34, 1, 0, 0, 1, ...price],
-        0x2205: [
-          34,
-          5,
-          ..._scaleString('GZ018-SFGYR-201206100-2026'),
-          ..._scaleString('GENESIS_PRODUCT_MANAGER'),
-          2,
-          ...price,
-        ],
-      };
-      for (final entry in legacyCalls.entries) {
-        for (final action in [entry.key, QrActions.transferWithRemark]) {
-          final request = _buildTestRequest(
-            requestId: 'retired-square-${entry.key}-$action',
-            signerPublicKey: signingAccount.accountId,
-            payloadHex: signingPayloadHex('0x${_toHex(entry.value)}'),
-            action: action,
-          );
-          final verification = service.verifyPayload(request);
-          expect(verification.status, SignDecisionStatus.reject);
-          expect(verification.canSign, isFalse);
-        }
+    test('未登记调用及冒用已登记动作均拒签', () {
+      for (final action in [0xff00, QrActions.transferWithRemark]) {
+        final request = _buildTestRequest(
+          requestId: 'unknown-call-$action',
+          signerPublicKey: signingAccount.accountId,
+          payloadHex: signingPayloadHex('0xff0000'),
+          action: action,
+        );
+        final verification = service.verifyPayload(request);
+        expect(verification.status, SignDecisionStatus.reject);
+        expect(verification.canSign, isFalse);
       }
       expect(walletManager.signCallCount, 0);
     });
@@ -1565,75 +1653,70 @@ void main() {
       expect(walletManager.signCallCount, 4);
     });
 
-    test('岗位访问和清算解密冷签原始97/92字节，拒绝错误账户和交叉动作', () async {
+    test('岗位访问冷签原始97字节，拒绝错误账户和交叉动作', () async {
       const cid = 'LN001-NRC0G-944805165-2026';
       final cidSlot = Uint8List(32)..setAll(0, utf8.encode(cid));
-      for (final action in [QrActions.roleAccess, QrActions.clearingDecrypt]) {
-        final payload = <int>[
-          0x47,
-          0x4d,
-          0x42,
-          action == QrActions.roleAccess ? 0x18 : 0x19,
-          ...cidSlot,
-          if (action == QrActions.roleAccess) ...[78, 82, 67, 0, 0],
-          ..._hexToBytes(signingAccount.accountId),
-          ..._u64Le(123),
-          ...List.filled(16, 8)
-        ];
-        final request = _buildTestRequest(
-            requestId: 'binary-role-domain-$action',
-            signerPublicKey: signingAccount.accountId,
-            payloadHex: '0x${_toHex(payload)}',
-            action: action);
-        final verification = service.verifyPayload(request);
-        expect(verification.canSign, isTrue, reason: verification.rejectReason);
-        expect(verification.decoded!.fields['signer_public_key'],
-            signingAccount.accountId);
-        if (action == QrActions.roleAccess) {
-          final invalidCode = Uint8List.fromList(payload)..[39] = 48;
-          expect(
-              service
-                  .verifyPayload(_buildTestRequest(
-                    requestId: 'binary-role-invalid-code',
-                    signerPublicKey: signingAccount.accountId,
-                    payloadHex: '0x${_toHex(invalidCode)}',
-                    action: action,
-                  ))
-                  .canSign,
-              isFalse);
-        }
-        expect(QrSigner.signingBytesFor(request.body), orderedEquals(payload));
-        final response = await service.signParsedRequest(
-            accountId: signingAccount.accountId, request: request);
-        expect(
-            _verifySr25519(
-                signerPublicKeyHex: response.body.signerPublicKeyHex,
-                message: Uint8List.fromList(payload),
-                signatureHex: response.body.signatureHex),
-            isTrue);
-        final changed = Uint8List.fromList(payload)..[3] ^= 1;
-        expect(
-            _verifySr25519(
-                signerPublicKeyHex: response.body.signerPublicKeyHex,
-                message: changed,
-                signatureHex: response.body.signatureHex),
-            isFalse);
-        final mismatch = _buildTestRequest(
-            requestId: 'binary-role-wrong-account-$action',
-            signerPublicKey: '0x${'11' * 32}',
-            payloadHex: request.body.payloadHex,
-            action: action);
-        expect(service.verifyPayload(mismatch).canSign, isFalse);
-        final wrongAction = _buildTestRequest(
-            requestId: 'binary-role-wrong-action-$action',
-            signerPublicKey: signingAccount.accountId,
-            payloadHex: request.body.payloadHex,
-            action: action == QrActions.roleAccess
-                ? QrActions.clearingDecrypt
-                : QrActions.roleAccess);
-        expect(service.verifyPayload(wrongAction).canSign, isFalse);
-      }
-      expect(walletManager.signCallCount, 2);
+      final action = QrActions.roleAccess;
+      final payload = <int>[
+        0x47,
+        0x4d,
+        0x42,
+        0x18,
+        ...cidSlot,
+        78, 82, 67, 0, 0,
+        ..._hexToBytes(signingAccount.accountId),
+        ..._u64Le(123),
+        ...List.filled(16, 8)
+      ];
+      final request = _buildTestRequest(
+          requestId: 'binary-role-domain-$action',
+          signerPublicKey: signingAccount.accountId,
+          payloadHex: '0x${_toHex(payload)}',
+          action: action);
+      final verification = service.verifyPayload(request);
+      expect(verification.canSign, isTrue, reason: verification.rejectReason);
+      expect(verification.decoded!.fields['signer_public_key'],
+          signingAccount.accountId);
+      final invalidCode = Uint8List.fromList(payload)..[39] = 48;
+      expect(
+          service
+              .verifyPayload(_buildTestRequest(
+                requestId: 'binary-role-invalid-code',
+                signerPublicKey: signingAccount.accountId,
+                payloadHex: '0x${_toHex(invalidCode)}',
+                action: action,
+              ))
+              .canSign,
+          isFalse);
+      expect(QrSigner.signingBytesFor(request.body), orderedEquals(payload));
+      final response = await service.signParsedRequest(
+          accountId: signingAccount.accountId, request: request);
+      expect(
+          _verifySr25519(
+              signerPublicKeyHex: response.body.signerPublicKeyHex,
+              message: Uint8List.fromList(payload),
+              signatureHex: response.body.signatureHex),
+          isTrue);
+      final changed = Uint8List.fromList(payload)..[3] ^= 1;
+      expect(
+          _verifySr25519(
+              signerPublicKeyHex: response.body.signerPublicKeyHex,
+              message: changed,
+              signatureHex: response.body.signatureHex),
+          isFalse);
+      final mismatch = _buildTestRequest(
+          requestId: 'binary-role-wrong-account-$action',
+          signerPublicKey: '0x${'11' * 32}',
+          payloadHex: request.body.payloadHex,
+          action: action);
+      expect(service.verifyPayload(mismatch).canSign, isFalse);
+      final wrongAction = _buildTestRequest(
+          requestId: 'binary-role-wrong-action-$action',
+          signerPublicKey: signingAccount.accountId,
+          payloadHex: request.body.payloadHex,
+          action: QrActions.onstateConfirm);
+      expect(service.verifyPayload(wrongAction).canSign, isFalse);
+      expect(walletManager.signCallCount, 1);
     });
 
     test('链上中国确认使用真实account_id字段与原0x20域，旧管理员入口拒签', () async {
@@ -1939,7 +2022,7 @@ class _FakeWalletManager extends WalletManager {
 
   @override
   Future<Uint8List> signForAccount(String accountId, Uint8List payload,
-      {Uint8List? transactionReview}) async {
+      {Uint8List? transactionReview, int? expiresAt}) async {
     signCallCount += 1;
     final account = await ensureAccount();
     if (accountId != account.accountId) {

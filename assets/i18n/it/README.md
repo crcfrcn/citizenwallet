@@ -71,7 +71,7 @@ Richieste quali scadute, irriconoscibili, conflitti di analisi, incoerenze dell'
 | Operazioni sui fondi | Trasferimenti ordinari, multifirme personali, fondi istituzionali, trasferimenti cross-chain e trasferimenti di asset esterni all'interno di questa catena |
 | Scambio con portafoglio | Per lo scambio diretto di pagamento fisso o deposito fisso, il conto ricevente deve essere lo stesso conto di firma |
 | governo pubblico | Proposte registrate, voti, legislazione, aggiornamenti e chiavi di verifica, ecc. |
-| Altre autorizzazioni | Decrittazione della liquidazione, conferma delle informazioni di ricarica e autorizzazione al rilascio e alla distribuzione registrata |
+| Altre autorizzazioni | Conferma delle informazioni di ricarica e autorizzazione al rilascio e alla distribuzione registrata |
 
 Il trasferimento cross-chain sposta le risorse emesse originariamente e il beneficiario può essere diverso; lo scambio nello stesso portafoglio scambia una valuta detenuta dalla persona con un'altra e l'output viene restituito allo stesso conto della firma. Il portafoglio esamina il contenuto controllato nella richiesta e non crea attività cross-chain per i prodotti collegati in rete.
 

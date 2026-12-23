@@ -71,7 +71,7 @@ Les demandes telles que des conflits d'analyse expirés, méconnaissables, des i
 | Opérations du fonds | Transferts ordinaires, multi-signatures personnelles, fonds institutionnels, transferts cross-chain et transferts d'actifs externes au sein de cette chaîne |
 | Échanger avec un portefeuille | Pour l'échange direct d'un paiement fixe ou d'un dépôt fixe, le compte destinataire doit être le même compte de signature |
 | gouvernance publique | Propositions enregistrées, votes, législation, mises à niveau et clés de vérification, etc. |
-| Autres autorisations | Décryptage de liquidation, confirmation des informations de recharge et autorisation de libération et de déploiement enregistrée |
+| Autres autorisations | Confirmation des informations de recharge et autorisation de libération et de déploiement enregistrée |
 
 Le transfert inter-chaînes déplace les actifs initialement émis et le bénéficiaire peut être différent ; l'échange dans le même portefeuille échange une devise détenue par la personne contre une autre, et le résultat est renvoyé sur le même compte de signature. Le portefeuille examine le contenu vérifié dans la demande et ne crée pas de tâches inter-chaînes pour les produits en réseau.
 

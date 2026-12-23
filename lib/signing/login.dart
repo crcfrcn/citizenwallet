@@ -1,6 +1,7 @@
 // 解析登录签名请求，构造对应签名原文和响应二维码。 / Parse the login signature request and construct the corresponding original signature text and the response QR code.
 
 import 'dart:convert';
+import 'package:citizenwallet/signing/decoder.dart' show walletReviewContext;
 import 'package:citizen_protocol/review.dart' as protocol;
 
 import 'package:citizenwallet/protocol/qr.dart';
@@ -13,10 +14,25 @@ import 'package:citizenwallet/signing/qr.dart';
 typedef LoginSignRequestEnvelope = QrEnvelope<SignRequestBody>;
 typedef LoginSignResponseEnvelope = QrEnvelope<SignResponseBody>;
 
-/// 展示用辅助:从登录签名请求中获取人可读系统名。 / Display assistance: obtain the readable system name from the login signature request.
-String loginSystemDisplayName(LoginSignRequestEnvelope request) =>
-    protocol.loginSystemName(request.body.payloadBytes) ??
-    (throw const LoginQrException('登录二维码载荷无效'));
+/// 系统识别、银行 CID、链和登录编号均由共享协议核对。
+protocol.OfflineSignVerification loginReview(LoginSignRequestEnvelope request,
+    {String? accountId}) {
+  final body = request.body;
+  if (body.action != QrActions.login || isLoginSignRequestExpired(request)) {
+    throw const LoginQrException('登录请求无效或已过期');
+  }
+  final result = protocol.QrReviewService(context: walletReviewContext()).verifyPayload(
+    protocol.SignReviewRequest(action: body.action, payloadBytes: body.payloadBytes,
+      signerAccountId: body.signerPublicKeyHex, requestId: request.id,
+      expiresAt: request.expiresAt, algorithmHint: body.alg),
+    accountId: accountId ?? body.signerPublicKeyHex,
+  );
+  final decoded = result.decoded;
+  if (!result.canSign || result.entries.isEmpty || decoded == null || decoded.action != 'login') {
+    throw LoginQrException(result.rejectReason ?? '登录二维码载荷无效');
+  }
+  return result;
+}
 
 bool isLoginSignRequestExpired(LoginSignRequestEnvelope c) {
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -39,53 +55,25 @@ bool loginRequestTargetsAccountId(
 
 /// 解析登录签名请求 envelope。 / Parse the login signature request envelope.
 LoginSignRequestEnvelope parseLoginSignRequest(String raw) {
-  QrEnvelope<QrBody> env;
+  // 封套、请求编号和有效期与普通签名共用同一入口。
   try {
-    env = QrEnvelope.parse(raw);
-  } on FormatException catch (e) {
-    throw LoginQrException('无法解析登录二维码: ${e.message}');
+    final request = QrSigner().parseRequest(raw);
+    loginReview(request);
+    return request;
+  } on QrSignException catch (error) {
+    throw LoginQrException(error.message);
   }
-  if (env.kind != QrKind.signRequest) {
-    throw const LoginQrException('二维码类型不是签名请求');
-  }
-  final body = env.body as SignRequestBody;
-  if (body.action != QrActions.login) {
-    throw const LoginQrException('二维码不是登录签名请求');
-  }
-  // 与离线签名同源校验请求 ID(字符集/长度):id 后续会裸拼进待签消息(以 `|` / Check the request ID (character set/length) with the same source as the offline signature: id will be put into the message to be signed in the future (with `|`
-  // 分隔),不校验则可被注入分隔符污染字段解析。 / Separation), if it is not verified, it can be injected into the separator pollution field analysis.
-  final id = env.id;
-  if (id == null || !QrSigner.isValidRequestId(id)) {
-    throw const LoginQrException('登录二维码请求 ID 非法');
-  }
-
-  final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-  if (now >= (env.expiresAt ?? 0)) {
-    throw const LoginQrException('登录二维码已过期');
-  }
-  if (!isQrRequestExpiryValid(env.expiresAt!, now)) {
-    throw const LoginQrException('登录二维码有效期过长');
-  }
-  final request = QrEnvelope<SignRequestBody>(
-    kind: QrKind.signRequest,
-    id: env.id,
-    expiresAt: env.expiresAt,
-    body: body,
-  );
-  loginSystemDisplayName(request);
-  return request;
 }
 
-/// 构建用户签名消息(CitizenWallet 钱包用自己的私钥签这串)。 / Build a user signature message (CitizenWallet wallet uses its own private key to sign this string).
-String buildSignMessage(LoginSignRequestEnvelope c, String signerPublicKey) =>
-    utf8.decode(protocol.qrSigningBytes(
-        protocol.SignReviewRequest(
-            action: c.body.action,
-            payloadBytes: c.body.payloadBytes,
-            signerAccountId: c.body.signerPublicKeyHex,
-            expiresAt: c.expiresAt,
-            requestId: c.id),
-        accountId: signerPublicKey));
+String buildSignMessage(LoginSignRequestEnvelope c, String signerPublicKey) {
+  if (!loginRequestTargetsAccountId(c, signerPublicKey)) {
+    throw const LoginQrException('登录账户不匹配');
+  }
+  loginReview(c);
+  final bytes = QrSigner.signingBytesFor(c.body, requestId: c.id, expiresAt: c.expiresAt);
+  if (bytes.isEmpty) throw const LoginQrException('登录原文无效');
+  return utf8.decode(bytes);
+}
 
 /// 从签名结果构建 QR_V1 k=2 登录签名响应 envelope。 / Build QR_V1 k=2 login signature response envelope from the signature result.
 LoginSignResponseEnvelope buildLoginSignResponse({
@@ -93,14 +81,21 @@ LoginSignResponseEnvelope buildLoginSignResponse({
   required String signerPublicKey,
   required String signatureHex,
 }) {
+  final proof = SignResponseBody.fromHex(
+    signerPublicKeyHex: signerPublicKey, signatureHex: signatureHex,
+  );
+  if (!loginRequestTargetsAccountId(request, signerPublicKey) ||
+      !protocol.SignReviewRequest(action:request.body.action,
+          signerAccountId:signerPublicKey,payloadBytes:request.body.payloadBytes,
+          algorithmHint:request.body.alg,requestId:request.id,expiresAt:request.expiresAt)
+        .acceptsAlgorithm(proof.pqPublicKey == null ? 1 : 2)) {
+    throw const LoginQrException('登录签名账户或算法不匹配');
+  }
   return QrEnvelope<SignResponseBody>(
     kind: QrKind.signResponse,
     id: request.id,
     expiresAt: request.expiresAt,
-    body: SignResponseBody.fromHex(
-      signerPublicKeyHex: signerPublicKey,
-      signatureHex: signatureHex,
-    ),
+    body: proof,
   );
 }
 

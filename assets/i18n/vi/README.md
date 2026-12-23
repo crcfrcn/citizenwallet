@@ -71,7 +71,7 @@ Các yêu cầu như đã hết hạn, không thể nhận dạng, xung đột p
 | Hoạt động quỹ | Chuyển khoản thông thường, đa chữ ký cá nhân, quỹ tổ chức, chuyển khoản xuyên chuỗi và chuyển tài sản bên ngoài trong chuỗi này |
 | Trao đổi bằng ví | Đối với chuyển đổi trực tiếp thanh toán cố định hoặc tiền gửi cố định, tài khoản nhận tiền phải là tài khoản chữ ký giống nhau |
 | quản trị công | Đề xuất đã đăng ký, phiếu bầu, luật pháp, nâng cấp và khóa xác minh, v.v. |
-| Ủy quyền khác | Giải mã thanh lý, xác nhận thông tin nạp tiền và ủy quyền triển khai và phát hành đã đăng ký |
+| Ủy quyền khác | Xác nhận thông tin nạp tiền và ủy quyền triển khai và phát hành đã đăng ký |
 
 Chuyển giao chuỗi chéo di chuyển các tài sản được phát hành ban đầu và người được trả tiền có thể khác nhau; trao đổi trong cùng một ví trao đổi một loại tiền tệ do một người nắm giữ lấy một loại tiền khác và đầu ra được trả về cùng một tài khoản chữ ký. Ví xem xét nội dung đã được kiểm tra trong yêu cầu và không tạo tác vụ chuỗi chéo cho các sản phẩm được nối mạng.
 

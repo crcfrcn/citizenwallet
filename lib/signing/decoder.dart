@@ -21,11 +21,32 @@ protocol.ReviewContext walletReviewContext({CitizenNetwork? network}) =>
             Language.forLocale(CitizenWalletApp.locale), message, values));
 
 class PayloadDecoder {
+  static bool supportsAction(int action) {
+    final module = action >> 8;
+    final index = action & 0xff;
+    // 复用编号必须同时匹配共享协议动作，旧请求不能按新出款签名。
+    const payments = ['citizenpay_once', 'citizenpay_perout',
+      'citizenpay_orgout', 'sign_org_payout'];
+    // 设置费率上限只允许 Root，普通钱包不能直接签署。
+    if (module == 19) {
+      return index <= 9 && index != 6 &&
+          protocol.QrActions.actionKeyForCode(action) != null;
+    }
+    if (module != 23) return true;
+    return index < payments.length &&
+        protocol.QrActions.actionKeyForCode(action) == payments[index];
+  }
+
   static protocol.DecodedPayload? decode(String payloadHex,
-          {String? expectedAction, CitizenNetwork? network}) =>
-      protocol.PayloadDecoder.decode(payloadHex,
+          {String? expectedAction, CitizenNetwork? network}) {
+    final decoded = protocol.PayloadDecoder.decode(payloadHex,
           expectedAction: expectedAction,
           context: walletReviewContext(network: network));
+    if (decoded == null) return null;
+    final code = protocol.QrActions.fromDecodedAction(decoded.action);
+    return supportsAction(code) ? decoded : null;
+  }
+
   static protocol.SigningPayloadContext? readSigningPayloadContext(
           Uint8List bytes) =>
       protocol.PayloadDecoder.readSigningPayloadContext(bytes);

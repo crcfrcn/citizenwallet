@@ -19,7 +19,7 @@ name = "citizenwallet_signer"
 
 [dependencies]
 qr-protocol = { path = "../../citizenchain/crates/protocol", default-features = false, features = ["transport"] }
-runtime = { path = "../../citizenchain/runtime", default-features = false, features = ["ffi"] }
+runtime = { path = "../../citizenchain/runtime", default-features = false, features = ["signing"] }
 schnorrkel = { version = "=0.11.5", default-features = false, features = ["preaudit_deprecated", "alloc", "getrandom"] }
 zeroize = "=1.9.0"
 

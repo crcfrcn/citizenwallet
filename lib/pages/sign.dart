@@ -1,369 +1,32 @@
-import 'package:citizenwallet/main.dart' show CitizenWalletApp;
-import 'package:citizenwallet/wallet/network.dart';
-// 展示登录请求，确认后为指定账户签名并显示响应二维码。 / Display the login request. After confirmation, sign the designated account and display the response QR code.
-
+// 登录与业务签名共用受保护的离线审阅、倒计时和回签页面。
 import 'dart:async';
-import 'package:citizenwallet/helpers/format.dart';
+import 'package:citizen_protocol/review.dart' show ReviewEntry;
+import 'package:citizenwallet/main.dart' show CitizenWalletApp;
 import 'package:citizenwallet/helpers/sensitive.dart';
 import 'package:citizenwallet/pages/theme.dart';
-import 'package:citizenwallet/signing/labels.dart';
+import 'package:citizenwallet/protocol/qr.dart' show QrActions;
 import 'package:citizenwallet/signing/login.dart';
 import 'package:citizenwallet/signing/qr.dart';
 import 'package:citizenwallet/signing/service.dart';
 import 'package:citizenwallet/wallet/manager.dart';
 import 'package:flutter/material.dart';
 
-/// 登录签名页面：显示登录签名请求详情 → 用户确认 → 签名 → 展示签名响应 QR。 / Login signature page: display the details of the login signature request → user confirmation → sign → display the signature response QR.
-class LoginSignPage extends StatefulWidget {
-  const LoginSignPage({
-    super.key,
-    required this.account,
-    required this.walletName,
-    required this.raw,
-  });
-
-  /// 签名主体账户（由 ScanPage 按 QR 的 signerPublicKey 定位后传入）。 / Signature main account (incoming after being located by ScanPage by QR's signerPublicKey).
-  final Account account;
-  final String walletName;
-  final String raw;
-
-  @override
-  State<LoginSignPage> createState() => _LoginSignPageState();
-}
-
-class _LoginSignPageState extends State<LoginSignPage> {
-  LoginSignRequestEnvelope? _request;
-  LoginSignResponseEnvelope? _response;
-  String? _error;
-  bool _signing = false;
-  Timer? _timer;
-  int _remainingSeconds = 0;
-
-  void _displayNetworkChanged() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void initState() {
-    AddressDisplayNetwork.selected.addListener(_displayNetworkChanged);
-    super.initState();
-    _parseSignRequest();
-  }
-
-  @override
-  void dispose() {
-    AddressDisplayNetwork.selected.removeListener(_displayNetworkChanged);
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  void _parseSignRequest() {
-    try {
-      final request = parseLoginSignRequest(widget.raw);
-      if (isLoginSignRequestExpired(request)) {
-        setState(() => _error = CitizenWalletApp.text("walletLoginExpired"));
-        return;
-      }
-      if (!loginRequestTargetsAccountId(request, widget.account.accountId)) {
-        setState(() => _error = CitizenWalletApp.text("walletLoginMismatch"));
-        return;
-      }
-      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      setState(() {
-        _request = request;
-        _remainingSeconds = (request.expiresAt ?? 0) - now;
-      });
-      _startCountdown();
-    } on LoginQrException catch (e) {
-      setState(() => _error = e.message);
-    } catch (e) {
-      setState(() =>
-          _error = CitizenWalletApp.text("walletParseFailed", {'arg0': e}));
-    }
-  }
-
-  void _startCountdown() {
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      setState(() {
-        _remainingSeconds--;
-        if (_remainingSeconds <= 0) {
-          _timer?.cancel();
-          if (_response == null) {
-            _error = CitizenWalletApp.text("walletLoginExpired");
-          }
-        }
-      });
-    });
-  }
-
-  Future<void> _confirmAndSign() async {
-    final request = _request;
-    if (request == null || _signing) return;
-    // 私钥调用前再次校验目标账户，避免页面状态变化后误用其他账户签名。 / Check the target account again before calling the private key to avoid using other account signatures after the page status changes.
-    if (!loginRequestTargetsAccountId(request, widget.account.accountId)) {
-      setState(() => _error = CitizenWalletApp.text("walletLoginMismatch"));
-      return;
-    }
-
-    setState(() => _signing = true);
-
-    try {
-      final walletManager = WalletManager();
-      // 响应使用目标 AccountId，签名算法由该账户的派生来源确定。 / The target AccountId is used in response, and the signature algorithm is determined by the derived source of the account.
-      final signMessage = buildSignMessage(request, widget.account.accountId);
-      final result = await walletManager.signUtf8ForAccount(
-        widget.account.accountId,
-        signMessage,
-      );
-
-      final response = buildLoginSignResponse(
-        request: request,
-        signerPublicKey: result.signerPublicKey,
-        signatureHex: result.signatureHex,
-      );
-
-      if (!mounted) return;
-      setState(() {
-        _response = response;
-        _signing = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = CitizenWalletApp.text("walletSigningFailed", {'arg0': e});
-        _signing = false;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    Localizations.localeOf(context);
-    return Scaffold(
-      backgroundColor: AppTheme.surfaceDark,
-      appBar: AppBar(
-        title: Text(CitizenWalletApp.text("reviewConfirmSignIn")),
-        backgroundColor: AppTheme.surfaceDark,
-        foregroundColor: AppTheme.textPrimary,
-        elevation: 0,
-      ),
-      body: SafeArea(
-        child: _error != null
-            ? _buildError()
-            : _response != null
-                ? _buildResponse()
-                : _request != null
-                    ? _buildConfirm()
-                    : const Center(child: CircularProgressIndicator()),
-      ),
-    );
-  }
-
-  Widget _buildError() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline, size: 64, color: Colors.redAccent),
-            const SizedBox(height: 16),
-            Text(
-              _error!,
-              style: const TextStyle(color: Colors.redAccent, fontSize: 16),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(CitizenWalletApp.text("walletBack")),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildConfirm() {
-    final c = _request!;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Card(
-            color: AppTheme.surfaceCard,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    CitizenWalletApp.text("walletScanLogin"),
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  _infoRow(CitizenWalletApp.text("reviewSystem"),
-                      loginSystemDisplayName(c)),
-                  _infoRow(
-                    CitizenWalletApp.text("reviewAccount206"),
-                    '${widget.walletName} · ${widget.account.accountName}',
-                  ),
-                  _infoRow(
-                    CitizenWalletApp.text("walletAddressLabel"),
-                    _shortenCc58Address(widget.account.cc58Address),
-                  ),
-                  _infoRow(
-                    CitizenWalletApp.text("walletTimeRemaining"),
-                    _remainingSeconds > 0
-                        ? CitizenWalletApp.text(
-                            "walletSecondsCompact", {'arg0': _remainingSeconds})
-                        : CitizenWalletApp.text("walletExpired"),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            CitizenWalletApp.text(
-                "walletLoginPrompt", {'arg0': loginSystemDisplayName(c)}),
-            style: const TextStyle(color: AppTheme.textSecondary, fontSize: 14),
-            textAlign: TextAlign.center,
-          ),
-          const Spacer(),
-          ElevatedButton(
-            onPressed:
-                _signing || _remainingSeconds <= 0 ? null : _confirmAndSign,
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              backgroundColor: AppTheme.primary,
-            ),
-            child: _signing
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : Text(CitizenWalletApp.text("walletLoginConfirm"),
-                    style: TextStyle(fontSize: 16)),
-          ),
-          const SizedBox(height: 16),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildResponse() {
-    final json = _response!.toRawJson();
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      child: Column(
-        children: [
-          const SizedBox(height: 16),
-          Text(
-            CitizenWalletApp.text("walletLoginResponse"),
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            loginSystemDisplayName(_request!),
-            style: const TextStyle(color: AppTheme.textSecondary, fontSize: 14),
-          ),
-          const SizedBox(height: 24),
-          Expanded(
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.all(Radius.circular(12)),
-                ),
-                child: AnimatedSigningQr(
-                  data: json,
-                  size: 280,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          ElevatedButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(CitizenWalletApp.text("done")),
-          ),
-          const SizedBox(height: 16),
-        ],
-      ),
-    );
-  }
-
-  Widget _infoRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 80,
-            child: Text(
-              label,
-              style:
-                  const TextStyle(color: AppTheme.textSecondary, fontSize: 14),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(color: AppTheme.textPrimary, fontSize: 14),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _shortenCc58Address(String cc58Address) {
-    if (cc58Address.length <= 16) return cc58Address;
-    return '${cc58Address.substring(0, 8)}...'
-        '${cc58Address.substring(cc58Address.length - 8)}';
-  }
-}
-
-// 审阅扫码传入的离线签名请求，在本机签名并展示响应二维码。 / Review the offline signature request sent by scanning the code, sign on the local machine and display the response QR code.
-
-/// 离线签名页面。 / Offline signature page.
-///
-/// 扫码与账户定位由 [ScanPage] 全局完成并传入 [account]+[raw];本页只解析该 / Scanning and account positioning are completed by [ScanPage] and transmitted to [account]+[raw]; this page only parses the
-/// 签名请求、展示中文摘要、在本机完成签名并展示响应二维码(不再自带扫码)。 / Sign the request, display the Chinese abstract, complete the signature on the machine and display the response QR code (no longer bring your own scanning code).
 class OfflineSignPage extends StatefulWidget {
   const OfflineSignPage({
     super.key,
     required this.account,
-    required this.walletName,
     required this.raw,
   });
 
   /// 签名主体账户（由 ScanPage 按 QR 的 signerPublicKey 定位后传入）。 / Signature main account (incoming after being located by ScanPage by QR's signerPublicKey).
   final Account account;
-  final String walletName;
   final String raw;
 
   @override
   State<OfflineSignPage> createState() => _OfflineSignPageState();
 }
 
-class _OfflineSignPageState extends State<OfflineSignPage> {
+class _OfflineSignPageState extends State<OfflineSignPage> with WidgetsBindingObserver {
   final OfflineSignService _offlineSignService = OfflineSignService();
   Timer? _timer;
   bool _signing = false;
@@ -378,6 +41,7 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_prepareRequest());
   }
 
@@ -390,12 +54,17 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
         return;
       }
       _screenshotGuardActive = true;
-      _parseRequest(widget.raw);
     } catch (_) {
       if (mounted) {
         setState(() =>
             _parseError = CitizenWalletApp.text("walletSigningProtection"));
       }
+      return;
+    }
+    if (_parseError == null && ScreenshotGuard.canDisplaySensitiveContent) {
+      _parseRequest(widget.raw);
+    } else {
+      _onSecurityEvent('protection_failed');
     }
   }
 
@@ -418,6 +87,7 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     if (_screenshotGuardActive) {
       unawaited(ScreenshotGuard.disable(_onSecurityEvent));
@@ -431,32 +101,54 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
     return left > 0 ? left : 0;
   }
 
-  void _startCountdown(SignRequestEnvelope request) {
-    _timer?.cancel();
-    _remainingSeconds = _secondsLeft(request);
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      setState(() {
-        _remainingSeconds = _secondsLeft(request);
-      });
-    });
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshTime();
+  }
+
+  void _refreshTime() {
+    final request = _request;
+    if (!mounted || request == null || _response != null) return;
+    final left = _secondsLeft(request);
+    if (left == 0) _timer?.cancel();
+    if (left != _remainingSeconds) setState(() => _remainingSeconds = left);
   }
 
   void _parseRequest(String raw) {
     try {
       final request = _offlineSignService.parseRequest(raw);
-      final verification = _offlineSignService.verifyPayload(request,
-          accountId: widget.account.accountId);
+      final verification = request.body.action == QrActions.login
+          ? loginReview(request, accountId: widget.account.accountId)
+          : _offlineSignService.verifyPayload(request, accountId: widget.account.accountId);
       if (!mounted) return;
       setState(() {
         _request = request;
         _verification = verification;
+        _remainingSeconds = _secondsLeft(request);
       });
-      _startCountdown(request);
+      if (verification.canSign && _remainingSeconds > 0) {
+        _timer = Timer.periodic(const Duration(seconds: 1), (_) => _refreshTime());
+      }
+    } on LoginQrException catch (e) {
+      if (mounted) setState(() => _parseError = e.message);
     } on QrSignException catch (e) {
       if (!mounted) return;
       setState(() => _parseError = e.message);
+    } on FormatException {
+      setState(() => _parseError = CitizenWalletApp.text('walletSigningRefused'));
     }
+  }
+
+  Future<SignResponseEnvelope> _signLogin(SignRequestEnvelope request) async {
+    final account = widget.account.accountId;
+    // 登录沿用专用原文和登录请求防重放，不能再次走普通交易签署。
+    final message = buildSignMessage(request, account);
+    final result = await WalletManager().signUtf8ForAccount(account, message);
+    if (isLoginSignRequestExpired(request)) {
+      throw const LoginQrException('登录请求已过期，请重新扫描');
+    }
+    return buildLoginSignResponse(request: request,
+        signerPublicKey: result.signerPublicKey, signatureHex: result.signatureHex);
   }
 
   Future<void> _signRequest() async {
@@ -464,6 +156,7 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
     // 同一个已扫描请求只允许进入一次密钥签名：签名进行中或 / The same scanned request is only allowed to enter the key signature once: the signature is in progress or
     // 已生成响应二维码时直接返回，不叠加任何确认签名。 / When the response QR code has been generated, it will be returned directly without superimposing any confirmation signature.
     if (request == null ||
+        _verification?.canSign != true ||
         _signing ||
         _response != null ||
         !_screenshotGuardActive ||
@@ -471,10 +164,8 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
       return;
     }
     final epoch = _securityEpoch;
-    if (_remainingSeconds <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content:
-              Text(CitizenWalletApp.text("reviewThisSigningRequestHas407"))));
+    if (_secondsLeft(request) <= 0) {
+      _refreshTime();
       return;
     }
 
@@ -482,27 +173,33 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
       _signing = true;
     });
     try {
-      final response = await _offlineSignService.signParsedRequest(
-        accountId: widget.account.accountId,
-        request: request,
-      );
+      final response = request.body.action == QrActions.login
+          ? await _signLogin(request)
+          : await _offlineSignService.signParsedRequest(
+              accountId: widget.account.accountId, request: request);
+
       if (!mounted ||
           epoch != _securityEpoch ||
           !ScreenshotGuard.canDisplaySensitiveContent) {
         return;
       }
       setState(() {
+        _timer?.cancel();
         _response = response;
       });
     } on OfflineSignException catch (e) {
-      if (!mounted) return;
-      _showError(CitizenWalletApp.text("walletOfflineFailed"), e.message);
+      if (!mounted || epoch != _securityEpoch) return;
+      await _showError(CitizenWalletApp.text("walletOfflineFailed"), e.message);
     } on WalletAuthException catch (e) {
-      if (!mounted) return;
-      _showError(CitizenWalletApp.text("authenticationTitle"), e.message);
-    } catch (e) {
-      if (!mounted) return;
-      _showError(CitizenWalletApp.text("walletOfflineFailed"), '$e');
+      if (!mounted || epoch != _securityEpoch) return;
+      await _showError(CitizenWalletApp.text("authenticationTitle"), e.message);
+    } on LoginQrException catch (e) {
+      if (!mounted || epoch != _securityEpoch) return;
+      await _showError(CitizenWalletApp.text("walletOfflineFailed"), e.message);
+    } catch (_) {
+      if (!mounted || epoch != _securityEpoch) return;
+      await _showError(CitizenWalletApp.text("walletOfflineFailed"),
+          CitizenWalletApp.text("walletSigningRefused"));
     } finally {
       if (mounted) {
         setState(() {
@@ -517,7 +214,7 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: Text(identityCidUiText(message)),
+        content: Text(message),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
@@ -528,320 +225,151 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
     );
   }
 
-  String _truncate(String text, {int head = 12, int tail = 8}) {
-    if (text.length <= head + tail + 3) return text;
-    return '${text.substring(0, head)}...${text.substring(text.length - tail)}';
-  }
-
-  // 扫码确认页字段名必须显示中文，翻译入口统一在 signing/labels.dart。 / Field names on the scanned-signature confirmation page must be shown in Chinese, using signing/labels.dart as the shared lookup entry point.
-
-  Widget _buildTransactionDetails(
-    SignRequestEnvelope request,
-    OfflineSignVerification verification,
-  ) {
-    final decoded = verification.decoded;
-    final rejected = verification.status == SignDecisionStatus.reject;
-    // normal 但无逐字段解码 = runtime 升级哈希签(verifyPayload 唯一产生该组合的路径): / Normal but no field-by-field decoding = runtime upgrade hash sign (verifyPayload is the only path that generates the combination):
-    // 合法可签,只是内容是 32B 摘要而非可逐字段展开的交易。 / It is legal and can be signed, but the content is a 32B summary rather than a field-by-field transaction.
-    final hashOnly = !rejected && decoded == null;
-
-    final Widget statusBanner;
-    switch (verification.status) {
-      case SignDecisionStatus.normal:
-        statusBanner = _buildBanner(
-          color: AppTheme.success,
-          icon: Icons.verified_rounded,
-          text: hashOnly
-              ? CitizenWalletApp.text("walletUpgradeReady")
-              : CitizenWalletApp.text("walletSigningReady"),
-        );
-      case SignDecisionStatus.reject:
-        statusBanner = _buildBanner(
-          color: AppTheme.danger,
-          icon: Icons.dangerous_rounded,
-          text: verification.rejectReason ??
-              CitizenWalletApp.text("reviewTheSigningRequestWas"),
-        );
-    }
-
-    final actionLabel = verification.actionLabel ??
-        CitizenWalletApp.text("walletActionUnknown");
-
-    // 三分支,消除“绿 banner 可以签名 + 明细却写拒绝签名”的自相矛盾: / Three branches, eliminate the self-contradiction of "green banner can be signed + details but refuse to sign":
-    // 拒绝态 → 拒绝行;正常且有解码 → 逐字段;正常且哈希签 → 摘要说明。 / Rejected state → rejected line; normal and decoded → field by field; normal and hash sign → summary description.
-    final List<Widget> detailRows;
-    if (rejected) {
-      detailRows = [
-        _detailRow(CitizenWalletApp.text("walletTransactionType"),
-            identityCidUiText(actionLabel)),
-        _detailRow(CitizenWalletApp.text("状态"),
-            CitizenWalletApp.text("walletSigningRefused")),
-        _detailRow(
-            CitizenWalletApp.text("reviewReason"),
-            identityCidUiText(verification.rejectReason ??
-                CitizenWalletApp.text("reviewTheSigningRequestWas"))),
-      ];
-    } else if (decoded != null) {
-      detailRows = [
-        _detailRow(CitizenWalletApp.text("walletTransactionType"),
-            identityCidUiText(actionLabel)),
-        ...decoded.reviewFields.entries.map((e) {
-          final label = fieldLabelTextOrNull(e.key);
-          return _detailRow(
-              identityCidUiText(
-                  label ?? CitizenWalletApp.text("walletUntranslatedField")),
-              identityCidFieldText(
-                  e.key,
-                  fieldValueText(e.key, e.value,
-                      network: decoded.action == 'crosschain_send' &&
-                              e.key == 'recipient_account_id'
-                          ? verification.recipientNetwork
-                          : verification.network)));
-        }),
-      ];
-    } else {
-      // hash-only:runtime 升级仅对 32B 摘要签名,原始 WASM 留在发起端 session。 / Hash-only:runtime upgrade only signs 32B abstracts, and the original WASM remains at the initiator session.
-      detailRows = [
-        _detailRow(CitizenWalletApp.text("walletTransactionType"),
-            identityCidUiText(actionLabel)),
-        _detailRow(CitizenWalletApp.text("walletSigningDetails"),
-            CitizenWalletApp.text("walletUpgradeDigest")),
-        _detailRow(CitizenWalletApp.text("说明"),
-            CitizenWalletApp.text("walletUpgradeWarning")),
-      ];
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        statusBanner,
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: AppTheme.cardDecoration(),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: detailRows,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildBanner({
-    required Color color,
-    required IconData icon,
-    required String text,
-  }) {
+  Widget _notice(String text, Color color, IconData icon) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.all(12),
       decoration: AppTheme.bannerDecoration(color),
       child: Row(
         children: [
-          Icon(icon, color: color, size: 20),
+          Icon(icon, size: 20, color: color),
           const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              identityCidUiText(text),
-              style: TextStyle(
-                color: color,
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
-            ),
-          ),
+          Expanded(child: Text(text, style: TextStyle(
+              color: color, fontSize: 14, fontWeight: FontWeight.w600))),
         ],
       ),
     );
   }
 
-  Widget _detailRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 80,
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: AppTheme.textSecondary,
-                fontWeight: FontWeight.w500,
-                fontSize: 13,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-                color: AppTheme.textPrimary,
-                fontSize: 14,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRequestSummary(SignRequestEnvelope request) {
-    final expired = _remainingSeconds <= 0;
-    final verification = _verification;
-    final isRejected = verification?.status == SignDecisionStatus.reject;
-
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        // 有效期横幅 / Validity banner
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: AppTheme.bannerDecoration(
-            expired ? AppTheme.danger : AppTheme.success,
-          ),
-          child: Row(
-            children: [
-              Icon(
-                expired ? Icons.timer_off_rounded : Icons.timer_rounded,
-                color: expired ? AppTheme.danger : AppTheme.success,
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                expired
-                    ? CitizenWalletApp.text("reviewThisSigningRequestHas407")
-                    : CitizenWalletApp.text(
-                        "signingSecondsLeft", {'seconds': _remainingSeconds}),
-                style: TextStyle(
-                  color: expired ? AppTheme.danger : AppTheme.success,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        // 请求基本信息 / Request basic information
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: AppTheme.cardDecoration(),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _detailRow(
-                  CitizenWalletApp.text("walletRequestId"), request.id ?? ''),
-              _detailRow(
-                CitizenWalletApp.text("reviewSigningAccount"),
-                _truncate(request.body.signerPublicKeyHex),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (verification != null)
-          _buildTransactionDetails(request, verification),
-        const SizedBox(height: 16),
-        if (isRejected) ...[
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(14),
-            decoration: AppTheme.bannerDecoration(AppTheme.danger),
-            child: Text(
-              identityCidUiText(verification?.rejectReason ??
-                  CitizenWalletApp.text("reviewTheSigningRequestWas")),
-              style: const TextStyle(
-                color: AppTheme.danger,
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-        ],
-        Row(
+  // 字段值、角色和顺序均来自同一次审阅。窄屏和大字改为上下排布。
+  Widget _fields(Iterable<ReviewEntry> entries) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: AppTheme.cardDecoration(),
+      child: LayoutBuilder(builder: (context, bounds) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final stacked = bounds.maxWidth < 280 || scale > 1.3;
+        final labelWidth = (bounds.maxWidth * .36).clamp(96.0, 160.0);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(CitizenWalletApp.text("walletBack")),
+            for (final entry in entries)
+              Padding(
+                key: ValueKey(entry.key),
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: _field(entry, stacked, labelWidth),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: FilledButton(
-                onPressed:
-                    (_signing || expired || isRejected) ? null : _signRequest,
-                child: _signing
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Text(CitizenWalletApp.text("confirmSignature")),
-              ),
-            ),
           ],
+        );
+      }),
+    );
+  }
+
+  Widget _field(ReviewEntry entry, bool stacked, double width) {
+    final label = Text(entry.label, style: const TextStyle(
+        color: AppTheme.textSecondary, fontWeight: FontWeight.w500, fontSize: 13));
+    final value = Text(entry.value, style: const TextStyle(
+        color: AppTheme.textPrimary, fontWeight: FontWeight.w600, fontSize: 14));
+    if (stacked) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start,
+          children: [label, const SizedBox(height: 4), value]);
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(width: width, child: label),
+        const SizedBox(width: 12),
+        Expanded(child: value),
+      ],
+    );
+  }
+
+  Widget _review(SignRequestEnvelope request, OfflineSignVerification review) {
+    final expired = _remainingSeconds == 0;
+    final allowed = review.canSign && !expired && review.entries.isNotEmpty;
+    final upgrade = review.canSign && review.decoded == null;
+    final login = request.body.action == QrActions.login;
+    final status = expired
+        ? CitizenWalletApp.text('reviewThisSigningRequestHas407')
+        : !allowed
+            ? review.rejectReason ?? CitizenWalletApp.text('walletSigningRefused')
+            : CitizenWalletApp.text(upgrade ? 'walletUpgradeReady' : 'walletSigningReady');
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _notice(status, allowed ? AppTheme.success : AppTheme.danger,
+                  allowed ? Icons.verified_rounded : Icons.error_outline),
+              if (review.canSign) ...[
+                const SizedBox(height: 12),
+                _fields(review.entries),
+                if (upgrade) ...[
+                  const SizedBox(height: 12),
+                  Text(CitizenWalletApp.text('walletUpgradeDigest')),
+                  Text(CitizenWalletApp.text('walletUpgradeWarning')),
+                ],
+                if (request.body.action == QrActions.closeOffbank) ...[
+                  const SizedBox(height: 12),
+                  const Text('销户最终确认后清除本行该钱包的账户数据，不影响其他清算行。'),
+                ],
+              ],
+            ]),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Column(children: [
+            if (allowed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(CitizenWalletApp.text('signingSecondsLeft',
+                    {'seconds': _remainingSeconds}), textAlign: TextAlign.center),
+              ),
+            Row(children: [
+              Expanded(child: OutlinedButton(
+                onPressed: _signing ? null : () => Navigator.of(context).pop(),
+                child: Text(allowed ? MaterialLocalizations.of(context).cancelButtonLabel
+                    : CitizenWalletApp.text('walletBack')),
+              )),
+              const SizedBox(width: 12),
+              Expanded(child: FilledButton(
+                onPressed: allowed && !_signing ? _signRequest : null,
+                child: _signing
+                    ? const SizedBox.square(dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : Text(CitizenWalletApp.text(login ? 'walletLoginConfirm' : 'confirmSignature'),
+                        textAlign: TextAlign.center),
+              )),
+            ]),
+          ]),
         ),
       ],
     );
   }
 
-  Widget _buildResponseView(SignResponseEnvelope response) {
-    final responseJson = response.toRawJson();
-    final signerPublicKey = response.body.signerPublicKeyHex;
+  Widget _responseView(SignResponseEnvelope response, OfflineSignVerification review) {
+    // 仅复用已核对的账户及操作信息，不从回签重新解码业务参数。
+    final rows = review.entries.where((e) =>
+        e.key == 'action_type' || e.key == 'signer_public_key' || e.key == 'system');
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // 成功横幅 / Success banner
-        _buildBanner(
-          color: AppTheme.success,
-          icon: Icons.check_circle_rounded,
-          text: CitizenWalletApp.text("walletSigningComplete"),
-        ),
-        const SizedBox(height: 24),
-        // QR 码容器 / QR code container
-        Center(
-          child: Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-              boxShadow: [
-                BoxShadow(
-                  color: AppTheme.primary.withAlpha(20),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: AnimatedSigningQr(data: responseJson, size: 360),
-          ),
-        ),
-        const SizedBox(height: 20),
-        // 信息 / Information
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: AppTheme.cardDecoration(),
-          child: Column(
-            children: [
-              _detailRow(
-                  CitizenWalletApp.text("walletRequestId"), response.id ?? ''),
-              _detailRow(CitizenWalletApp.text("reviewSigningAccount"),
-                  _truncate(signerPublicKey)),
-            ],
-          ),
-        ),
-        const SizedBox(height: 24),
+        _notice(CitizenWalletApp.text('walletSigningComplete'),
+            AppTheme.success, Icons.check_circle_rounded),
+        const SizedBox(height: 16),
+        Center(child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: Colors.white,
+              borderRadius: BorderRadius.circular(AppTheme.radiusLg)),
+          child: AnimatedSigningQr(data: response.toRawJson()),
+        )),
+        const SizedBox(height: 16),
+        _fields(rows),
+        const SizedBox(height: 16),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(CitizenWalletApp.text("done")),
+          child: Text(CitizenWalletApp.text('done')),
         ),
       ],
     );
@@ -850,43 +378,23 @@ class _OfflineSignPageState extends State<OfflineSignPage> {
   @override
   Widget build(BuildContext context) {
     Localizations.localeOf(context);
+    final error = _parseError;
     final request = _request;
+    final review = _verification;
     final response = _response;
-    final parseError = _parseError;
     return Scaffold(
-      appBar:
-          AppBar(title: Text(CitizenWalletApp.text("扫码签名")), centerTitle: true),
-      body: parseError != null
-          ? _buildParseError(parseError)
-          : response != null
-              ? _buildResponseView(response)
-              : request != null
-                  ? _buildRequestSummary(request)
-                  : const Center(child: CircularProgressIndicator()),
-    );
-  }
-
-  Widget _buildParseError(String message) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline, size: 56, color: AppTheme.danger),
-            const SizedBox(height: 16),
-            Text(
-              identityCidUiText(message),
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: AppTheme.danger, fontSize: 15),
-            ),
-            const SizedBox(height: 24),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(CitizenWalletApp.text("walletBack")),
-            ),
-          ],
-        ),
+      appBar: AppBar(title: Text(CitizenWalletApp.text('扫码签名')), centerTitle: true),
+      body: SafeArea(
+        child: error != null
+            ? ListView(padding: const EdgeInsets.all(16), children: [
+                _notice(error, AppTheme.danger, Icons.error_outline),
+                const SizedBox(height: 16),
+                FilledButton(onPressed: () => Navigator.of(context).pop(),
+                    child: Text(CitizenWalletApp.text('walletBack'))),
+              ])
+            : request == null || review == null
+                ? const Center(child: CircularProgressIndicator())
+                : response == null ? _review(request, review) : _responseView(response, review),
       ),
     );
   }

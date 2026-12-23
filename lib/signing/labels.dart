@@ -1,10 +1,6 @@
 // 从生成注册表取得签名动作中文名，拒绝未登记动作。 / Obtain the Chinese name of the signature action from the generated registration form, and reject the unregistered action.
 
-import 'dart:typed_data';
-import 'package:citizenwallet/helpers/format.dart';
 import 'package:citizenwallet/protocol/qr_action_registry.g.dart';
-import 'package:citizen_protocol/review.dart' show ReviewNetwork;
-import 'package:citizenwallet/protocol/cc58.dart';
 
 /// 交易 action 英文标识 → 中文显示名映射。 / Transaction action English logo → Chinese display name mapping.
 ///
@@ -27,39 +23,6 @@ String? actionLabelForQrAction(int actionCode) {
   final actionKey = actionKeyByCode[actionCode];
   if (actionKey == null) return null;
   return actionLabels[actionKey];
-}
-
-// 将交易审阅字段转换为注册表中的中文标签和规范展示值。 / Convert the transaction review field into Chinese labels and standardized display values in the registry.
-
-/// fields value 转换。 / Fields value conversion.
-///
-/// - `approve` 布尔 → 赞成/反对。 / - `approve` Boolean → yes/against.
-/// - 账户字段（`account_id` 或 `*_account_id`）的 32 字节 / - 32 bytes of account field (`account_id` or `*_account_id`)
-///   AccountId在登记前缀可用时转成CC58；资料不足则保留hex，不猜国家。 / Format AccountId as CC58 only with a registered prefix; otherwise retain hex without guessing a country.
-///   公钥字段(`*_public_key`)、哈希字段(`*_hash`)按明确标注保持 0x hex 不转。 / The public key field (`*_public_key`) and the hash field (`*_hash`) keep 0x hex without turning according to the explicit annotation.
-/// 调用方按字段选择网络；跨链接收地址不能误套发送链前缀。 / Callers select the field network; cross-chain recipients must not inherit the sending prefix.
-String fieldValueText(String key, String value, {ReviewNetwork? network}) {
-  if (key == 'approve') return value == 'true' ? '赞成' : '反对';
-  if (_isAccountIdKey(key) && network?.cc58Format != null) {
-    final cc58 = _accountHexToCc58OrNull(value, network!.cc58Format!);
-    if (cc58 != null) return cc58;
-  }
-  return value;
-}
-
-/// 单账户使用 `account_id`，多账户使用 `<角色>_account_id`。 / Use `account_id` for a single account, and use `<role>_account_id` for multiple accounts.
-bool _isAccountIdKey(String key) =>
-    key == 'account_id' || key.endsWith('_account_id');
-
-/// 规范 32 字节账户 hex(`0x` + 64 位小写)→ CC58;不匹配返回 null 按原值展示。 / Standardize 32-byte account hex(`0x` + 64-bit lowercase) → CC58; mismatch returns null and displays according to the original value.
-String? _accountHexToCc58OrNull(String value, int prefix) {
-  if (!isAccountIdText(value)) return null;
-  final hex = value.substring(2);
-  final bytes = Uint8List(32);
-  for (var i = 0; i < 32; i++) {
-    bytes[i] = int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16);
-  }
-  return encodeCc58Address(bytes, prefix);
 }
 
 bool hasFieldLabel(String key) => fieldLabelTextOrNull(key) != null;

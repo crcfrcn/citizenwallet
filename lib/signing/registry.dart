@@ -18,6 +18,7 @@ class ChainConstants {
 class CitizenNetwork implements ReviewNetwork {
   const CitizenNetwork(
       {required this.id,
+      required this.enabled,
       required this.name,
       required this.countryCode,
       required this.cc58Format,
@@ -27,6 +28,7 @@ class CitizenNetwork implements ReviewNetwork {
       required this.countryName});
   @override
   final String id, name, countryCode;
+  final bool enabled;
   @override
   final int? cc58Format;
   @override
@@ -61,9 +63,10 @@ class ChainRegistry {
       RegExp(r'^0x[0-9a-f]{64}$').hasMatch(value) &&
       value != '0x${'0' * 64}';
   static CitizenNetwork? byGenesis(String? hash) {
-    if (hash == null) return null;
+    // 地址展示可用全部国家资料，签名链身份只匹配已启用的非空创世哈希。
+    if (!isGenesisHash(hash)) return null;
     for (final network in _networks) {
-      if (network.genesisHash == hash) return network;
+      if (network.enabled && network.genesisHash == hash) return network;
     }
     return null;
   }
@@ -115,7 +118,8 @@ class ChainRegistry {
       final prefix = properties['cc58Format'] as int?;
       final genesis = properties['genesisHash'] as String?;
       final decimals = properties['tokenDecimals'] as int?;
-      if (id.isEmpty ||
+      final enabled = properties['enabled'];
+      if (enabled is! bool || (enabled && genesis == null) || id.isEmpty ||
           !RegExp(r'^[A-Z]{2}$').hasMatch(country) ||
           !ids.add(id) ||
           prefix != null &&
@@ -127,6 +131,7 @@ class ChainRegistry {
       }
       networks.add(CitizenNetwork(
           id: id,
+          enabled: enabled,
           name: row['name'] as String? ?? id,
           countryCode: country,
           cc58Format: prefix,

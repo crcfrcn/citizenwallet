@@ -14,7 +14,9 @@ import 'package:citizenwallet/wallet/mldsa.dart';
 import 'package:citizenwallet/wallet/network.dart';
 import 'package:citizenwallet/storage/store.dart';
 import 'package:citizenwallet/protocol/qr.dart';
+import 'package:citizenwallet/protocol/envelope.dart' show isQrRequestExpiryValid;
 import 'package:citizenwallet/signing/qr.dart';
+import 'package:citizenwallet/signing/decoder.dart' show walletReviewContext;
 
 /// 钱包（master）：一套助记词 = 一个种子 = 一个 master，其下派生多个账户。 / Wallet (master): a set of mnemonic phrase = a seed = a master, which derives multiple accounts.
 class Wallet {
@@ -512,9 +514,9 @@ class WalletManager {
 
   // ── 签名（按账户；读种子现场派生，签名完成立即清零可控密钥缓冲）── / ── Signature (by account; read the seed workspace derived, and the controllable key buffer will be cleared immediately after the signature is completed) ──
   Future<Uint8List> signForAccount(String accountId, Uint8List payload,
-          {Uint8List? transactionReview}) =>
+          {Uint8List? transactionReview, int? expiresAt}) =>
       _signWithAccount(accountId, payload,
-          transactionReview: transactionReview);
+          transactionReview: transactionReview, expiresAt: expiresAt);
 
   Future<WalletSignResult> signUtf8ForAccount(
     String accountId,
@@ -564,10 +566,13 @@ class WalletManager {
     Uint8List? transactionReview,
   }) async {
     // 在任何硬件解密/生物识别前先拒绝过期请求，避免无意义地调取根机密。 / Reject expired requests before any hardware decryption/biometric identification to avoid meaninglessly retrieving root secrets.
-    if (expiresAt != null &&
-        expiresAt <= DateTime.now().millisecondsSinceEpoch ~/ 1000) {
-      throw const WalletAuthException('登录请求已过期，请重新扫描');
+    void requireCurrent() {
+      if (expiresAt != null && !isQrRequestExpiryValid(
+          expiresAt, DateTime.now().millisecondsSinceEpoch ~/ 1000)) {
+        throw const WalletAuthException('签名请求已过期，请重新扫描');
+      }
     }
+    requireCurrent();
     final isar = await WalletIsar.instance.db();
     final acct = await isar.accountEntitys
         .filter()
@@ -581,6 +586,8 @@ class WalletManager {
       throw const WalletAuthException('密钥不可用，请重新导入钱包');
     }
     try {
+      // 等待硬件认证期间也可能过期，须在派生和签名前复核。
+      requireCurrent();
       final child = _childMiniSecret(seed, acct.accountIndex);
       final childBytes = Uint8List.fromList(child);
       try {
@@ -591,6 +598,7 @@ class WalletManager {
             ? payload
             : NativeMldsa.reviewMessage(
                 _hexToBytes(accountId), transactionReview);
+        requireCurrent();
         if (localAccountId == acct.accountId) {
           if (NativeMldsa.defaultAlgorithm == 2) {
             throw const WalletAuthException('运行期不支持sr账户签名');
@@ -641,6 +649,15 @@ class WalletManager {
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     if (expiresAt <= now) {
       throw const WalletAuthException('登录请求已过期，请重新扫描');
+    }
+    final request = protocol.SignReviewRequest(
+        action: QrActions.login, payloadBytes: Uint8List.fromList(utf8.encode(parts[3])),
+        signerAccountId: accountId, expiresAt: expiresAt, requestId: parts[2]);
+    if (!isQrRequestExpiryValid(expiresAt, now) ||
+        !protocol.QrReviewService(context: walletReviewContext())
+            .verifyPayload(request, accountId: accountId).canSign ||
+        utf8.decode(protocol.qrSigningBytes(request, accountId: accountId)) != message) {
+      throw const WalletAuthException('登录签名请求格式无效');
     }
     return _LoginSignatureClaim(requestId: parts[2], expiresAt: expiresAt);
   }

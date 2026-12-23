@@ -198,6 +198,17 @@ void _registerQr() {
       expect(() => QrEnvelope.fromJson(envelope), throwsFormatException);
     });
 
+    test('长期公民付账户码应交给公民 App 付款', () {
+      const accountCode = '{"p":"QR_V1","k":8,"b":{"g":"0x1111111111111111111111111111111111111111111111111111111111111111","c":"CN220-CTZN2-198805200-2026","n":"0x2222222222222222222222222222222222222222222222222222222222222222","s":1}}';
+      expect(
+        () => QrEnvelope.parse(accountCode),
+        throwsA(isA<FormatException>().having(
+          (error) => error.message, 'message', '收款码请用「公民」App 扫描',
+        )),
+      );
+      expect(() => signer.parseRequest(accountCode), throwsA(isA<QrSignException>()));
+    });
+
     test('拒绝错误协议版本', () {
       final json = validEnvelope()..['p'] = 'WRONG_PROTO';
       expect(
@@ -686,7 +697,9 @@ void _registerDomain() {
       (canonical['vectors'] as List).cast<Map<String, dynamic>>();
   final rejected =
       (canonical['rejected_vectors'] as List).cast<Map<String, dynamic>>();
-  final vectors = [...registered, ...rejected];
+  final vectors = [...registered, ...rejected,
+    ...(canonical['mandate_vectors'] as List).cast<Map<String, dynamic>>(),
+    ...(canonical['payment_vectors'] as List).cast<Map<String, dynamic>>()];
   final gmbPrefix = utf8.encode(domain);
 
   group('哈希域摘要原语与已验真链端镜像一致', () {
@@ -731,6 +744,26 @@ void _registerDomain() {
       }
       return null;
     }
+
+    test('持续授权、撤销、同行和跨行单次付款逐字节核对链端金标', () {
+      var checked = 0;
+      for (final row in vectors.where((v) => ['0x27','0x28','0x29'].contains(v['op_tag']))) {
+        final body = SignRequestBody.fromHex(
+            action: const {'0x27':33,'0x28':34,'0x29':35}[row['op_tag']]!,
+            signerPublicKeyHex: '0x${'a1' * 32}',
+            payloadHex: '0x${row['scale_payload_hex']}');
+        expect(_bytesToHex(QrSigner.signingBytesFor(body, expiresAt: 1896048300)), row['message_hex']);
+        expect(QrSigner.signingBytesFor(body, expiresAt: 1896048301), isEmpty);
+        // 同一原文不得切换到另外两个资金动作生成待签消息。
+        for (final action in [33, 34, 35].where((code) => code != body.action)) {
+          final mismatch = SignRequestBody(action: action,
+              signerPublicKey: body.signerPublicKey, payload: body.payload);
+          expect(QrSigner.signingBytesFor(mismatch, expiresAt: 1896048300), isEmpty);
+        }
+        checked++;
+      }
+      expect(checked, 6);
+    });
 
     test('OP_SIGN_CITIZEN_IDENTITY 走 signingBytesFor 产出链端金标摘要', () {
       final vector = vectorNamed('OP_SIGN_CITIZEN_IDENTITY');
@@ -811,7 +844,10 @@ void _registerDomain() {
       expect(vectorNamed('OP_SIGN_MLS_DEVICE_BIND')?['op_tag'], '0x1c');
       expect(vectorNamed('OP_SIGN_PUBLISH')?['op_tag'], '0x24');
       expect(vectorNamed('OP_SIGN_INSTITUTION_WALLET')?['op_tag'], '0x25');
-      expect(registered, hasLength(16));
+      expect(vectorNamed('OP_SIGN_CITIZENPAY_AUTHORIZE')?['op_tag'], '0x27');
+      expect(vectorNamed('OP_SIGN_CITIZENPAY_CANCEL')?['op_tag'], '0x28');
+      expect(vectorNamed('OP_SIGN_OFFBANK_PAY')?['op_tag'], '0x29');
+      expect(registered.map((v) => v['op_tag']).toSet(), hasLength(registered.length));
       expect(registered.any((row) => row['op_tag'] == '0x25'), isFalse);
       expect(rejected.map((row) => row['op_tag']), ['0x25']);
     });

@@ -344,12 +344,9 @@ class QrSigner {
 
   /// 保留业务签名域；普通链交易由账户签名端将完整审阅材料转换为 V5 摘要。 / Keep the business signature domain; for ordinary chain transactions, the account signature terminal converts the complete review materials into V5 abstracts.
   /// Runtime 升级的 hash-only 请求已携带最终摘要，不再次转换。 / The hash-only request of the Runtime upgrade has carried the final summary and will not be converted again.
-  static Uint8List signingBytesFor(SignRequestBody body) {
-    // 登录会话包含i/e，由登录入口调用公共会话签名规则；本原语只处理动作载荷。
-    // Session-bound login signing is owned by the login entry; this primitive handles action payloads.
-    if (body.action == QrActions.login) {
-      return body.payloadBytes;
-    }
+  static Uint8List signingBytesFor(SignRequestBody body,
+      {String? requestId, int? expiresAt}) {
+    // 登录也必须由共享协议绑定会话编号、期限和钱包，不能只签系统名。
     try {
       final account = body.signerPublicKeyHex;
       return protocol.qrSigningBytes(
@@ -357,7 +354,7 @@ class QrSigner {
               action: body.action,
               payloadBytes: body.payloadBytes,
               signerAccountId: account,
-              expiresAt: null),
+              expiresAt: expiresAt, requestId: requestId, algorithmHint: body.alg),
           accountId: account);
     } on FormatException {
       return Uint8List(0);

@@ -52,7 +52,7 @@ class QrProtocols {
 /// | v | Amount | text | k=4 |
 /// | t | Currency | text | k=4 |
 /// | m | Memo | text | k=4 |
-/// | l | Recipient clearing bank CID | text | k=4 |
+/// | l | 收款方清算行 offbank CID | text | k=4 |
 ///
 /// `u` 与 `n` 都是 32 字节公钥却用两个字母:编码不同(`u` base64url 压体积、 / `u` and `n` are both 32-byte public keys, but they use two letters: the encoding is different (`u` base64url pressure volume,
 /// `n` `0x` 小写 hex 走 `isAccountIdText` 单源校验)。同一字母两种编码会让解析器 / `n` `0x` small hex go `isAccountIdText` single source verification). Two encodings of the same letter will make the parser

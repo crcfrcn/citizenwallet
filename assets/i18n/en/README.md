@@ -71,7 +71,7 @@ Requests such as expired, unrecognizable, parsing conflicts, account inconsisten
 | Fund operations | Ordinary transfers, personal multi-signatures, institutional funds, cross-chain transfers and external asset transfers within this chain |
 | Exchange with wallet | For direct exchange of fixed payment or fixed deposit, the receiving account must be the same signature account |
 | public governance | Registered proposals, votes, legislation, upgrades and verification keys, etc. |
-| Other authorizations | Liquidation decryption, recharge information confirmation, and registered release and deployment authorization |
+| Other authorizations | Recharge information confirmation, and registered release and deployment authorization |
 
 Cross-chain transfer moves the original issued assets, and the payee can be different; exchange in the same wallet exchanges one currency held by the person for another, and the output is returned to the same signature account. The wallet reviews the content checked in the request and does not create cross-chain tasks for networked products.
 

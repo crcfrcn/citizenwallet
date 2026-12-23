@@ -71,7 +71,7 @@ Süresi dolmuş, tanınamıyor, ayrıştırma çakışmaları, hesap uyumsuzlukl
 | Fon tabanlı operasyonlar | Sıradan transferler, kişisel çoklu imza, kurumsal fonlar, zincirler arası transferler ve aynı zincir içindeki dış varlık transferleri |
 | Cüzdanlı değişim | Sabit ödemeler veya sabit kredili doğrudan borsalar için, alıcı hesap aynı imza hesabı olmalıdır |
 | Kamu yönetimi | Kayıtlı teklifler, oy kullanma, mevzuat, yükseltmeler ve doğrulama anahtarları gibi konular |
-| Diğer yetkilendirmeler | Temizleme ve şifre çözme, depozito bilgilerinin onaylanması ve kayıtlı yayınlama ve dağıtım yetkilendirmeleri |
+| Diğer yetkilendirmeler | Depozito bilgilerinin onaylanması ve kayıtlı yayınlama ve dağıtım yetkilendirmeleri |
 
 Zincirler arası transferler, orijinal olarak çıkarılan varlıkları taşır ve alıcı farklı olabilir; Aynı Cüzdan Borsası, kullanıcının elindeki bir para birimini başka bir para birimiyle değiştirir ve çıktı aynı imza hesabına geri döner. Cüzdan, istekte kontrol edilen içeriği inceler ve bağlı ürünler için çapraz zincir görevleri oluşturmaz.
 

@@ -125,7 +125,7 @@ void main() {
   test('公民钱包拒绝解析收款码', () {
     const receiveQr = '{"p":"QR_V1","k":4,"i":"pay_test","e":1300,"b":{'
         '"n":"0x1111111111111111111111111111111111111111111111111111111111111111",'
-        '"v":"1","t":"GMB","m":"","l":"BANK-1"}}';
+        '"v":"1","t":"GMB","m":"","l":"OFFBANK-1"}}';
     expect(
       () => QrEnvelope.parse(receiveQr),
       throwsA(

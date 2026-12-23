@@ -7,7 +7,8 @@ enum QrKind {
   signResponse(2, temporary: true),
   userContact(3, temporary: false),
   userTransfer(4, temporary: true),
-  accountIdCode(5, temporary: false);
+  accountIdCode(5, temporary: false),
+  payAccount(8, temporary: false);
 
   const QrKind(this.code, {required this.temporary});
   final int code;
@@ -228,7 +229,7 @@ class GeneratedQrBodySchema {
         "constraint": "cid_number",
         "empty_for_action_codes": [],
         "exact_bytes": null,
-        "field_key": "bank_cid_number",
+        "field_key": "offbank_cid_number",
         "min_bytes": null,
         "required": true,
         "wire_key": "l"
@@ -254,6 +255,57 @@ class GeneratedQrBodySchema {
     ],
     "kind_code": 5,
     "kind_key": "account_id_code",
+    "optional_pairs": [],
+    "temporary": false
+  },
+  {
+    "fields": [
+      {
+        "allowed_ints": [],
+        "constraint": "hash32",
+        "empty_for_action_codes": [],
+        "exact_bytes": null,
+        "field_key": "genesis_hash",
+        "min_bytes": null,
+        "required": true,
+        "wire_key": "g"
+      },
+      {
+        "allowed_ints": [],
+        "constraint": "cid_number",
+        "empty_for_action_codes": [],
+        "exact_bytes": null,
+        "field_key": "cid_number",
+        "min_bytes": null,
+        "required": true,
+        "wire_key": "c"
+      },
+      {
+        "allowed_ints": [],
+        "constraint": "account_id",
+        "empty_for_action_codes": [],
+        "exact_bytes": null,
+        "field_key": "account_id",
+        "min_bytes": null,
+        "required": true,
+        "wire_key": "n"
+      },
+      {
+        "allowed_ints": [
+          0,
+          1
+        ],
+        "constraint": "enum_int",
+        "empty_for_action_codes": [],
+        "exact_bytes": null,
+        "field_key": "recipient_kind",
+        "min_bytes": null,
+        "required": true,
+        "wire_key": "s"
+      }
+    ],
+    "kind_code": 8,
+    "kind_key": "pay_account",
     "optional_pairs": [],
     "temporary": false
   }

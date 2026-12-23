@@ -71,7 +71,7 @@ Anfragen wie abgelaufene, nicht erkennbare, Parsing-Konflikte, Kontoinkonsistenz
 | Fondsoperationen | Gewöhnliche Überweisungen, persönliche Mehrfachsignaturen, institutionelle Gelder, kettenübergreifende Übertragungen und externe Vermögensübertragungen innerhalb dieser Kette |
 | Tausch mit Wallet | Für den direkten Austausch von Festzahlungen oder Festgeldern muss das empfangende Konto dasselbe Signaturkonto sein |
 | öffentliche Verwaltung | Registrierte Vorschläge, Abstimmungen, Gesetze, Upgrades und Verifizierungsschlüssel usw. |
-| Sonstige Berechtigungen | Liquidationsentschlüsselung, Bestätigung der Aufladeinformationen und registrierte Freigabe- und Bereitstellungsautorisierung |
+| Sonstige Berechtigungen | Bestätigung der Aufladeinformationen und registrierte Freigabe- und Bereitstellungsautorisierung |
 
 Bei der kettenübergreifenden Übertragung werden die ursprünglich ausgegebenen Vermögenswerte verschoben, und der Zahlungsempfänger kann unterschiedlich sein; Beim Umtausch in derselben Wallet wird eine von der Person gehaltene Währung gegen eine andere getauscht, und die Ausgabe wird an dasselbe Signaturkonto zurückgegeben. Das Wallet überprüft den in der Anfrage geprüften Inhalt und erstellt keine kettenübergreifenden Aufgaben für vernetzte Produkte.
 

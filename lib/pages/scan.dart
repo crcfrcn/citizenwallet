@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:citizenwallet/scanner/scanner.dart';
 import 'package:image_picker/image_picker.dart';
 
-import 'package:citizenwallet/protocol/qr.dart';
 import 'package:citizenwallet/protocol/sign.dart';
 import 'package:citizenwallet/signing/qr.dart' show QrSignException, QrSigner;
 import 'package:citizenwallet/wallet/manager.dart';
@@ -147,22 +146,10 @@ class _ScanPageState extends State<ScanPage> {
       return;
     }
 
-    final walletName = widget.wallet.walletName;
-
-    final isLogin = body.action == QrActions.login;
+    // 所有签名请求共用受保护的审阅页，登录仍按动作 1 的专用合同回签。
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => isLogin
-            ? LoginSignPage(
-                account: account,
-                walletName: walletName,
-                raw: raw,
-              )
-            : OfflineSignPage(
-                account: account,
-                walletName: walletName,
-                raw: raw,
-              ),
+        builder: (_) => OfflineSignPage(account: account, raw: raw),
       ),
     );
 

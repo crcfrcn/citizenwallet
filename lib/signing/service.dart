@@ -11,6 +11,7 @@ import 'package:citizenwallet/storage/store.dart';
 import 'package:citizenwallet/wallet/manager.dart';
 
 import 'package:citizenwallet/signing/decoder.dart';
+import 'package:citizenwallet/signing/labels.dart' show actionKeyByCode, hasFieldLabel;
 import 'package:citizenwallet/signing/qr.dart';
 
 enum OfflineSignErrorCode {
@@ -46,15 +47,54 @@ class OfflineSignService {
   }
 
   OfflineSignVerification verifyPayload(SignRequestEnvelope request,
-          {String? accountId}) =>
-      protocol.QrReviewService(context: walletReviewContext()).verifyPayload(
+          {String? accountId}) {
+    final action = request.body.action;
+    final module = action >> 8;
+    const rejected = OfflineSignVerification(
+        decoded: null, status: SignDecisionStatus.reject, actionLabel: null,
+        rejectReason: '付款或清算请求与当前协议不符，请重新生成');
+    if (!PayloadDecoder.supportsAction(action)) {
+      return rejected;
+    }
+    final result = protocol.QrReviewService(context: walletReviewContext()).verifyPayload(
           protocol.SignReviewRequest(
               action: request.body.action,
               payloadBytes: request.body.payloadBytes,
               signerAccountId: request.body.signerPublicKeyHex,
               expiresAt: request.expiresAt,
-              requestId: request.id),
+              requestId: request.id,
+              algorithmHint: request.body.alg),
           accountId: accountId);
+    // 仅 Runtime 升级允许只审阅摘要，付款、清算及独立出款批准必须可逐字段展示。
+    if (result.canSign && (result.entries.isEmpty ||
+        (result.decoded == null && !QrActions.isRuntimeHashOnly(action)))) {
+      return rejected;
+    }
+    // 资金请求必须完整展示共享协议的审阅结果，缺项或混入其他动作字段均拒签。
+    final funding = action == QrActions.offbankPay ||
+        action == QrActions.citizenPayAuthorize ||
+        action == QrActions.citizenPayCancel;
+    if ((funding || module == 19 || module == 23 ||
+        action == QrActions.citizenPayPayoutApproval) && result.canSign &&
+        (result.decoded == null || result.actionLabel == null ||
+         result.decoded!.action != actionKeyByCode[action] ||
+         result.decoded!.reviewFields.isEmpty ||
+         !result.decoded!.reviewFields.keys.every(hasFieldLabel))) {
+      return rejected;
+    }
+    if (funding && result.canSign) {
+      final fields = result.decoded!.reviewFields;
+      final requiredFields =
+          protocol.GeneratedQrActionRegistry.requiredFieldsByCode[action];
+      final visible = result.entries.map((entry) => entry.key).toSet();
+      if (requiredFields == null || fields.length != requiredFields.length ||
+          !visible.containsAll(requiredFields) ||
+          requiredFields.any((key) => (fields[key] ?? '').trim().isEmpty)) {
+        return rejected;
+      }
+    }
+    return result;
+  }
 
   Future<SignResponseEnvelope> signRequestRaw({
     required String accountId,
@@ -96,7 +136,7 @@ class OfflineSignService {
       );
     }
 
-    final verification = verifyPayload(request);
+    final verification = verifyPayload(request, accountId: account.accountId);
     // 两色识别模型:只有 normal 绿色态才允许签名;reject 红色态绝不签名。 / Two-color identification model: only the normal green state is allowed to sign; the reject red state is never allowed to sign.
     switch (verification.status) {
       case SignDecisionStatus.normal:
@@ -108,7 +148,8 @@ class OfflineSignService {
         );
     }
 
-    final payloadBytes = QrSigner.signingBytesFor(body);
+    final payloadBytes = QrSigner.signingBytesFor(body,
+        requestId: request.id, expiresAt: request.expiresAt);
     if (payloadBytes.isEmpty) {
       throw const OfflineSignException(
         OfflineSignErrorCode.invalidPayload,
@@ -133,6 +174,7 @@ class OfflineSignService {
       signature = await _walletManager.signForAccount(
         account.accountId,
         payloadBytes,
+        expiresAt: request.expiresAt,
         transactionReview: QrActions.isChainAction(body.action) &&
                 !QrActions.isRuntimeHashOnly(body.action)
             ? body.payloadBytes
@@ -146,9 +188,12 @@ class OfflineSignService {
     final algorithm = signature.length == 64 ? 1 : 2;
     if (!protocol.SignReviewRequest(action:body.action,payloadBytes:body.payloadBytes,
         signerAccountId:body.signerPublicKeyHex,expiresAt:request.expiresAt,algorithmHint:body.alg).acceptsAlgorithm(algorithm)) {
-      await SignedQrRequestStore.release(requestId);
+      // 已产生签名，不允许同一请求再触发一次签名。
       throw const OfflineSignException(
           OfflineSignErrorCode.accountMismatch, '签名算法与账户不一致');
+    }
+    if (DateTime.now().millisecondsSinceEpoch ~/ 1000 >= request.expiresAt!) {
+      throw const OfflineSignException(OfflineSignErrorCode.expired, '签名请求已过期，请重新扫描');
     }
     return _signer.buildResponse(
       request: request,

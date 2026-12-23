@@ -71,7 +71,7 @@ Permintaan seperti kedaluwarsa, tidak dapat dikenali, konflik penguraian, inkons
 | Operasi dana | Transfer biasa, multi-tanda tangan pribadi, dana institusional, transfer lintas rantai, dan transfer aset eksternal dalam rantai ini |
 | Tukarkan dengan dompet | Untuk pertukaran langsung pembayaran tetap atau deposito tetap, rekening penerima harus merupakan rekening tanda tangan yang sama |
 | pemerintahan publik | Proposal terdaftar, pemungutan suara, undang-undang, peningkatan dan kunci verifikasi, dll. |
-| Otorisasi lainnya | Dekripsi likuidasi, konfirmasi informasi isi ulang, dan otorisasi pelepasan dan penyebaran terdaftar |
+| Otorisasi lainnya | Konfirmasi informasi isi ulang, dan otorisasi pelepasan dan penyebaran terdaftar |
 
 Transfer lintas rantai memindahkan aset asli yang diterbitkan, dan penerima pembayaran bisa berbeda; pertukaran di dompet yang sama menukar satu mata uang yang dipegang oleh orang tersebut dengan mata uang lain, dan hasilnya dikembalikan ke akun tanda tangan yang sama. Dompet meninjau konten yang diperiksa dalam permintaan dan tidak membuat tugas lintas rantai untuk produk jaringan.
 

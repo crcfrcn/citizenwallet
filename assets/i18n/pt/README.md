@@ -71,7 +71,7 @@ Solicitações expiradas, irreconhecíveis, conflitos de análise, inconsistênc
 | Operações de fundos | Transferências ordinárias, assinaturas múltiplas pessoais, fundos institucionais, transferências entre cadeias e transferências de ativos externos dentro desta cadeia |
 | Trocar com carteira | Para troca direta de pagamento fixo ou depósito fixo, a conta receptora deve ser a mesma conta de assinatura |
 | governança pública | Propostas registradas, votações, legislação, atualizações e chaves de verificação, etc. |
-| Outras autorizações | Descriptografia de liquidação, confirmação de informações de recarga e liberação registrada e autorização de implantação |
+| Outras autorizações | Confirmação de informações de recarga e liberação registrada e autorização de implantação |
 
 A transferência entre cadeias movimenta os ativos emitidos originais e o beneficiário pode ser diferente; a troca na mesma carteira troca uma moeda em poder da pessoa por outra, e a saída é devolvida para a mesma conta de assinatura. A carteira analisa o conteúdo verificado na solicitação e não cria tarefas entre cadeias para produtos em rede.
 

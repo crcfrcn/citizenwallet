@@ -98,29 +98,3 @@ String identityCidSelectionText(String original, int start, int end) {
 
   return original.substring(originalOffset(start), originalOffset(end));
 }
-
-/// 按既有字段语义格式化确认页，用户备注、姓名和正文保持原文。 / Format the confirmation page according to the existing field semantics, and keep the original user notes, name and body.
-String identityCidFieldText(String key, String value) {
-  const composite = {
-    'admins',
-    'governance_detail',
-    'issuer',
-    'target',
-    'houses',
-    'fee_payer_description',
-    'execution_fee_payer_description',
-    'operation_fee_payer_description',
-    'contact_list',
-  };
-  return key == 'cid_number' ||
-          key.endsWith('_cid_number') ||
-          composite.contains(key)
-      ? formatIdentityCidText(value)
-      : value;
-}
-
-/// 已有中文审阅条目只在身份字段上隐藏年份，姓名和其他内容不改。 / The existing Chinese review entries only hide the year on the identity field, and the name and other contents will not be changed.
-String identityCidReviewText(String label, String value) =>
-    identityCidUiText(label).contains(identityCidLabel)
-        ? formatIdentityCidText(value)
-        : value;

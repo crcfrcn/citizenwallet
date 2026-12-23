@@ -3,14 +3,22 @@
 import 'dart:typed_data';
 
 import 'package:citizenwallet/protocol/qr.dart';
+import 'package:citizenwallet/signing/decoder.dart' show walletReviewContext;
+import 'package:citizen_protocol/review.dart' as protocol;
 import 'package:citizenwallet/signing/labels.dart';
 import 'package:citizenwallet/signing/registry.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:citizenwallet/main.dart' show CitizenWalletApp;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../support/reference_keyring.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ChainRegistry.load);
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({CitizenWalletApp.languageKey: 'zh'});
+    await CitizenWalletApp.loadLanguage();
+  });
   group('labels', _registerLabels);
   group('registry', _registerRegistry);
 }
@@ -19,13 +27,29 @@ void main() {
 
 void _registerLabels() {
   group('CitizenPay', () {
-    test('三个调用从 23:0 注册', () {
-      expect(actionLabelForQrAction(0x1700), '公民付按次付款');
-      expect(actionLabelForQrAction(0x1701), '公民付续费签约');
-      expect(actionLabelForQrAction(0x1702), '终止公民付合约');
+    test('持续授权、撤销和普通付款使用不同的动作及完整字段标签', () {
+      expect(QrActions.citizenPayAuthorize,33);
+      expect(QrActions.citizenPayCancel,34);
+      expect(QrActions.offbankPay,35);
+      for (final code in [33,34,35]) {
+        expect(QrActions.isChainAction(code),isFalse);
+        expect(QrActions.isRuntimeHashOnly(code),isFalse);
+        expect(actionLabelForQrAction(code),isNotEmpty);
+      }
+      for (final field in ['funding_scope','offbank_cid_number','recipient_offbank_cid',
+        'payer_account_id','recipient_account_id','authorization_id','request_id',
+        'amount_yuan','max_fee_yuan','immediate','valid_until_ms','login_scope']) {
+        expect(hasFieldLabel(field),isTrue,reason:field);
+      }
+    });
+
+    test('公民付仅保留四个连续动作', () {
+      expect([for (var i = 0; i < 4; i++) actionKeyByCode[0x1700 + i]],
+          ['citizenpay_once', 'citizenpay_perout', 'citizenpay_orgout', 'sign_org_payout']);
+      expect(actionKeyByCode[0x1704], isNull);
+      expect(actionKeyByCode[0x1705], isNull);
       for (final key in [
-        'payer_account_id', 'recipient_account_id', 'citizenpay_interval',
-        'citizenpay_agreement_id', 'citizenpay_party',
+        'payer_account_id', 'recipient_account_id',
       ]) {
         expect(hasFieldLabel(key), isTrue, reason: key);
       }
@@ -95,8 +119,19 @@ void _registerLabels() {
     });
 
     test('公民身份字段翻译正确', () {
-      expect(fieldLabelText('actor_cid_number'), '操作机构CID');
-      expect(fieldLabelText('actor_role_code'), '操作岗位码');
+      expect(fieldLabelText('cid_number'), '身份CID号');
+      expect(fieldLabelText('payer_cid'), '付款方身份CID号');
+      expect(fieldLabelText('actor_cid_number'), '操作机构身份CID号');
+      expect(fieldLabelText('signing_person_cid'), '签署人身份CID号');
+      expect(fieldLabelText('representative_person_cid'), '法定代表人身份CID号');
+      expect(fieldLabelText('parent_cid_number'), '所属法人身份CID号');
+      expect(fieldLabelText('offbank_cid_number'), '清算行身份CID号');
+      expect(fieldLabelText('recipient_offbank_cid'), '收款清算行身份CID号');
+      expect(fieldLabelText('executive_cid_number'), '行政机构身份CID号');
+      expect(fieldLabelText('legislature_cid_number'), '立法机构身份CID号');
+      expect(fieldLabelText('source_cid'), '出款主体身份CID号');
+      expect(fieldLabelText('recipient_cid_number'), '收款方身份CID号');
+      expect(fieldLabelText('actor_role_code'), '操作岗位');
       expect(fieldLabelText('account_id'), '账户');
       expect(fieldLabelText('valid_range'), '护照有效期');
       expect(fieldLabelText('citizen_status'), '身份状态');
@@ -137,70 +172,48 @@ void _registerLabels() {
     });
   });
 
-  group('fieldValueText', () {
-    test('approve 转换为赞成/反对', () {
-      expect(fieldValueText('approve', 'true'), '赞成');
-      expect(fieldValueText('approve', 'false'), '反对');
-    });
-
-    test('其他 key 原样返回', () {
-      expect(fieldValueText('residence', '11 / 01 / 001'), '11 / 01 / 001');
-    });
-
-    test('账户字段 hex 统一转 CC58 展示,公钥/哈希保持 0x hex', () {
-      const hex =
-          '0x9c0c5bc3b65f2b1aeecec2a0e70e6f0ef3f2dc8d59c12a9fa79ca88e3f2c82a3';
-      final bytes = Uint8List(32);
-      for (var i = 0; i < 32; i++) {
-        bytes[i] = int.parse(hex.substring(2 + i * 2, 4 + i * 2), radix: 16);
+  group('共享审阅字段', () {
+    test('投票意见只转换显示值，保留原始布尔值', () {
+      final review = protocol.QrReviewService(context: walletReviewContext());
+      final genesis = List.filled(32, 17);
+      for (final approve in [false, true]) {
+        final result = review.verifyPayload(protocol.SignReviewRequest(
+          action: 0x1400, signerAccountId: '0x${'01' * 32}',
+          expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 240,
+          payloadBytes: Uint8List.fromList([
+            20, 0, 1, ...List.filled(15, 0), 1, 8, 76, 82, approve ? 1 : 0,
+            0, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0, ...genesis, ...genesis, 0,
+          ]),
+        ));
+        expect(result.canSign, isTrue, reason: result.rejectReason);
+        expect(result.decoded!.fields['approve'], approve.toString());
+        expect(result.entries.singleWhere((e) => e.key == 'approve').value,
+            approve ? '赞成' : '反对');
       }
-      final expectedCc58 = ReferenceKeyring().encodeAddress(
-        bytes,
-        ChainConstants.cc58Prefix,
-      );
-
-      // `account_id` / `*_account_id` 账户字段一律 CC58 展示。 / `account_id` / `*_account_id` account fields are all CC58 display.
-      expect(
-          fieldValueText('account_id', hex,
-              network: ChainRegistry.defaultNetwork),
-          expectedCc58);
-      expect(
-          fieldValueText('recipient_account_id', hex,
-              network: ChainRegistry.defaultNetwork),
-          expectedCc58);
-      expect(
-          fieldValueText('beneficiary_account_id', hex,
-              network: ChainRegistry.defaultNetwork),
-          expectedCc58);
-      expect(
-          fieldValueText('institution_account_id', hex,
-              network: ChainRegistry.defaultNetwork),
-          expectedCc58);
-      expect(expectedCc58, isNot(startsWith('0x')));
-
-      // 明确标注的公钥、哈希保持 0x hex,不转 CC58。 / Clearly marked public key, keep the hash 0x hex, do not transfer CC58.
-      expect(
-          fieldValueText('signer_public_key', hex,
-              network: ChainRegistry.defaultNetwork),
-          hex);
-      expect(
-          fieldValueText('actor_public_key', hex,
-              network: ChainRegistry.defaultNetwork),
-          hex);
-      expect(
-          fieldValueText('reason_hash', hex,
-              network: ChainRegistry.defaultNetwork),
-          hex);
     });
 
-    test('账户字段仅接受本仓唯一规范文本格式', () {
+    test('已登记账户使用真实前缀，未知链保留完整原文', () {
+      const hex = '0x9c0c5bc3b65f2b1aeecec2a0e70e6f0ef3f2dc8d59c12a9fa79ca88e3f2c82a3';
+      final bytes = Uint8List.fromList([
+        for (var i = 2; i < hex.length; i += 2)
+          int.parse(hex.substring(i, i + 2), radix: 16),
+      ]);
+      final expected = ReferenceKeyring().encodeAddress(bytes, ChainConstants.cc58Prefix);
+      final context = walletReviewContext();
+      expect(context.accountAddress(hex, ChainRegistry.defaultNetwork), expected);
+      expect(context.accountAddress(hex, null), hex);
+      expect(expected, isNot(startsWith('0x')));
+      expect(fieldLabelText('recipient_account_id'), '收款账户');
+      expect(hasFieldLabel('beneficiary_account_id'), isFalse);
+      expect(hasFieldLabel('citizenpay_recipient_kind'), isFalse);
+    });
+
+    test('账户字段仅接受规范文本，不擅自修正地址', () {
+      final context = walletReviewContext();
       for (final value in [
-        '0x${List.filled(63, 'a').join()}',
-        '0x${List.filled(65, 'a').join()}',
-        '0x${List.filled(64, 'A').join()}',
-        List.filled(64, 'a').join(),
+        '0x${'a' * 63}', '0x${'a' * 65}', '0x${'A' * 64}', 'a' * 64,
       ]) {
-        expect(fieldValueText('account_id', value), value);
+        expect(context.accountAddress(value, ChainRegistry.defaultNetwork), value);
       }
     });
   });
@@ -239,7 +252,7 @@ void _registerRegistry() {
         PalletRegistry.personalPallet,
         PalletRegistry.managePallet,
         PalletRegistry.resolutionIssuePallet,
-        PalletRegistry.offchainPallet,
+        PalletRegistry.offbankPallet,
         PalletRegistry.identityPallet,
         PalletRegistry.citizenVotePallet,
       };
@@ -319,17 +332,9 @@ void _registerRegistry() {
       expect(PalletRegistry.cancelPassedProposalCall, 5);
     });
 
-    test('清算行 Offchain call_index 与 runtime 对齐', () {
-      expect(PalletRegistry.bindClearingBankCall, 30);
-      expect(PalletRegistry.depositCall, 31);
-      expect(PalletRegistry.withdrawCall, 32);
-      expect(PalletRegistry.switchBankCall, 33);
-      expect(PalletRegistry.submitOffchainBatchCall, 34);
-      expect(PalletRegistry.proposeL2FeeRateCall, 40);
-      expect(PalletRegistry.setMaxL2FeeRateCall, 41);
-      expect(PalletRegistry.registerClearingBankCall, 50);
-      expect(PalletRegistry.updateClearingBankEndpointCall, 51);
-      expect(PalletRegistry.unregisterClearingBankCall, 52);
+    test('清算行 Offbank call_index 与 runtime 对齐', () {
+      expect(actionKeyByCode.keys.where((code) => code >> 8 == 19 && code != 0x1306),
+          unorderedEquals([for (var i = 0; i < 10; i++) if (i != 6) 0x1300 + i]));
     });
 
     test('地址签名动作保留空位', () {
@@ -338,11 +343,7 @@ void _registerRegistry() {
       }
     });
 
-    test('Square 退役编号保留空位，链下账号动作仍可用', () {
-      for (var code = 0x2200; code <= 0x2206; code++) {
-        expect(actionKeyByCode.containsKey(code), isFalse);
-        expect(actionLabelForQrAction(code), isNull);
-      }
+    test('链下账号动作已登记', () {
       expect(QrActions.squareAccountAction, 9);
     });
   });

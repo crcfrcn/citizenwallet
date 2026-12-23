@@ -2,6 +2,7 @@ import 'package:citizenwallet/signing/registry.dart';
 // 验证钱包生命周期、账户派生及机密清理。 / Verify the wallet lifecycle, account derivation and confidential cleaning.
 
 import 'dart:io';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -61,6 +62,7 @@ final class _HardwareVaultMock {
   var _nextCiphertext = 1;
   var encryptCalls = 0;
   var decryptCalls = 0;
+  Future<void> Function()? afterUnlock;
   var deleteKeyCalls = 0;
   var containsKeyCalls = 0;
   int? failEncryptCall;
@@ -91,6 +93,7 @@ final class _HardwareVaultMock {
           return ciphertext;
         case 'decrypt':
           decryptCalls++;
+          await afterUnlock?.call();
           if (failNextDecrypt) {
             failNextDecrypt = false;
             throw PlatformException(code: 'userCancelled');
@@ -133,6 +136,7 @@ final class _HardwareVaultMock {
     _nextCiphertext = 1;
     encryptCalls = 0;
     decryptCalls = 0;
+    afterUnlock = null;
     deleteKeyCalls = 0;
     containsKeyCalls = 0;
     failEncryptCall = null;
@@ -478,6 +482,40 @@ void main() {
     // 账户0(//0) 的公钥不应验通账户1 的签名。 / The public key of account 0(//0) should not verify the signature of account 1.
     final wrong = await ReferenceKeyring.sr25519.fromUri('$kDevPhrase//0');
     expect(wrong.verify(payload, sig), isFalse);
+  });
+
+  test('硬件认证结束时资金请求已过期，不继续签名', () async {
+    final wallet = await manager.importWallet(kDevPhrase);
+    final before = hardwareVault.decryptCalls;
+    final deadline = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 2;
+    hardwareVault.afterUnlock = () async {
+      final remaining = deadline * 1000 - DateTime.now().millisecondsSinceEpoch;
+      if (remaining > 0) await Future<void>.delayed(Duration(milliseconds: remaining + 10));
+    };
+    await expectLater(manager.signForAccount(wallet.primaryAccount.accountId,
+        Uint8List(32), expiresAt: deadline), throwsA(isA<WalletAuthException>()
+        .having((e) => e.message, 'message', contains('已过期'))));
+    expect(hardwareVault.decryptCalls, before + 1);
+  });
+
+  test('银行登录在钱包底层复核链、登录编号、期限并防止重签', () async {
+    final wallet = await manager.importWallet(kDevPhrase);
+    final account = wallet.primaryAccount.accountId;
+    final expiry = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 120;
+    final offbank = jsonDecode(File('test/signing/domain.json').readAsStringSync())['offbank_login'] as Map;
+    final system = 'offbank/${ChainRegistry.defaultNetwork.genesisHash}/${(offbank['system'] as String).split('/').last}';
+    String raw(String id,String target) => 'QR_V1|2|$id|$target|$expiry|${account.substring(2)}';
+    final before = hardwareVault.decryptCalls;
+    for (final invalid in [raw('AA'*32,system),raw('ab'*32,system.replaceFirst(
+        ChainRegistry.defaultNetwork.genesisHash!, '0x${'00'*32}'))]) {
+      await expectLater(manager.signUtf8ForAccount(account,invalid), throwsA(isA<WalletAuthException>()));
+    }
+    expect(hardwareVault.decryptCalls,before);
+    final message = raw('ab'*32,system);
+    final result = await manager.signUtf8ForAccount(account,message);
+    expect(result.signerPublicKey,account);
+    await expectLater(manager.signUtf8ForAccount(account,message),throwsA(isA<WalletAuthException>()));
+    expect(hardwareVault.decryptCalls,before+1);
   });
 
   test('登录签名请求过期时在硬件解封和私钥调用前拒绝', () async {

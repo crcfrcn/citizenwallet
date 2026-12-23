@@ -8,6 +8,7 @@ import 'package:citizenwallet/signing/registry.dart';
 // 旧代码在明细里错误地走了“拒绝签名”分支。 / The old code mistakenly went to the "denial signature" branch in the details.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data' show Endian;
 
 import '../signing/decoder_test.dart'
     show
@@ -22,6 +23,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizenwallet/protocol/qr.dart';
+import 'package:citizenwallet/protocol/cc58.dart';
 import 'package:citizenwallet/protocol/envelope.dart';
 import 'package:citizenwallet/protocol/sign.dart';
 import 'package:citizenwallet/signing/qr.dart';
@@ -81,6 +83,183 @@ void main() {
     accountName: '账户1',
   );
 
+  String encodeHex(List<int> bytes) =>
+      '0x${bytes.map((b) => b.toRadixString(16).padLeft(2,'0')).join()}';
+  Uint8List fromHex(String value) {
+    final raw = value.replaceFirst('0x','');
+    return Uint8List.fromList([for(var i=0;i<raw.length;i+=2)
+      int.parse(raw.substring(i,i+2),radix:16)]);
+  }
+
+  test('停用链保留地址资料，空创世哈希不能启用', () async {
+    final row = jsonDecode(await rootBundle.loadString(
+        'assets/chains/citizenchain-cn.json')) as Map<String, dynamic>;
+    final hash = ChainConstants.genesisHash;
+    addTearDown(ChainRegistry.load);
+    row['properties']['enabled'] = false;
+    ChainRegistry.loadSpecs([row]);
+    expect(ChainRegistry.byId(row['id'])!.hasAddressFormat, isTrue);
+    expect(ChainRegistry.byGenesis(hash), isNull);
+    row['properties']['enabled'] = true;
+    row['properties']['genesisHash'] = null;
+    expect(() => ChainRegistry.loadSpecs([row]), throwsFormatException);
+    expect(ChainRegistry.byGenesis(null), isNull);
+  });
+
+  testWidgets('银行登录只展示查询和准备权限，并绑定目标链和银行', (tester) async {
+    final fixture = jsonDecode(File('test/signing/domain.json').readAsStringSync())['offbank_login'] as Map;
+    final offbank=(fixture['system'] as String).split('/').last;
+    final chain=ChainRegistry.defaultNetwork;
+    final request=QrEnvelope<SignRequestBody>(
+      kind:QrKind.signRequest,id:fixture['login_id'],
+      expiresAt:DateTime.now().millisecondsSinceEpoch ~/ 1000 + 200,
+      body:SignRequestBody.fromHex(action:QrActions.login,signerPublicKeyHex:signerPk,
+        payloadHex:encodeHex(utf8.encode('offbank/${chain.genesisHash}/$offbank'))));
+    await tester.pumpWidget(MaterialApp(home:OfflineSignPage(
+      account:account,raw:request.toRawJson())));
+    await ScreenshotGuard.waitForIdleForTest();
+    await tester.pump();
+    expect(find.text('操作类型'), findsOneWidget);
+    expect(find.text('确认登录'), findsOneWidget);
+    expect(find.text(encodeCc58Address(fromHex(signerPk), chain.cc58Format!)), findsOneWidget);
+    expect(find.text(offbank),findsOneWidget);
+    expect(find.text(chain.title),findsOneWidget);
+    expect(find.text('仅查询和准备办理'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+    await releasePage(tester);
+  });
+
+  testWidgets('登录和交易共用字段与底部按钮，窄屏横屏及大字均展示完整账户', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final login in [true, false]) {
+      final request = QrEnvelope<SignRequestBody>(
+        kind: QrKind.signRequest, id: QrSigner.generateRequestId(),
+        expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 240,
+        body: SignRequestBody.fromHex(
+          action: login ? QrActions.login : QrActions.transferWithRemark,
+          signerPublicKeyHex: signerPk,
+          payloadHex: login ? encodeHex(utf8.encode('onstate')) :
+              signingPayloadHex('0x0400${'aa' * 32}01${'00' * 16}'),
+        ),
+      );
+      for (final size in [const Size(320, 568), const Size(568, 320)]) {
+        tester.view.physicalSize = size;
+        await tester.pumpWidget(MaterialApp(
+          theme: ThemeData(brightness: login ? Brightness.light : Brightness.dark),
+          home: MediaQuery(data: MediaQueryData(size: size, textScaler: TextScaler.linear(1.7)),
+              child: OfflineSignPage(account: account, raw: request.toRawJson())),
+        ));
+        await ScreenshotGuard.waitForIdleForTest();
+        await tester.pump();
+        expect(find.text('操作类型'), findsOneWidget);
+        expect(find.text('签名账户'), findsOneWidget);
+        final address = login ? signerPk : encodeCc58Address(fromHex(signerPk), ChainConstants.cc58Prefix);
+        expect(find.text(address), findsOneWidget);
+        expect(tester.widget<Text>(find.text(address)).maxLines, isNull);
+        expect(find.text(login ? '确认登录' : '确认签名').hitTestable(), findsOneWidget);
+        expect(find.byType(OutlinedButton), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await releasePage(tester);
+      }
+    }
+  });
+
+  testWidgets('恢复前台按原截止时间禁用已过期的登录确认', (tester) async {
+    final end = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 2;
+    final request = QrEnvelope<SignRequestBody>(
+      kind: QrKind.signRequest, id: QrSigner.generateRequestId(), expiresAt: end,
+      body: SignRequestBody.fromHex(action: QrActions.login,
+          signerPublicKeyHex: signerPk, payloadHex: encodeHex(utf8.encode('onstate'))),
+    );
+    await tester.pumpWidget(MaterialApp(home: OfflineSignPage(
+        account: account, raw: request.toRawJson())));
+    await ScreenshotGuard.waitForIdleForTest();
+    await tester.pump();
+    final confirm = find.widgetWithText(FilledButton, '确认登录');
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.runAsync(() => Future<void>.delayed(
+        DateTime.fromMillisecondsSinceEpoch(end * 1000 + 50).difference(DateTime.now())));
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.text('签名请求已过期，请重新扫描'), findsOneWidget);
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await releasePage(tester);
+  });
+
+  testWidgets('登录请求在屏幕保护失败时不展示字段和签名按钮', (tester) async {
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(securityChannel,
+        (call) async => call.method == 'enableScreenshotProtection' ? true : null);
+    final request = QrEnvelope<SignRequestBody>(
+      kind: QrKind.signRequest, id: QrSigner.generateRequestId(),
+      expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 240,
+      body: SignRequestBody.fromHex(action: QrActions.login,
+          signerPublicKeyHex: signerPk, payloadHex: encodeHex(utf8.encode('onstate'))),
+    );
+    await tester.pumpWidget(MaterialApp(home: OfflineSignPage(
+        account: account, raw: request.toRawJson())));
+    await ScreenshotGuard.waitForIdleForTest();
+    await tester.pump();
+    expect(find.text('确认登录'), findsNothing);
+    expect(find.text(signerPk), findsNothing);
+    expect(find.text('屏幕保护不可用，签名内容已隐藏'), findsOneWidget);
+    await releasePage(tester);
+  });
+
+  testWidgets('资金确认页明确区分持续授权、延期、撤销及同行跨行付款', (tester) async {
+    final fixture = jsonDecode(File('test/signing/domain.json').readAsStringSync()) as Map;
+    var checked=0;
+    for(final row in [...fixture['vectors'],...fixture['mandate_vectors'],...fixture['payment_vectors']]) {
+      final code=const {'0x27':33,'0x28':34,'0x29':35}[row['op_tag']];
+      if(code==null) continue;
+      final deadline=DateTime.now().millisecondsSinceEpoch ~/ 1000 + 240;
+      final bytes=fromHex(row['scale_payload_hex']);
+      bytes.setRange(0,32,fromHex(ChainRegistry.defaultNetwork.genesisHash!));
+      final offset=code==33?86:59;
+      bytes.setRange(offset,offset+32,fromHex(signerPk));
+      ByteData.sublistView(bytes).setUint64(bytes.length-8,deadline*1000,Endian.little);
+      final request=QrEnvelope<SignRequestBody>(kind:QrKind.signRequest,
+        id:QrSigner.generateRequestId(),expiresAt:deadline,
+        body:SignRequestBody.fromHex(action:code,signerPublicKeyHex:signerPk,payloadHex:encodeHex(bytes)));
+      await tester.pumpWidget(MaterialApp(home:OfflineSignPage(
+        account:account,raw:QrSigner().encodeRequest(request))));
+      await ScreenshotGuard.waitForIdleForTest();
+      await tester.pump();
+      expect(find.text('拒绝签名'),findsNothing);
+      expect(find.textContaining('citizenpay_expected_signer'),findsNothing);
+      expect(find.textContaining('累计金额'),code==33?findsOneWidget:findsNothing);
+      expect(find.text('授权号'),code==35?findsNothing:findsOneWidget);
+      expect(find.text('所属链'), findsOneWidget);
+      expect(find.text(ChainRegistry.defaultNetwork.title), findsOneWidget);
+      expect(find.text(ChainConstants.genesisHash), findsNothing);
+      expect(find.text('付款范围'), code == 34 ? findsNothing : findsOneWidget);
+      expect(find.text('清算行身份CID号'), findsOneWidget);
+      expect(find.text('付款账户'), findsOneWidget);
+      expect(find.text('立即支付首笔'), code == 33 ? findsOneWidget : findsNothing);
+      if (code == 34) {
+        expect(find.text('付款请求号'), findsNothing);
+        expect(find.text('收款清算行身份CID号'), findsNothing);
+      }
+      if(code==33) {
+        expect(find.text('付款方身份CID号'), findsOneWidget);
+        expect(find.text('收款方身份CID号'), findsOneWidget);
+        expect(find.textContaining('每次固定金额，可撤销'), findsOneWidget);
+        expect(find.textContaining('请求截止时间仅限制本次提交'), findsOneWidget);
+        expect(find.text(row['name']=='personal_deferred'?'否':'是'),findsOneWidget);
+      }
+      if(code==35) {
+        expect(find.text('仅本次付款'),findsOneWidget);
+        expect(find.text('收款清算行身份CID号'),findsOneWidget);
+        expect(find.text('付款请求号'),findsOneWidget);
+      }
+      expect(tester.takeException(),isNull);
+      await releasePage(tester);
+      checked++;
+    }
+    expect(checked,6);
+  });
+
   testWidgets('批量八笔完整中文审阅复用原页面，清单不截断', (tester) async {
     final fixture =
         jsonDecode(File('test/signing/call.json').readAsStringSync())
@@ -101,7 +280,6 @@ void main() {
     await tester.pumpWidget(MaterialApp(
         home: OfflineSignPage(
             account: account,
-            walletName: '钱包1',
             raw: QrSigner().encodeRequest(request))));
     await ScreenshotGuard.waitForIdleForTest();
     await tester.pump();
@@ -144,7 +322,6 @@ void main() {
       await tester.pumpWidget(MaterialApp(
           home: OfflineSignPage(
               account: account,
-              walletName: '钱包1',
               raw: QrSigner().encodeRequest(request))));
       await ScreenshotGuard.waitForIdleForTest();
       await tester.pump();
@@ -175,7 +352,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: OfflineSignPage(account: account, walletName: '钱包1', raw: raw),
+        home: OfflineSignPage(account: account, raw: raw),
       ),
     );
     // 原生保护确认后才解析请求；直接等保护队列，避免墙钟轮询与假时钟交错。 / The request is not resolved until the native protection is confirmed; wait directly for the protection queue to avoid the staggering of the wall clock poll and the false clock.
@@ -188,6 +365,7 @@ void main() {
     expect(find.text('拒绝签名'), findsNothing);
     // hash-only 说明行在场。 / Hash-only indicates that the line is present.
     expect(find.text('32 字节升级摘要（哈希）'), findsOneWidget);
+    expect(find.text(hashHex), findsOneWidget);
 
     // 强制释放页面,取消倒计时 Timer,避免 pending timer 报错。 / Force release the page, cancel the countdown Timer, and avoid the pending timer error.
     await releasePage(tester);
@@ -209,15 +387,14 @@ void main() {
       MaterialApp(
         home: OfflineSignPage(
           account: account,
-          walletName: '钱包1',
           raw: QrSigner().encodeRequest(request),
         ),
       ),
     );
     await ScreenshotGuard.waitForIdleForTest();
     await tester.pump();
-    // 拒绝原因可同时出现在横幅和审阅区；安全边界由下方禁用签名按钮证明。 / The reason for rejection can appear in the banner and the review area at the same time; the security boundary is proved by the disabled signature button below.
-    expect(find.text('未登记的签名动作，已拒绝签名'), findsWidgets);
+    // 拒签原因只展示一次，确认按钮必须禁用。
+    expect(find.text('未登记的签名动作，已拒绝签名'), findsOneWidget);
     final button = tester.widget<FilledButton>(
       find.widgetWithText(FilledButton, '确认签名'),
     );
@@ -258,18 +435,88 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: OfflineSignPage(
         account: account,
-        walletName: '钱包1',
         raw: QrSigner().encodeRequest(request),
       ),
     ));
     await ScreenshotGuard.waitForIdleForTest();
     await tester.pump();
-    expect(find.text('未登记的签名动作，已拒绝签名'), findsWidgets);
+    expect(find.text('未登记的签名动作，已拒绝签名'), findsOneWidget);
     final button = find.widgetWithText(FilledButton, '确认签名');
     await tester.scrollUntilVisible(button, 250);
     expect(tester.widget<FilledButton>(button).onPressed, isNull);
     expect(tester.takeException(), isNull);
     await releasePage(tester);
+  });
+
+  testWidgets('已登记的转出链、目标链、资产发行链各显示一次，收款地址使用目标前缀', (tester) async {
+    // 只在本用例的内存链规中启用两个合成创世身份。
+    final specs = <Map<String, dynamic>>[];
+    for (final country in ['cn', 'us', 'jp']) {
+      final source = await tester.runAsync(() => rootBundle.loadString(
+          'assets/chains/citizenchain-$country.json'));
+      final row = jsonDecode(source!) as Map<String, dynamic>;
+      if (country != 'cn') {
+        row['properties']['enabled'] = true;
+        row['properties']['genesisHash'] = '0x${(country == 'us' ? 'bb' : 'cc') * 32}';
+      }
+      specs.add(row);
+    }
+    addTearDown(ChainRegistry.load);
+    ChainRegistry.loadSpecs(specs);
+    final call = exchangeCallBytes('crosschain_send')..fillRange(34, 66, 0xcc);
+    final request = QrEnvelope<SignRequestBody>(
+      kind: QrKind.signRequest, id: QrSigner.generateRequestId(),
+      expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 240,
+      body: SignRequestBody.fromHex(action: QrActions.fromDecodedAction('crosschain_send'),
+          signerPublicKeyHex: signerPk, payloadHex: exchangePayload(call)),
+    );
+    await tester.pumpWidget(MaterialApp(home: OfflineSignPage(
+        account: account, raw: QrSigner().encodeRequest(request))));
+    await ScreenshotGuard.waitForIdleForTest();
+    await tester.pump();
+    for (final chain in ChainRegistry.networks) {
+      expect(find.text(chain.title), findsOneWidget);
+      expect(find.textContaining(chain.genesisHash!), findsNothing);
+    }
+    final target = ChainRegistry.byId('citizenchain-us')!;
+    expect(find.text(encodeCc58Address(call.sublist(66, 98), target.cc58Format!)), findsOneWidget);
+    await releasePage(tester);
+  });
+
+  testWidgets('三条链分别按签入身份展示，未知执行链不套用默认名称或精度', (tester) async {
+    final unknown = '0x${'99' * 32}';
+    for (final swap in [false, true]) {
+      final action = swap ? 'swap_exact_in' : 'crosschain_send';
+      final call = exchangeCallBytes(action);
+      if (swap) {
+        call.setRange(41, 73, fromHex(signerPk));
+      } else {
+        call.fillRange(34, 66, 0xcc);
+      }
+      final request = QrEnvelope<SignRequestBody>(
+        kind: QrKind.signRequest, id: QrSigner.generateRequestId(),
+        expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 240,
+        body: SignRequestBody.fromHex(action: QrActions.fromDecodedAction(action),
+            signerPublicKeyHex: signerPk,
+            payloadHex: exchangePayload(call, genesis: swap ? unknown : null)),
+      );
+      await tester.pumpWidget(MaterialApp(home: OfflineSignPage(
+          account: account, raw: QrSigner().encodeRequest(request))));
+      await ScreenshotGuard.waitForIdleForTest();
+      await tester.pump();
+      expect(find.text('拒绝签名'), findsNothing);
+      if (swap) {
+        expect(find.textContaining(unknown), findsOneWidget);
+        expect(find.text(ChainRegistry.defaultNetwork.title), findsNothing);
+        expect(find.textContaining('10000 最小单位'), findsOneWidget);
+      } else {
+        expect(find.text(ChainRegistry.defaultNetwork.title), findsOneWidget);
+        expect(find.text('0x${'bb' * 32}'), findsOneWidget);
+        expect(find.text('资产发行链'), findsOneWidget);
+        expect(find.textContaining('0x${'cc' * 32}'), findsOneWidget);
+      }
+      await releasePage(tester);
+    }
   });
 
   testWidgets('跨链与兑换复用原审阅页：登记绿色、未知和错账户红色，未知资产保留最小单位', (tester) async {
@@ -310,7 +557,6 @@ void main() {
       await tester.pumpWidget(MaterialApp(
           home: OfflineSignPage(
               account: account,
-              walletName: '钱包1',
               raw: QrSigner().encodeRequest(request))));
       await ScreenshotGuard.waitForIdleForTest();
       await tester.pump();
@@ -320,6 +566,14 @@ void main() {
       if (allowed) {
         expect(find.textContaining('动作已登记、载荷可解析'), findsOneWidget);
         expect(find.text('拒绝签名'), findsNothing);
+        expect(find.text(swap ? '所属链' : '转出链'), findsOneWidget);
+        expect(find.text(ChainRegistry.defaultNetwork.title), findsOneWidget);
+        expect(find.text(ChainConstants.genesisHash), findsNothing);
+        if (!swap) {
+          expect(find.text('目标国家链'), findsOneWidget);
+          expect(find.text('0x${'bb' * 32}'), findsOneWidget);
+          expect(find.text('资产发行链'), findsNothing);
+        }
         if (swap) {
           expect(find.textContaining('币名和精度未确定'), findsWidgets);
           expect(find.textContaining('最小单位'), findsWidgets);
@@ -357,15 +611,15 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: OfflineSignPage(account: account, walletName: '钱包1', raw: raw),
+        home: OfflineSignPage(account: account, raw: raw),
       ),
     );
     await ScreenshotGuard.waitForIdleForTest();
     await tester.pump();
 
     expect(find.text('身份CID号'), findsOneWidget);
-    expect(find.text('CN220-CTZN2-198805200'), findsOneWidget);
-    expect(find.text(cid), findsNothing);
+    expect(find.text('CN220-CTZN2-198805200'), findsNothing);
+    expect(find.text(cid), findsOneWidget);
     expect(request.body.payloadBytes, authorization);
     expect(request.body.payload, payloadB64);
 

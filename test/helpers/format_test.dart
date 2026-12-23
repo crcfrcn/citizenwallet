@@ -70,13 +70,8 @@ void _registerCid() {
       () {
     expect(formatIdentityCidText(full), short);
     expect(identityCidUiText('CID编号'), identityCidLabel);
-    expect(identityCidReviewText('CID编号', full), short);
-    expect(identityCidReviewText('姓名', full), full);
     expect(full, 'GZ018-CREGM-159197206-2026');
     expect(formatIdentityCidText(short), short);
-    expect(identityCidFieldText('remark', full), full);
-    expect(identityCidFieldText('actor_cid_number', full), short);
-    expect(identityCidFieldText('admins', '张三 / $full'), '张三 / $short');
     expect(formatIdentityCidText('CN001-NATP4-123456789-10000'),
         'CN001-NATP4-123456789');
     for (final other in [

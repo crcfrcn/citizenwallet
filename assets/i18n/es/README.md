@@ -71,7 +71,7 @@ Se rechazarán solicitudes como caducadas, irreconocibles, conflictos de anális
 | Operaciones de fondos | Transferencias ordinarias, multifirmas personales, fondos institucionales, transferencias entre cadenas y transferencias de activos externos dentro de esta cadena. |
 | Intercambio con billetera | Para intercambio directo de pago fijo o depósito fijo, la cuenta receptora debe ser la misma cuenta de firma |
 | gobernanza pública | Propuestas registradas, votaciones, legislación, actualizaciones y claves de verificación, etc. |
-| Otras autorizaciones | Descifrado de liquidación, confirmación de información de recarga y autorización de liberación e implementación registrada |
+| Otras autorizaciones | Confirmación de información de recarga y autorización de liberación e implementación registrada |
 
 La transferencia entre cadenas mueve los activos emitidos originales y el beneficiario puede ser diferente; Exchange en la misma billetera intercambia una moneda en poder de la persona por otra, y la salida se devuelve a la misma cuenta de firma. La billetera revisa el contenido verificado en la solicitud y no crea tareas entre cadenas para productos en red.
 

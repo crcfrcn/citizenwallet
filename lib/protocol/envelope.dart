@@ -80,6 +80,7 @@ class QrEnvelope<T extends QrBody> {
       case QrKind.userContact:
         body = UserContactBody.fromJson(bodyRaw);
       case QrKind.userTransfer:
+      case QrKind.payAccount:
         // 收款码只属于 CitizenApp:公民钱包完全离线、发不了交易,扫它没有任何用途。 / The collection code only belongs to CitizenApp: CitizenWallet is completely offline and cannot send transactions. Scanning it has no use.
         // 按角色边界报明确错误,不静默忽略。 / Report clear errors according to the character boundary, and do not ignore them silently.
         throw const FormatException('收款码请用「公民」App 扫描');
