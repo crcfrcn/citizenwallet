@@ -1,6 +1,7 @@
 // 验证链参数、调用索引及中文标签。 / Verify chain parameters, call index and Chinese labels.
 
 import 'dart:typed_data';
+import 'dart:convert';
 
 import 'package:citizenwallet/protocol/qr.dart';
 import 'package:citizenwallet/signing/decoder.dart' show walletReviewContext;
@@ -54,6 +55,40 @@ void _registerLabels() {
         expect(hasFieldLabel(key), isTrue, reason: key);
       }
     });
+  });
+
+  test('清算行只审阅更换并拒绝删除和原钱包授权', () {
+    final old='0x${'31'*32}', next='0x${'42'*32}', signer='0x${'53'*32}';
+    final chain='0x${'17'*32}';
+    final expires=DateTime.now().millisecondsSinceEpoch~/1000+60;
+    final payload=<String,dynamic>{
+      'chain':chain,'cid':'GD001-SFGF9-204717965-2026',
+      'peer':'12D3KooW1234567891123456789112345678912345678',
+      'registration':'0x${'69'*32}','old':old,'next':next,
+      'operation':'replace','id':'fixture-offbank-key','expires':expires,'author':signer,
+    };
+    String hex(List<int> bytes)=>'0x${bytes.map((v)=>v.toRadixString(16).padLeft(2,'0')).join()}';
+    final context=protocol.ReviewContext(networkByGenesis:(_)=>null,encodeAddress:(_,__)=>'');
+    final action=protocol.GeneratedQrActionRegistry.actionCodeForKey('offbank_key_change')!;
+    final data=Uint8List.fromList(utf8.encode(jsonEncode(payload)));
+    final change=protocol.PayloadDecoder.decode(hex(data),expectedAction:'offbank_key_change',context:context);
+    expect(change?.fields['source_account_id'],old);
+    expect(change?.fields['recipient_account_id'],next);
+    expect(change?.fields['governance_detail'],'更换节点清算签名钱包');
+    final request=protocol.SignReviewRequest(action:action,payloadBytes:data,
+      signerAccountId:signer,expiresAt:expires,requestId:'fixture-offbank-key');
+    expect(protocol.qrSigningBytes(request,accountId:signer),hasLength(32));
+    payload['operation']='delete';
+    payload['next']=null;
+    expect(protocol.PayloadDecoder.decode(hex(utf8.encode(jsonEncode(payload))),
+      expectedAction:'offbank_key_change',context:context),isNull);
+    payload['operation']='replace';
+    expect(protocol.PayloadDecoder.decode(hex(utf8.encode(jsonEncode(payload))),
+      expectedAction:'offbank_key_change',context:context),isNull);
+    payload['next']=next;
+    payload['author']=old;
+    expect(protocol.PayloadDecoder.decode(hex(utf8.encode(jsonEncode(payload))),
+      expectedAction:'offbank_key_change',context:context),isNull);
   });
 
   group('action labels', () {
