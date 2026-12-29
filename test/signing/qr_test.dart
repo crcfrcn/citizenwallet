@@ -745,16 +745,16 @@ void _registerDomain() {
       return null;
     }
 
-    test('持续授权、撤销、同行和跨行单次付款逐字节核对链端金标', () {
+    test('持续授权、同行和跨行单次付款逐字节核对链端金标', () {
       var checked = 0;
-      for (final row in vectors.where((v) => ['0x27','0x28','0x29'].contains(v['op_tag']))) {
+      for (final row in vectors.where((v) => ['0x27','0x29'].contains(v['op_tag']))) {
         final body = SignRequestBody.fromHex(
-            action: const {'0x27':33,'0x28':34,'0x29':35}[row['op_tag']]!,
+            action: const {'0x27':33,'0x29':35}[row['op_tag']]!,
             signerPublicKeyHex: '0x${'a1' * 32}',
             payloadHex: '0x${row['scale_payload_hex']}');
         expect(_bytesToHex(QrSigner.signingBytesFor(body, expiresAt: 1896048300)), row['message_hex']);
         expect(QrSigner.signingBytesFor(body, expiresAt: 1896048301), isEmpty);
-        // 同一原文不得切换到另外两个资金动作生成待签消息。
+        // 同一原文不能换动作签署，也不能使用已停用的动作 34。
         for (final action in [33, 34, 35].where((code) => code != body.action)) {
           final mismatch = SignRequestBody(action: action,
               signerPublicKey: body.signerPublicKey, payload: body.payload);
@@ -762,7 +762,7 @@ void _registerDomain() {
         }
         checked++;
       }
-      expect(checked, 6);
+      expect(checked, 5);
     });
 
     test('OP_SIGN_CITIZEN_IDENTITY 走 signingBytesFor 产出链端金标摘要', () {
@@ -845,11 +845,10 @@ void _registerDomain() {
       expect(vectorNamed('OP_SIGN_PUBLISH')?['op_tag'], '0x24');
       expect(vectorNamed('OP_SIGN_INSTITUTION_WALLET')?['op_tag'], '0x25');
       expect(vectorNamed('OP_SIGN_CITIZENPAY_AUTHORIZE')?['op_tag'], '0x27');
-      expect(vectorNamed('OP_SIGN_CITIZENPAY_CANCEL')?['op_tag'], '0x28');
       expect(vectorNamed('OP_SIGN_OFFBANK_PAY')?['op_tag'], '0x29');
       expect(registered.map((v) => v['op_tag']).toSet(), hasLength(registered.length));
       expect(registered.any((row) => row['op_tag'] == '0x25'), isFalse);
-      expect(rejected.map((row) => row['op_tag']), ['0x25']);
+      expect(rejected.map((row) => row['op_tag']), ['0x25', '0x28']);
     });
   });
 }

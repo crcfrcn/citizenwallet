@@ -334,7 +334,7 @@ void main() {
     tearDown(() => WalletIsar.instance.resetForTest());
 
     for (final pq in [false,true]) {
-      test('资金授权、撤销和普通付款审阅及回签防重 pq=$pq', () async {
+      test('资金授权和普通付款审阅及回签防重 pq=$pq', () async {
         SharedPreferences.setMockInitialValues({});
         final input = jsonDecode(File('test/signing/domain.json').readAsStringSync()) as Map;
         final manager = _FakeWalletManager(pq: pq);
@@ -342,7 +342,7 @@ void main() {
         final funding = OfflineSignService(walletManager: manager);
         var checked = 0;
         for (final row in [...input['vectors'], ...input['mandate_vectors'], ...input['payment_vectors']]) {
-          final action = const {'0x27':33,'0x28':34,'0x29':35}[row['op_tag']];
+          final action = const {'0x27':33,'0x29':35}[row['op_tag']];
           if (action == null) continue;
           final bytes = Uint8List.fromList(_hexToBytes(row['scale_payload_hex']));
           final deadline = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 240;
@@ -351,7 +351,10 @@ void main() {
           final offset = action == 33 ? 86 : 59;
           expect(bytes.sublist(offset,offset+32), List.filled(32,0xa1));
           bytes.setRange(offset,offset+32,_hexToBytes(account));
-          ByteData.sublistView(bytes).setUint64(bytes.length-8,deadline*1000,Endian.little);
+          final validityOffset = bytes.length - 8 - (action == 33 ? 57 : 40);
+          final times = ByteData.sublistView(bytes);
+          times.setUint64(validityOffset, deadline * 1000, Endian.little);
+          times.setUint64(bytes.length - 8, (deadline + 86400) * 1000, Endian.little);
           SignRequestEnvelope make(int code, {List<int>? data, int? expires}) => _buildTestRequest(
               requestId: QrSigner.generateRequestId(), signerPublicKey: account,
               payloadHex: '0x${_toHex(data ?? bytes)}', action: code, expiresAt: expires ?? deadline);
@@ -365,7 +368,7 @@ void main() {
           expect(fields.containsKey('request_id'),action==35);
           expect(fields.containsKey('authorization_id'),action!=35);
           if (action==35) {
-            expect(fields['funding_scope'],'仅本次付款');
+            expect(fields['funding_scope'], contains('仅本次付款'));
             expect(fields['offbank_cid_number']!=fields['recipient_offbank_cid'],row['name']=='cross_offbank');
           } else if(action==33) {
             expect(fields['immediate'],row['name']=='personal_deferred'?'否':'是');
@@ -378,23 +381,21 @@ void main() {
             make(action,data:Uint8List.fromList(bytes)..fillRange(0,32,0)),
             make(action,data:Uint8List.fromList(bytes)..[39]=0),
             make(action,data:Uint8List.fromList(bytes)..[offset]^=1),
-            if (action==33) make(action,data:Uint8List.fromList(bytes)..[bytes.length-9]=2),
+            if (action==33) make(action,data:Uint8List.fromList(bytes)..[validityOffset-1]=2),
             // 授权号或请求号紧邻截止时间，授权另含一字节首笔标记。
             make(action, data: Uint8List.fromList(bytes)
-              ..fillRange(bytes.length - (action == 33 ? 41 : 40),
-                  bytes.length - (action == 33 ? 9 : 8), 0)),
+              ..fillRange(validityOffset - (action == 33 ? 33 : 32),
+                  validityOffset - (action == 33 ? 1 : 0), 0)),
             make(action, data: bytes.sublist(0, bytes.length - 1)),
             if (action == 35) make(action, data: Uint8List.fromList(bytes)..[offset + 33] = 0),
           ]) {
             expect(funding.verifyPayload(bad).canSign,isFalse);
           }
-          if (action != 34) {
-            final start = bytes.length - (action == 33 ? 73 : 72);
-            expect(funding.verifyPayload(make(action,data:Uint8List.fromList(bytes)
-                ..fillRange(start,start+16,0))).canSign,isFalse);
-            expect(funding.verifyPayload(make(action,data:Uint8List.fromList(bytes)
-                ..fillRange(start,start+32,255))).canSign,isFalse);
-          }
+          final start = validityOffset - (action == 33 ? 65 : 64);
+          expect(funding.verifyPayload(make(action,data:Uint8List.fromList(bytes)
+              ..fillRange(start,start+16,0))).canSign,isFalse);
+          expect(funding.verifyPayload(make(action,data:Uint8List.fromList(bytes)
+              ..fillRange(start,start+32,255))).canSign,isFalse);
           expect(manager.signCallCount, checked);
           final response=await funding.signParsedRequest(accountId:account,request:request);
           expect(response.id,request.id);
@@ -413,8 +414,8 @@ void main() {
               throwsA(isA<OfflineSignException>()));
           checked++;
         }
-        expect(checked,6);
-        expect(manager.signCallCount,6);
+        expect(checked,5);
+        expect(manager.signCallCount, checked);
       });
     }
 
@@ -1605,7 +1606,7 @@ void main() {
       expect(governance.map((row) => (row['pallet_index'], row['call_index'])),
           unorderedEquals([(30, 4), (31, 4)]));
       expect(registrations.map((row) => (row['pallet_index'], row['call_index'])),
-          unorderedEquals([(30, 0), (31, 0)]));
+          unorderedEquals([(30, 0), (31, 0), (31, 0)]));
       for (final row in [...governance, ...registrations]) {
         final action = QrActions.chain(
             row['pallet_index'] as int, row['call_index'] as int);
@@ -1650,7 +1651,7 @@ void main() {
         );
         expect(service.verifyPayload(mismatch).canSign, isFalse);
       }
-      expect(walletManager.signCallCount, 4);
+      expect(walletManager.signCallCount, governance.length + registrations.length);
     });
 
     test('岗位访问冷签原始97字节，拒绝错误账户和交叉动作', () async {

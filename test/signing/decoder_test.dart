@@ -458,13 +458,19 @@ void _registerDecoder() {
         as Map<String, dynamic>;
     final rows = (fixture['institution_registrations'] as List)
         .cast<Map<String, dynamic>>();
-    expect(rows, hasLength(2));
+    expect(rows.map((row) => row['name']), unorderedEquals([
+      'register_public_institution',
+      'register_private_institution',
+      'register_private_institution_registered_trade',
+    ]));
     for (final row in rows) {
       final bytes = _institutionBytes(row['expected_call_data_hex'] as String);
       final fields = Map<String, String>.from(row['fields'] as Map);
       final decoded = PayloadDecoder.decode(hexOf(withSigningTail(bytes)),
           network: ChainRegistry.defaultNetwork);
-      expect(decoded?.action, row['name']);
+      expect(decoded?.action, row['pallet_index'] == 30
+          ? 'register_public_institution' : 'register_private_institution',
+          reason: row['name'] as String);
       expect(decoded?.fields, containsPair('representative_person_cid',
           fields['representative_person_cid']));
       for (final field in fields.entries) {

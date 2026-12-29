@@ -72,8 +72,7 @@ class OfflineSignService {
     }
     // 资金请求必须完整展示共享协议的审阅结果，缺项或混入其他动作字段均拒签。
     final funding = action == QrActions.offbankPay ||
-        action == QrActions.citizenPayAuthorize ||
-        action == QrActions.citizenPayCancel;
+        action == QrActions.citizenPayAuthorize;
     if ((funding || module == 19 || module == 23 ||
         action == QrActions.citizenPayPayoutApproval) && result.canSign &&
         (result.decoded == null || result.actionLabel == null ||

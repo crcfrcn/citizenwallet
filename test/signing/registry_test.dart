@@ -30,9 +30,10 @@ void _registerLabels() {
   group('CitizenPay', () {
     test('持续授权、撤销和普通付款使用不同的动作及完整字段标签', () {
       expect(QrActions.citizenPayAuthorize,33);
-      expect(QrActions.citizenPayCancel,34);
+      expect(QrActions.actionKeyForCode(34), isNull);
+      expect(QrActions.actionKeyForCode(0x130a), 'revoke_offbank');
       expect(QrActions.offbankPay,35);
-      for (final code in [33,34,35]) {
+      for (final code in [33,35]) {
         expect(QrActions.isChainAction(code),isFalse);
         expect(QrActions.isRuntimeHashOnly(code),isFalse);
         expect(actionLabelForQrAction(code),isNotEmpty);
@@ -369,7 +370,7 @@ void _registerRegistry() {
 
     test('清算行 Offbank call_index 与 runtime 对齐', () {
       expect(actionKeyByCode.keys.where((code) => code >> 8 == 19 && code != 0x1306),
-          unorderedEquals([for (var i = 0; i < 10; i++) if (i != 6) 0x1300 + i]));
+          unorderedEquals([for (var i = 0; i <= 10; i++) if (i != 6) 0x1300 + i]));
     });
 
     test('地址签名动作保留空位', () {
