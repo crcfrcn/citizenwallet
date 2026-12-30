@@ -62,39 +62,13 @@ class AmountFormat {
   }
 }
 
-// 缩写展示CID并统一系统标签，复制完整选区时恢复原始完整标识。 / Abbreviated display CID and unify the system label, and restore the original complete identification when copying the full selection.
-
+// 统一身份 CID 系统标签，号码本身完整显示。
 const identityCidLabel = '身份CID号';
-final _identityCidPattern = RegExp(
-  r'(?<![A-Za-z0-9-])([A-Z0-9]{5}-[A-Z0-9]{5}-[0-9]{9})-[0-9]{4,10}(?![A-Za-z0-9-])',
-);
-
-String formatIdentityCidText(String value) => value.replaceAllMapped(
-      _identityCidPattern,
-      (match) => match.group(1)!,
-    );
 
 /// 仅用于系统标签/提示；不用于昵称、聊天正文或用户文档。 / It is only used for system tags/tips; not for nicknames, chat body or user documents.
 String identityCidUiText(String value) =>
-    formatIdentityCidText(value).replaceAll(
+    value.replaceAll(
       RegExp(
           r'机构身份CID号|身份\s*ID|(?:公民|居民|机构|身份)\s*CID(?:\s*(?:编号|号码|号))?|公民号|(?:身份\s*)?CID\s*(?:编号|号码|号)|\bCID(?![A-Za-z0-9_])'),
       identityCidLabel,
     );
-
-/// 显示选区映射回原文；完整选中的短号仍复制完整 CID，其他选区原样保留。 / Display the selection map back to the original text; the completely selected short sign still copies the complete CID, and the other selections are kept as they are.
-String identityCidSelectionText(String original, int start, int end) {
-  final display = formatIdentityCidText(original);
-  if (start < 0 || end < start || end > display.length) return '';
-  int originalOffset(int offset) {
-    var hidden = 0;
-    for (final match in _identityCidPattern.allMatches(original)) {
-      final displayEnd = match.start - hidden + match.group(1)!.length;
-      if (offset < displayEnd) break;
-      hidden += match.group(0)!.length - match.group(1)!.length;
-    }
-    return offset + hidden;
-  }
-
-  return original.substring(originalOffset(start), originalOffset(end));
-}

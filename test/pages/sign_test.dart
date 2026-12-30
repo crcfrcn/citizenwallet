@@ -207,57 +207,116 @@ void main() {
     await releasePage(tester);
   });
 
-  testWidgets('资金确认页明确区分持续授权、延期、撤销及同行跨行付款', (tester) async {
-    final fixture = jsonDecode(File('test/signing/domain.json').readAsStringSync()) as Map;
-    var checked=0;
-    for(final row in [...fixture['vectors'],...fixture['mandate_vectors'],...fixture['payment_vectors']]) {
-      final code=const {'0x27':33,'0x28':34,'0x29':35}[row['op_tag']];
-      if(code==null) continue;
-      final deadline=DateTime.now().millisecondsSinceEpoch ~/ 1000 + 240;
-      final bytes=fromHex(row['scale_payload_hex']);
-      bytes.setRange(0,32,fromHex(ChainRegistry.defaultNetwork.genesisHash!));
-      final offset=code==33?86:59;
-      bytes.setRange(offset,offset+32,fromHex(signerPk));
-      ByteData.sublistView(bytes).setUint64(bytes.length-8,deadline*1000,Endian.little);
-      final request=QrEnvelope<SignRequestBody>(kind:QrKind.signRequest,
-        id:QrSigner.generateRequestId(),expiresAt:deadline,
-        body:SignRequestBody.fromHex(action:code,signerPublicKeyHex:signerPk,payloadHex:encodeHex(bytes)));
-      await tester.pumpWidget(MaterialApp(home:OfflineSignPage(
-        account:account,raw:QrSigner().encodeRequest(request))));
+  testWidgets('资金确认页区分持续授权与同行跨行单次付款', (tester) async {
+    final fixture =
+        jsonDecode(File('test/signing/domain.json').readAsStringSync()) as Map;
+    var checked = 0;
+    for (final row in [
+      ...fixture['vectors'],
+      ...fixture['mandate_vectors'],
+      ...fixture['payment_vectors'],
+    ]) {
+      final code = const {'0x27': 33, '0x29': 35}[row['op_tag']];
+      if (code == null) continue;
+      final single = code == 35;
+      final deadline = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 240;
+      final bytes = fromHex(row['scale_payload_hex']);
+      bytes.setRange(0, 32, fromHex(ChainRegistry.defaultNetwork.genesisHash!));
+      final signerOffset = single ? 59 : 86;
+      bytes.setRange(signerOffset, signerOffset + 32, fromHex(signerPk));
+      // 金标的提交期限位于登记标识之前，载荷末尾是授权或结算到期时间。
+      final deadlineOffset = bytes.length - (single ? 48 : 65);
+      final times = ByteData.sublistView(bytes);
+      times.setUint64(deadlineOffset, deadline * 1000, Endian.little);
+      times.setUint64(bytes.length - 8, deadline * 1000 + 3600000, Endian.little);
+      final request = QrEnvelope<SignRequestBody>(
+        kind: QrKind.signRequest,
+        id: QrSigner.generateRequestId(),
+        expiresAt: deadline,
+        body: SignRequestBody.fromHex(
+          action: code,
+          signerPublicKeyHex: signerPk,
+          payloadHex: encodeHex(bytes),
+        ),
+      );
+      await tester.pumpWidget(MaterialApp(
+        home: OfflineSignPage(
+          account: account,
+          raw: QrSigner().encodeRequest(request),
+        ),
+      ));
       await ScreenshotGuard.waitForIdleForTest();
       await tester.pump();
-      expect(find.text('拒绝签名'),findsNothing);
-      expect(find.textContaining('citizenpay_expected_signer'),findsNothing);
-      expect(find.textContaining('累计金额'),code==33?findsOneWidget:findsNothing);
-      expect(find.text('授权号'),code==35?findsNothing:findsOneWidget);
+      expect(
+        tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, '确认签名'),
+        ).onPressed,
+        isNotNull,
+        reason: row['name'] as String,
+      );
+      expect(find.text('拒绝签名'), findsNothing);
+      expect(find.textContaining('citizenpay_expected_signer'), findsNothing);
+      expect(find.text('授权号'), single ? findsNothing : findsOneWidget);
       expect(find.text('所属链'), findsOneWidget);
       expect(find.text(ChainRegistry.defaultNetwork.title), findsOneWidget);
       expect(find.text(ChainConstants.genesisHash), findsNothing);
-      expect(find.text('付款范围'), code == 34 ? findsNothing : findsOneWidget);
+      expect(find.text('提交截止时间'), findsOneWidget);
+      expect(find.text('付款范围'), findsOneWidget);
       expect(find.text('清算行身份CID号'), findsOneWidget);
       expect(find.text('付款账户'), findsOneWidget);
-      expect(find.text('立即支付首笔'), code == 33 ? findsOneWidget : findsNothing);
-      if (code == 34) {
-        expect(find.text('付款请求号'), findsNothing);
-        expect(find.text('收款清算行身份CID号'), findsNothing);
-      }
-      if(code==33) {
+      expect(find.text('立即支付首笔'), single ? findsNothing : findsOneWidget);
+      if (single) {
+        expect(find.textContaining('仅本次付款，最迟结算时间'), findsOneWidget);
+        expect(find.textContaining('累计上限（含手续费）'), findsNothing);
+        expect(find.text('收款清算行身份CID号'), findsOneWidget);
+        expect(find.text('付款请求号'), findsOneWidget);
+      } else {
         expect(find.text('付款方身份CID号'), findsOneWidget);
         expect(find.text('收款方身份CID号'), findsOneWidget);
         expect(find.textContaining('每次固定金额，可撤销'), findsOneWidget);
-        expect(find.textContaining('请求截止时间仅限制本次提交'), findsOneWidget);
-        expect(find.text(row['name']=='personal_deferred'?'否':'是'),findsOneWidget);
+        expect(find.textContaining('累计上限（含手续费） 500.00'), findsOneWidget);
+        expect(find.textContaining('有效至'), findsOneWidget);
+        expect(find.text(row['name'] == 'personal_deferred' ? '否' : '是'),
+            findsOneWidget);
       }
-      if(code==35) {
-        expect(find.text('仅本次付款'),findsOneWidget);
-        expect(find.text('收款清算行身份CID号'),findsOneWidget);
-        expect(find.text('付款请求号'),findsOneWidget);
-      }
-      expect(tester.takeException(),isNull);
+      expect(tester.takeException(), isNull);
       await releasePage(tester);
       checked++;
     }
-    expect(checked,6);
+    expect(checked, 5);
+  });
+
+  testWidgets('退役动作34使用旧撤销金标也必须拒签', (tester) async {
+    final fixture =
+        jsonDecode(File('test/signing/domain.json').readAsStringSync()) as Map;
+    final retired = (fixture['rejected_vectors'] as List).singleWhere(
+      (row) => row['name'] == 'RETIRED_OFFBANK_CANCELLATION',
+    );
+    final request = QrEnvelope<SignRequestBody>(
+      kind: QrKind.signRequest,
+      id: QrSigner.generateRequestId(),
+      expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 240,
+      body: SignRequestBody.fromHex(
+        action: 34,
+        signerPublicKeyHex: signerPk,
+        payloadHex: '0x${retired['scale_payload_hex']}',
+      ),
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: OfflineSignPage(account: account, raw: request.toRawJson()),
+    ));
+    await ScreenshotGuard.waitForIdleForTest();
+    await tester.pump();
+
+    expect(find.text('未登记的签名动作，已拒绝签名'), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, '确认签名'),
+      ).onPressed,
+      isNull,
+    );
+    expect(tester.takeException(), isNull);
+    await releasePage(tester);
   });
 
   testWidgets('批量八笔完整中文审阅复用原页面，清单不截断', (tester) async {

@@ -1234,7 +1234,6 @@ void _registerDecoder() {
       const validProductPlatforms = <String, List<String>>{
         'citizenapp': ['ios', 'android'],
         'citizenserve': ['cloudflare'],
-        'citizenweb': ['web'],
         'tuyulove': ['ios', 'android'],
         'tuyuserve': ['cloudflare'],
         'tuyuweb': ['web'],
@@ -1243,7 +1242,6 @@ void _registerDecoder() {
       const productNamesZh = <String, String>{
         'citizenapp': '公民',
         'citizenserve': '公民服务端',
-        'citizenweb': '公民官网',
         'tuyulove': '途遇',
         'tuyuserve': '途遇服务端',
         'tuyuweb': '途遇官网',
@@ -1289,6 +1287,7 @@ void _registerDecoder() {
         // 钱包自身两端已取消独立发布冷签，完整的旧请求也必须拒绝。 / The independent release of cold signatures has been canceled at both ends of the wallet itself, and the complete old request must also be rejected.
         ('citizenwallet', 'ios'),
         ('citizenwallet', 'android'),
+        ('citizenweb', 'web'),
         ('citizenweb', 'cloudflare'),
         ('citizenserve', 'web'),
         ('tuyulove', 'web'),
@@ -1308,7 +1307,7 @@ void _registerDecoder() {
         );
       }
 
-      final payload = publishPayload('citizenweb', 'web');
+      final payload = publishPayload('tuyuweb', 'web');
       expect(
         PayloadDecoder.decode(
             hexOf(
@@ -1344,14 +1343,14 @@ void _registerDecoder() {
         isNull,
       );
       expect(
-        PayloadDecoder.decode(hexOf(publishPayload('citizenweb', 'web')),
+        PayloadDecoder.decode(hexOf(publishPayload('tuyuweb', 'web')),
             expectedAction: 'citizenserve_cloudflare_publish',
             network: ChainRegistry.defaultNetwork),
         isNull,
       );
       expect(
         PayloadDecoder.decode(
-            hexOf(publishPayload('citizenweb', 'web', previous: '')),
+            hexOf(publishPayload('tuyuweb', 'web', previous: '')),
             expectedAction: 'publish',
             network: ChainRegistry.defaultNetwork),
         isNull,
