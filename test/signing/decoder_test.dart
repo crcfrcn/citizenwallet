@@ -2304,22 +2304,21 @@ void _registerDecoder() {
       expect(decoded.fields['rpc_port'], '9944');
     });
 
-    test('decodes offbank endpoint update call', () {
+    test('decodes offbank endpoint update only with joint approvals', () {
       const cidNumber = 'AH001-SZG1Z-883241719-2026';
       const domain = 'new-l2.example.com';
-      final payload = Uint8List.fromList([
-        19,
-        8,
-        ...compactVec(cidNumber),
-        ...compactVec('OFFBANK_OPERATOR'),
-        ...compactVec(domain),
-        ...u16Le(443),
-      ]);
-
-      final decoded = PayloadDecoder.decode(hexOf(withSigningTail(payload)),
-          network: ChainRegistry.defaultNetwork);
-
-      expect(decoded, isNotNull);
+      final prefix = [19, 8, ...compactVec(cidNumber), ...compactVec('LR'),
+        ...compactVec(domain), ...u16Le(443)];
+      DecodedPayload? read(List<int> call) => PayloadDecoder.decode(
+          hexOf(withSigningTail(call)), network: ChainRegistry.defaultNetwork);
+      List<int> seat(String role, int id) => [
+        ...compactVec(role), ...List.filled(32, id), 1, 1, ...List.filled(64, 7),
+      ];
+      final context = [...prefix, ...List.filled(32, 1), ...u64Le(90)];
+      expect(read(prefix), isNull);
+      expect(read([...context, ...compactU32(1), ...seat('LR', 1)]), isNull);
+      final decoded = read([...context, ...compactU32(2),
+        ...seat('LR', 1), ...seat('SYSTEM_ADINISTRATOR', 2)]);
       expect(decoded!.action, 'update_offbank_endpoint');
       expect(decoded.fields['actor_cid_number'], cidNumber);
       expect(decoded.fields['new_domain'], domain);
